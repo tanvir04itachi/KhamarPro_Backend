@@ -1,0 +1,57 @@
+# SharedPackage §4: tag shared-vX.Y.Z holding only the built @khamarpro/shared package, for web and
+# mobile to install from git. Run manually on develop after the version bump is merged.
+name: shared-release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx eslint packages/shared --max-warnings 0
+      - run: npm run typecheck -w @khamarpro/shared
+      - run: npm run test:shared
+      - run: npm run build:shared
+
+      - name: Read version and check the tag is new
+        id: version
+        run: |
+          version=$(node -p "require('./packages/shared/package.json').version")
+          tag="shared-v$version"
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null || git ls-remote --exit-code --tags origin "$tag" >/dev/null; then
+            echo "::error::Tag $tag already exists. Bump packages/shared/package.json first."; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Commit the package alone and push only the tag
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          out="$RUNNER_TEMP/shared-release"
+          mkdir -p "$out"
+          cp -r packages/shared/src packages/shared/dist packages/shared/package.json "$out/"
+          [ -f packages/shared/README.md ] && cp packages/shared/README.md "$out/"
+          cd "$out"
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "@khamarpro/shared v$VERSION (from ${GITHUB_SHA})"
+          git tag "$TAG"
+          git push "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$TAG"
+          echo "Pushed $TAG"

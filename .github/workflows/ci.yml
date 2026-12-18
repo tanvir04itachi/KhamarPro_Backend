@@ -1,0 +1,59 @@
+# TestingStrategy §9, EnvironmentAndDeployment §5. Keeps inside the free Actions minutes: npm cache,
+# one Node version, concurrency cancels superseded runs.
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: lint, typecheck, unit, e2e, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - name: Shared package tests (TV-01…TV-08, coverage gate)
+        run: npm run test:shared
+      - run: npm run test:unit -- --coverage
+      - run: npm run test:e2e
+      - run: npm run build
+      - name: OpenAPI document
+        run: npm run openapi:export
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openapi
+          path: openapi.json
+          retention-days: 7
+
+  integration:
+    name: integration + RLS (Testcontainers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build:shared
+      - run: npm run test:int
