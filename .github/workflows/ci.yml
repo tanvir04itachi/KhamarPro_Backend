@@ -5,8 +5,10 @@ name: ci
 on:
   pull_request:
     branches: [develop, main]
+  # develop pushes run CI through deploy-prototype.yml (workflow_call); a second run here would share
+  # the concurrency group and cancel one of the two.
   push:
-    branches: [develop, main]
+    branches: [main]
   workflow_call:
 
 concurrency:
