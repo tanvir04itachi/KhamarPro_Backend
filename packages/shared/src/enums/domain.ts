@@ -1,0 +1,278 @@
+/**
+ * Domain enumerations (DomainModelAndBusinessRules §2), shared by backend, web and Android.
+ * Each is a frozen object of UPPER_SNAKE_CASE string values plus a union type of the same name.
+ * Enum changes are API changes: add values only, never rename or remove in v1.
+ */
+function values<const T extends readonly string[]>(...items: T): { readonly [K in T[number]]: K } {
+  const out: Record<string, string> = {};
+  for (const item of items) out[item] = item;
+  return Object.freeze(out) as { readonly [K in T[number]]: K };
+}
+
+export type EnumValue<E> = E[keyof E];
+
+export const TenantType = values('FARM', 'DEALER', 'PROGRAMME', 'CONTRACT_COMPANY', 'PLATFORM');
+export type TenantType = EnumValue<typeof TenantType>;
+
+export const Role = values(
+  'OWNER',
+  'MANAGER',
+  'WORKER',
+  'VET',
+  'ACCOUNTANT',
+  'CONTRACT_OFFICER',
+  'SUPPLIER',
+  'CO_OWNER',
+  'DEALER_ADMIN',
+  'DEALER_STAFF',
+  'FIELD_AGENT',
+  'PROGRAMME_MANAGER',
+  'SUPPORT_AGENT',
+  'SUPER_ADMIN',
+  'EXPERT_REVIEWER',
+);
+export type Role = EnumValue<typeof Role>;
+
+export const FarmType = values('POULTRY', 'FISH', 'MIXED');
+export type FarmType = EnumValue<typeof FarmType>;
+
+export const UnitType = values('SHED', 'POND', 'GHER');
+export type UnitType = EnumValue<typeof UnitType>;
+
+export const UnitStatus = values('EMPTY', 'PREPARING', 'ACTIVE', 'CLEANING', 'RESTING', 'MAINTENANCE');
+export type UnitStatus = EnumValue<typeof UnitStatus>;
+
+export const AreaUnit = values('DECIMAL', 'BIGHA', 'SQFT', 'SQM', 'HECTARE');
+export type AreaUnit = EnumValue<typeof AreaUnit>;
+
+export const SpeciesCategory = values('BROILER', 'SONALI', 'LAYER', 'DUCK', 'QUAIL', 'FISH', 'SHRIMP');
+export type SpeciesCategory = EnumValue<typeof SpeciesCategory>;
+
+export const BatchStatus = values('ACTIVE', 'CLOSED', 'CANCELLED');
+export type BatchStatus = EnumValue<typeof BatchStatus>;
+
+export const CultureMode = values('SINGLE_CYCLE', 'ROLLING');
+export type CultureMode = EnumValue<typeof CultureMode>;
+
+export const FundingType = values('CASH', 'DEALER_CREDIT', 'CONTRACT');
+export type FundingType = EnumValue<typeof FundingType>;
+
+export const BatchStage = values(
+  'BROODING',
+  'GROWING',
+  'FINISHING',
+  'PRE_LAY',
+  'LAYING',
+  'POST_PEAK',
+  'CULLING',
+  'NURSING',
+  'GROW_OUT',
+  'HARVEST',
+);
+export type BatchStage = EnumValue<typeof BatchStage>;
+
+export const EntrySource = values('OWNER_APP', 'WORKER_APP', 'WEB', 'AGENT', 'DEALER', 'SMS', 'IMPORT');
+export type EntrySource = EnumValue<typeof EntrySource>;
+
+export const QtyUnit = values(
+  'KG',
+  'G',
+  'BAG',
+  'SCOOP',
+  'LITRE',
+  'ML',
+  'PIECE',
+  'DOZEN',
+  'HALI',
+  'TRAY',
+  'MAUND',
+  'SEER',
+  'VIAL',
+  'DOSE',
+);
+export type QtyUnit = EnumValue<typeof QtyUnit>;
+
+export const ItemCategory = values(
+  'FEED',
+  'MEDICINE',
+  'VACCINE',
+  'DISINFECTANT',
+  'LIME',
+  'FERTILIZER',
+  'LITTER',
+  'FUEL',
+  'PROBIOTIC',
+  'MINERAL',
+  'OTHER',
+);
+export type ItemCategory = EnumValue<typeof ItemCategory>;
+
+export const MovementType = values(
+  'PURCHASE',
+  'CONSUME',
+  'TRANSFER_OUT',
+  'TRANSFER_IN',
+  'ADJUST',
+  'MIX_PRODUCE',
+  'MIX_CONSUME',
+  'OPENING',
+);
+export type MovementType = EnumValue<typeof MovementType>;
+
+export const CostingMethod = values('WAVG', 'FIFO');
+export type CostingMethod = EnumValue<typeof CostingMethod>;
+
+export const HealthEventType = values(
+  'VACCINATION',
+  'TREATMENT',
+  'DISEASE',
+  'POST_MORTEM',
+  'LAB',
+  'PREVENTIVE',
+);
+export type HealthEventType = EnumValue<typeof HealthEventType>;
+
+export const TaskStatus = values('PENDING', 'DONE', 'SKIPPED', 'RESCHEDULED', 'OVERDUE');
+export type TaskStatus = EnumValue<typeof TaskStatus>;
+
+export const ProductType = values(
+  'LIVE_BIRD',
+  'LIVE_FISH',
+  'EGG',
+  'SPENT_HEN',
+  'LITTER',
+  'FEED_BAG',
+  'OTHER',
+);
+export type ProductType = EnumValue<typeof ProductType>;
+
+export const PricingUnit = values('PER_KG', 'PER_PIECE', 'PER_DOZEN', 'PER_HUNDRED', 'PER_MAUND');
+export type PricingUnit = EnumValue<typeof PricingUnit>;
+
+export const SaleChannel = values('DIRECT', 'DEALER_BUYBACK', 'ARATDAR', 'CONTRACT');
+export type SaleChannel = EnumValue<typeof SaleChannel>;
+
+export const DeductionType = values('SHRINKAGE', 'COMMISSION', 'TOLL', 'TRANSPORT', 'OTHER');
+export type DeductionType = EnumValue<typeof DeductionType>;
+
+export const BuyerType = values('PAIKAR', 'ARATDAR', 'DEALER', 'COMPANY', 'RETAIL', 'OTHER');
+export type BuyerType = EnumValue<typeof BuyerType>;
+
+export const PaymentMethod = values('CASH', 'BKASH', 'NAGAD', 'BANK', 'CARD', 'DEALER_OFFSET');
+export type PaymentMethod = EnumValue<typeof PaymentMethod>;
+
+export const ExpenseCategory = values(
+  'DOC',
+  'FINGERLING',
+  'FEED',
+  'MEDICINE',
+  'VACCINE',
+  'LABOUR',
+  'ELECTRICITY',
+  'FUEL',
+  'WATER',
+  'LIME_FERTILIZER',
+  'LITTER',
+  'LEASE',
+  'REPAIR',
+  'TRANSPORT',
+  'INSURANCE',
+  'INTEREST',
+  'OTHER',
+);
+export type ExpenseCategory = EnumValue<typeof ExpenseCategory>;
+
+export const AllocationRule = values('DIRECT', 'DAYS', 'AREA', 'POP_DAYS');
+export type AllocationRule = EnumValue<typeof AllocationRule>;
+
+export const DealerLedgerType = values(
+  'CREDIT_SUPPLY',
+  'PAYMENT',
+  'BUYBACK',
+  'DISCOUNT',
+  'ADJUSTMENT',
+  'REVERSAL',
+);
+export type DealerLedgerType = EnumValue<typeof DealerLedgerType>;
+
+export const DisputeStatus = values('NONE', 'OPEN', 'RESOLVED');
+export type DisputeStatus = EnumValue<typeof DisputeStatus>;
+
+export const ConsentScope = values(
+  'BATCH_STATUS',
+  'MORTALITY',
+  'ALERTS',
+  'DAILY_RECORDS',
+  'HEALTH',
+  'PROFIT',
+  'LEDGER_SELF',
+  'RECORD_ON_BEHALF',
+  'SUPPORT_SCREENS',
+);
+export type ConsentScope = EnumValue<typeof ConsentScope>;
+
+export const AlertSeverity = values('INFO', 'WARNING', 'CRITICAL');
+export type AlertSeverity = EnumValue<typeof AlertSeverity>;
+
+export const AlertStatus = values('OPEN', 'ACKNOWLEDGED', 'SNOOZED', 'RESOLVED');
+export type AlertStatus = EnumValue<typeof AlertStatus>;
+
+export const HeatBand = values('NORMAL', 'ALERT', 'DANGER', 'EMERGENCY');
+export type HeatBand = EnumValue<typeof HeatBand>;
+
+export const LossType = values('HEATWAVE', 'FLOOD', 'CYCLONE', 'DISEASE', 'THEFT', 'POWER_FAILURE', 'OTHER');
+export type LossType = EnumValue<typeof LossType>;
+
+export const SubscriptionState = values('TRIAL', 'ACTIVE', 'GRACE', 'READ_ONLY', 'CANCELLED');
+export type SubscriptionState = EnumValue<typeof SubscriptionState>;
+
+export const PlanType = values('FREE', 'PER_BATCH', 'MONTHLY', 'ANNUAL', 'SPONSORED');
+export type PlanType = EnumValue<typeof PlanType>;
+
+/** Alert types (DomainModel §6). */
+export const AlertType = values(
+  'MORTALITY_SPIKE',
+  'FEED_DEVIATION',
+  'FCR_DRIFT',
+  'WEIGHT_LAG',
+  'EGG_DROP',
+  'WATER_OUT_OF_RANGE',
+  'MISSING_ENTRY',
+  'VACCINATION_DUE',
+  'VACCINATION_OVERDUE',
+  'LOW_STOCK',
+  'EXPIRY',
+  'WITHDRAWAL_CONFLICT',
+  'HEAT_STRESS',
+  'POWER_OUTAGE',
+  'EXTREME_WEATHER',
+  'PRICE_MOVE',
+  'DEALER_CREDIT_DUE',
+  'LEASE_RENEWAL',
+  'REGISTRATION_RENEWAL',
+);
+export type AlertType = EnumValue<typeof AlertType>;
+
+/** Profit modes (DomainModel §5.9). */
+export const ProfitMode = values('DIRECT', 'FULL');
+export type ProfitMode = EnumValue<typeof ProfitMode>;
+
+/**
+ * True when `value` is one of the enum's values. Clients must tolerate unknown values from a newer
+ * server and show "অন্যান্য / Other" (DomainModel §2) instead of failing.
+ */
+export function isEnumValue<E extends Readonly<Record<string, string>>>(
+  enumObject: E,
+  value: unknown,
+): value is EnumValue<E> {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(enumObject, value);
+}
+
+/** Decodes a value, falling back to `fallback` (e.g. 'OTHER') for unknown or missing values. */
+export function decodeEnum<E extends Readonly<Record<string, string>>, F extends string>(
+  enumObject: E,
+  value: unknown,
+  fallback: F,
+): EnumValue<E> | F {
+  return isEnumValue(enumObject, value) ? value : fallback;
+}

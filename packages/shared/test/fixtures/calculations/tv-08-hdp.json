@@ -1,0 +1,12 @@
+{
+  "id": "TV-08",
+  "title": "HDP",
+  "source": "DomainModelAndBusinessRules.md §7",
+  "input": {
+    "eggs": 1840,
+    "hensAliveStartOfDay": 2000
+  },
+  "expected": {
+    "hdpPct": "92.00"
+  }
+}

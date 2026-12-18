@@ -1,0 +1,13 @@
+{
+  "id": "TV-04",
+  "title": "Feed days remaining (AC-10)",
+  "source": "DomainModelAndBusinessRules.md §7",
+  "input": {
+    "qtyOnHandKg": "280.000",
+    "last3DaysFeedKg": ["100.000", "100.000", "100.000"]
+  },
+  "expected": {
+    "feedDaysRemaining": "2.8",
+    "lowStockAlert": true
+  }
+}

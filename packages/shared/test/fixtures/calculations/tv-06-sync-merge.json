@@ -1,0 +1,21 @@
+{
+  "id": "TV-06",
+  "title": "Sync merge (AC-04)",
+  "source": "DomainModelAndBusinessRules.md §7",
+  "input": {
+    "entries": [
+      {
+        "device": "A",
+        "mortality": 3
+      },
+      {
+        "device": "B",
+        "mortality": 2
+      }
+    ]
+  },
+  "expected": {
+    "dailyMortality": 5,
+    "conflictFlag": true
+  }
+}
