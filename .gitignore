@@ -1,0 +1,33 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+packages/shared/dist/
+packages/shared/coverage/
+*.tsbuildinfo
+openapi.json
+
+# Secrets (GitWorkflow A8): never commit
+.env
+.env.*
+!.env.example
+keys/
+*.pem
+*.p12
+*.key
+service-account*.json
+render.yaml.local
+
+# Local data
+.storage/
+*.dump
+*.sql.gz
+*.age
+
+# Tooling
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+npm-debug.log*
