@@ -1,0 +1,20 @@
+node_modules
+dist
+coverage
+.storage
+packages/shared/dist
+packages/shared/coverage
+package-lock.json
+# Mirrors of RequiredMDFiles: must stay byte-equivalent to their source (RequiredMDFiles/README.md)
+docs/README.md
+docs/ProductRequirementsDocument.md
+docs/APIEndpoint.md
+docs/DomainModelAndBusinessRules.md
+docs/SyncProtocol.md
+docs/LocalizationGuide.md
+docs/FreeTierDeployment.md
+docs/SharedPackage.md
+docs/backend
+# Must stay identical to MasterAIContextPrompt.md
+CLAUDE.md
+prisma/migrations

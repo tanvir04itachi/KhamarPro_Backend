@@ -1,0 +1,102 @@
+{
+  "name": "khamarpro-backend",
+  "version": "0.1.0",
+  "description": "KhamarPro API, worker and scheduler (NestJS modular monolith) plus the @khamarpro/shared package",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "prepare": "husky",
+    "build:shared": "npm run build -w @khamarpro/shared",
+    "prebuild": "npm run build:shared && prisma generate",
+    "build": "nest build -p tsconfig.build.json",
+    "prestart:dev": "npm run build:shared && prisma generate",
+    "start:dev": "nest start --watch",
+    "start:prod": "node --max-old-space-size=400 dist/main.js",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "pretypecheck": "npm run build:shared && prisma generate",
+    "typecheck": "tsc --noEmit -p tsconfig.json && npm run typecheck -w @khamarpro/shared",
+    "test:shared": "npm run test -w @khamarpro/shared",
+    "pretest:unit": "prisma generate",
+    "test:unit": "jest --selectProjects unit",
+    "pretest:int": "prisma generate",
+    "test:int": "jest --selectProjects integration --runInBand",
+    "pretest:rls": "prisma generate",
+    "test:rls": "jest --selectProjects integration --runInBand --testPathPatterns rls",
+    "pretest:e2e": "prisma generate",
+    "test:e2e": "jest --selectProjects e2e --runInBand",
+    "db:migrate": "prisma migrate deploy",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:reset": "tsx scripts/db-reset.ts",
+    "preopenapi:export": "npm run build",
+    "openapi:export": "node dist/cli/export-openapi.js",
+    "boot:check": "bash scripts/boot-check.sh"
+  },
+  "prisma": {
+    "schema": "prisma/schema.prisma"
+  },
+  "lint-staged": {
+    "*.{ts,mts,cts,js,mjs,cjs}": [
+      "eslint --max-warnings 0 --fix",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,yaml}": [
+      "prettier --write"
+    ]
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.2.14",
+    "@nestjs/core": "^11.2.14",
+    "@nestjs/platform-express": "^11.2.14",
+    "@nestjs/swagger": "^11.4.8",
+    "@prisma/client": "^6.19.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "decimal.js": "^10.6.0",
+    "ioredis": "^6.2.0",
+    "nestjs-pino": "^5.3.2",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@eslint/js": "^9.39.5",
+    "@nestjs/cli": "^11.0.24",
+    "@nestjs/schematics": "^11.1.0",
+    "@nestjs/testing": "^11.2.14",
+    "@testcontainers/postgresql": "^12.2.3",
+    "@types/express": "^5.0.6",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^22.20.8",
+    "@types/supertest": "^7.2.1",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
+    "globals": "^17.15.0",
+    "husky": "^9.1.7",
+    "jest": "^30.5.2",
+    "lint-staged": "^17.7.0",
+    "prettier": "^3.10.3",
+    "prisma": "^6.19.3",
+    "supertest": "^7.3.2",
+    "testcontainers": "^12.2.3",
+    "ts-jest": "^29.4.15",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9",
+    "typescript-eslint": "^8.76.0"
+  },
+  "overrides": {
+    "effect": "^3.22.6",
+    "deepmerge-ts": "^8.0.2"
+  }
+}
