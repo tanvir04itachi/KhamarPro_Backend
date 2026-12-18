@@ -1,0 +1,83 @@
+# FreeTierDeployment §7, EnvironmentAndDeployment §5: on push to develop run CI, migrate Supabase through
+# the session pooler, call the Render deploy hook, then wait until /health reports the new git SHA.
+# Render never runs migrations. Until the secrets exist (FreeTierDeployment §5.2–5.6) the deploy job
+# only prints a notice and succeeds.
+name: deploy-prototype
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-prototype
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: prototype
+    env:
+      DATABASE_MIGRATION_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+      API_BASE_URL: ${{ secrets.API_BASE_URL }}
+    steps:
+      - name: Check secrets
+        id: secrets
+        run: |
+          if [ -z "$DATABASE_MIGRATION_URL" ] || [ -z "$RENDER_DEPLOY_HOOK" ] || [ -z "$API_BASE_URL" ]; then
+            echo "::notice::Prototype secrets are not set yet (FreeTierDeployment §5.6); skipping deploy."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.secrets.outputs.ready == 'true'
+        run: npm ci
+
+      - name: Migrate Supabase (session pooler, owner role)
+        if: steps.secrets.outputs.ready == 'true'
+        # Prisma needs DATABASE_URL to load the schema; migrations use directUrl.
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
+        run: npx prisma migrate deploy
+
+      - name: Trigger Render deploy
+        if: steps.secrets.outputs.ready == 'true'
+        run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK" > /dev/null
+
+      - name: Wait for the new version on /health (max 10 min)
+        if: steps.secrets.outputs.ready == 'true'
+        run: |
+          sha="${GITHUB_SHA:0:12}"
+          for i in $(seq 1 60); do
+            body=$(curl -fsS --max-time 60 "$API_BASE_URL/api/v1/health" || true)
+            if echo "$body" | grep -q "+$sha"; then
+              echo "Deployed $sha"; echo "$body"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$sha did not appear on /health within 10 minutes"; exit 1
+
+      - name: Smoke test
+        if: steps.secrets.outputs.ready == 'true'
+        # Login with the CI tester and batch create/delete are added with B08 and B13.
+        run: |
+          curl -fsS "$API_BASE_URL/api/v1/health" | grep -q '"status":"ok"'
+          code=$(curl -s -o /dev/null -w '%{http_code}' "$API_BASE_URL/api/v1/does-not-exist")
+          test "$code" = "404"

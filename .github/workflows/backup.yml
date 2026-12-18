@@ -1,0 +1,44 @@
+# FreeTierDeployment §9: weekly encrypted pg_dump of the prototype database (Supabase Free has no
+# restorable backups). Kept as a 30-day artifact; decrypt with the offline age private key.
+name: backup
+
+on:
+  schedule:
+    - cron: '0 21 * * 6' # Sunday 03:00 Dhaka
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_MIGRATION_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
+      BACKUP_AGE_PUBLIC_KEY: ${{ secrets.BACKUP_AGE_PUBLIC_KEY }}
+    steps:
+      - name: Check secrets
+        id: secrets
+        run: |
+          if [ -z "$DATABASE_MIGRATION_URL" ] || [ -z "$BACKUP_AGE_PUBLIC_KEY" ]; then
+            echo "::notice::Backup secrets are not set yet (FreeTierDeployment §5.6); skipping."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ready == 'true'
+      - name: Install age
+        if: steps.secrets.outputs.ready == 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+      - name: Dump and encrypt
+        if: steps.secrets.outputs.ready == 'true'
+        run: ./scripts/backup.sh "backup-$(date -u +%Y%m%dT%H%MZ).dump.age"
+      - uses: actions/upload-artifact@v4
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          name: db-backup
+          path: backup-*.dump.age
+          retention-days: 30
+          if-no-files-found: error
