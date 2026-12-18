@@ -1,0 +1,448 @@
+# KhamarPro Backend — Detailed Folder Architecture
+
+<!-- SRS-BASELINE:START -->
+> **Authoritative baseline:** KhamarPro SRS v1.0 (`Poultry_Fish_Farm_SRS.md`) dated 15 December 2026. The unified Release 1.0 scope includes poultry, fish, cattle, goats, sheep, mixed farms, the common livestock engine, ERP operations, subscriptions, and platform administration. Supported clients are responsive Web and Android only; iOS is out of scope. Any legacy MVP or earlier release/document-version label in this file is an implementation-sequencing note and cannot defer or remove an SRS v1.0 requirement.
+<!-- SRS-BASELINE:END -->
+
+| Field | Value |
+|---|---|
+| Version | 1.1 (12 Dec 2026) — includes `packages/shared` |
+| Repo | `khamarpro-backend` |
+| Related | `KhamarProBackendArchitecture.md`, `CodingStandards.md` |
+
+---
+
+## 1. Repository Root
+
+```
+khamarpro-backend/
+├── .github/
+│   ├── workflows/
+│   │   ├── ci.yml                     # lint, typecheck, unit, integration (Testcontainers), build
+│   │   ├── security.yml               # npm audit, CodeQL, gitleaks
+│   │   ├── deploy-prototype.yml       # on push to develop: migrate (Supabase) → Render deploy hook → smoke
+│   │   ├── cron-tick.yml              # hourly POST /internal/cron/tick (wakes Render, catch-up)
+│   │   ├── backup.yml                 # weekly encrypted pg_dump artifact
+│   │   ├── release.yml                # on tag v*.*.*: GitHub Release
+│   │   └── shared-release.yml         # manual: tag shared-vX.Y.Z for web and mobile (../SharedPackage.md §4)
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   ├── ISSUE_TEMPLATE/
+│   │   ├── bug_report.md
+│   │   └── feature_request.md
+│   └── CODEOWNERS
+├── docs/
+│   ├── README.md                      # copied from RequiredMDFiles/README.md
+│   ├── ProductRequirementsDocument.md
+│   ├── APIEndpoint.md                 # CANONICAL copy
+│   ├── DomainModelAndBusinessRules.md # CANONICAL copy
+│   ├── SyncProtocol.md                # CANONICAL copy
+│   ├── LocalizationGuide.md
+│   ├── FreeTierDeployment.md          # CANONICAL copy
+│   ├── backend/                       # all files from RequiredMDFiles/Backend/
+│   └── adr/
+│       ├── 0001-modular-monolith.md
+│       └── …
+├── prisma/
+│   ├── schema.prisma                  # single schema file (or prisma/schema/*.prisma with prismaSchemaFolder)
+│   ├── migrations/
+│   │   ├── 20261215000000_init_tenancy/
+│   │   │   └── migration.sql
+│   │   └── …                          # each migration also contains RLS + triggers for its tables
+│   ├── sql/
+│   │   ├── functions/                 # reusable SQL: sync_seq trigger fn, set_updated_at, deny_update
+│   │   ├── policies/                  # RLS policy templates (documentation; applied inside migrations)
+│   │   └── partitions/                # pg_partman setup (launch only; not applied in the prototype)
+│   └── seed/
+│       ├── index.ts                   # entry: npm run db:seed
+│       ├── catalog/                   # species, breeds, templates (DRAFT placeholders), symptoms, units
+│       │   ├── species.json
+│       │   ├── templates.broiler.json
+│       │   ├── symptoms.json
+│       │   ├── mortality-causes.json
+│       │   ├── unit-conversions.json
+│       │   ├── alert-rule-defaults.json
+│       │   └── heat-thresholds.json
+│       ├── plans.json                 # placeholder plans (prices TBD after pilot)
+│       └── dev/                       # demo tenants, farms, batches (never runs in production)
+├── packages/
+│   └── shared/                        # @khamarpro/shared — npm workspace used by backend, web and mobile (../SharedPackage.md §2)
+├── src/
+│   ├── main.ts                        # bootstrap; starts the roles listed in PROCESS_ROLES (api, worker, scheduler)
+│   ├── worker.ts                      # worker role (BullMQ processors) — imported by main.ts or run alone at launch
+│   ├── scheduler.ts                   # scheduler role: CronRunner timer → enqueue only
+│   ├── app.module.ts
+│   ├── worker.module.ts
+│   ├── config/                        # §2
+│   ├── common/                        # §3 Nest cross-cutting (guards, interceptors, filters)
+│   ├── shared/                        # §4 framework-free kernel (re-exports @khamarpro/shared + backend-only helpers)
+│   ├── infrastructure/                # §5 Prisma, Redis, queues, storage, telemetry
+│   ├── integrations/                  # §6 ports + adapters (SMS, push, payments, weather, PDF)
+│   ├── modules/                       # §7 feature modules
+│   └── jobs/                          # §8 queue names, processors registry, outbox relay
+├── test/
+│   ├── fixtures/                      # API/seed fixtures (TV-01…TV-08 live in @khamarpro/shared, not here)
+│   ├── factories/                     # test data builders (tenantFactory, batchFactory…)
+│   ├── helpers/
+│   │   ├── testcontainers.ts          # spin up Postgres + Redis
+│   │   ├── app.ts                     # create Nest app for e2e
+│   │   └── auth.ts                    # issue tokens for roles
+│   ├── integration/                   # repository + RLS tests
+│   └── e2e/                           # HTTP tests per module (*.e2e-spec.ts)
+├── scripts/
+│   ├── gen-jwt-keys.sh
+│   ├── create-partitions.ts           # launch only
+│   ├── backup.sh                      # pg_dump | age (used by backup.yml)
+│   ├── export-openapi.ts              # writes openapi.json for web/mobile client generation
+│   └── check-docs-endpoints.ts        # CI: every controller route appears in docs/APIEndpoint.md
+├── docker/
+│   ├── postgres-init.sql              # local only: khamar_owner role + extensions
+│   ├── Dockerfile                     # launch: multi-stage runtime image (not used on Render Free)
+│   └── Dockerfile.worker              # launch: adds Playwright Chromium + Bangla fonts
+├── render.yaml                        # optional Render Blueprint (free web service + free Key Value, Singapore)
+├── docker-compose.yml                 # local: postgres, redis
+├── .storage/                          # local file storage (STORAGE_DRIVER=local), gitignored
+├── docker-compose.test.yml
+├── .env.example
+├── .eslintrc.cjs
+├── .prettierrc
+├── .editorconfig
+├── .nvmrc                             # 22
+├── commitlint.config.cjs
+├── .husky/                            # pre-commit (lint-staged), commit-msg (commitlint)
+├── jest.config.ts                     # projects: unit, integration, e2e; maps @khamarpro/shared → packages/shared/src
+├── nest-cli.json
+├── package.json                       # NestJS app + "workspaces": ["packages/*"]; build:shared runs before build/test/typecheck
+├── package-lock.json                  # one lockfile for the app and packages/shared
+├── tsconfig.json
+├── tsconfig.build.json
+├── CHANGELOG.md
+├── CLAUDE.md                          # = MasterAIContextPrompt.md content (for Claude Code)
+└── README.md
+```
+
+---
+
+## 2. `src/config/`
+
+```
+config/
+├── env.schema.ts                  # Zod schema; process exits on invalid env
+├── configuration.ts               # typed config object
+├── config.module.ts
+└── feature-flags.service.ts       # reads feature_flag table (cached 60 s)
+```
+
+---
+
+## 3. `src/common/` — Nest cross-cutting
+
+```
+common/
+├── decorators/
+│   ├── public.decorator.ts            # @Public()
+│   ├── capability.decorator.ts        # @Capability('batch.close')
+│   ├── feature.decorator.ts           # @Feature('profit_report') → entitlement
+│   ├── farm-scope.decorator.ts        # @FarmScope({ param: 'batchId', kind: 'batch' })
+│   ├── idempotent.decorator.ts        # @Idempotent()
+│   └── current-context.decorator.ts   # @Ctx() RequestContext
+├── guards/
+│   ├── jwt-auth.guard.ts
+│   ├── roles.guard.ts
+│   ├── farm-scope.guard.ts
+│   ├── consent.guard.ts
+│   ├── entitlement.guard.ts
+│   ├── admin-mfa.guard.ts
+│   └── webhook-signature.guard.ts
+├── interceptors/
+│   ├── tenant-context.interceptor.ts  # builds RequestContext in AsyncLocalStorage
+│   ├── idempotency.interceptor.ts
+│   ├── audit.interceptor.ts
+│   ├── response-envelope.interceptor.ts
+│   └── timeout.interceptor.ts
+├── filters/
+│   └── all-exceptions.filter.ts       # → { error: { code, message, messageEn, details, requestId } }
+├── middleware/
+│   └── request-id.middleware.ts
+├── pipes/
+│   ├── parse-decimal.pipe.ts
+│   └── parse-local-date.pipe.ts
+├── dto/
+│   ├── pagination.dto.ts              # limit, cursor
+│   ├── date-range.dto.ts
+│   └── money.dto.ts                   # @IsDecimalString({ scale: 2 })
+├── validators/
+│   ├── is-decimal-string.validator.ts
+│   ├── is-bd-mobile.validator.ts      # +8801[3-9]XXXXXXXX
+│   └── is-local-date.validator.ts
+├── context/
+│   ├── request-context.ts             # { userId, tenantId, tenantType, role, farmIds, unitIds, consent, deviceId, lang }
+│   └── context.storage.ts             # AsyncLocalStorage
+└── i18n/
+    ├── bn.json
+    ├── en.json
+    └── i18n.service.ts
+```
+
+---
+
+## 4. `src/shared/` — framework-free kernel (no Nest, no Prisma imports)
+
+```
+shared/
+├── calculations.ts                    # re-export from @khamarpro/shared/calculations — NO formulas in this repo
+│                                      # (poultry, fish, layer, uniformity, profit, dealer credit, THI, allocation,
+│                                      #  costing, withdrawal, feed days; TV-01…TV-08 tested in packages/shared)
+├── money.ts                           # re-export Money, Kg, Percent, Decimal config from @khamarpro/shared
+├── units/
+│   └── convert.ts
+├── time/
+│   ├── clock.ts                       # interface + SystemClock + FixedClock (tests)
+│   └── dhaka-date.ts                  # re-exports LocalDate/Dhaka helpers from @khamarpro/shared
+├── ids/
+│   └── uuid7.ts
+├── errors/
+│   ├── domain-error.ts                # class DomainError { code, details, httpStatus }
+│   └── error-codes.ts                 # re-export of @khamarpro/shared error codes (matches APIEndpoint §2)
+├── events/
+│   ├── domain-event.ts
+│   └── event-names.ts
+└── types/
+    ├── enums.ts                       # mirrors DomainModelAndBusinessRules §2
+    └── brand.ts                       # branded ID types (BatchId, FarmId…)
+```
+
+---
+
+## 5. `src/infrastructure/`
+
+```
+infrastructure/
+├── prisma/
+│   ├── prisma.module.ts
+│   ├── prisma.service.ts              # base client (khamar_app role)
+│   ├── tenant-prisma.service.ts       # runs callback inside txn after set_config(app.*)
+│   ├── read-db.service.ts             # ReadDb: replica at launch, primary when DATABASE_REPLICA_URL unset
+│   └── prisma-errors.ts               # map P2002 → DUPLICATE etc.
+├── redis/
+│   ├── redis.module.ts
+│   └── redis.service.ts
+├── queue/
+│   ├── queue.module.ts                # BullMQ connection, default job options
+│   ├── queue-names.ts
+│   └── outbox/
+│       ├── outbox.repository.ts       # job_outbox insert inside business txn
+│       └── outbox-relay.processor.ts  # polls/LISTEN → enqueue → mark sent
+├── storage/
+│   ├── storage.port.ts                # put, get, delete, signedUrl(key, ttl), size(bucket)
+│   ├── storage.module.ts              # picks driver from STORAGE_DRIVER
+│   ├── supabase.storage.ts            # prototype (@supabase/storage-js, service-role key)
+│   ├── local.storage.ts               # dev/test: ./.storage + HMAC-signed URLs served by the api
+│   └── s3.storage.ts                  # launch option
+├── cache/
+│   └── cache.service.ts               # typed get/set with TTL, tag invalidation
+├── cron/
+│   ├── cron-runner.service.ts         # tick(): due slots → insert cron_run → enqueue
+│   └── cron.controller.ts             # POST /internal/cron/tick (X-Cron-Secret)
+├── telemetry/
+│   ├── otel.ts                        # only when OTEL_ENABLED=true (launch)
+│   ├── metrics.ts
+│   └── sentry.ts
+└── health/
+    ├── health.controller.ts           # /health (SELECT 1 + Redis PING; pinged by UptimeRobot), /ready
+    └── usage.controller.ts            # /admin/system/usage: DB size, storage, Redis, queues, cron
+```
+
+---
+
+## 6. `src/integrations/` — ports and adapters
+
+```
+integrations/
+├── sms/
+│   ├── sms.port.ts                    # send(to, text, { unicode, masking, priority }) → { providerId }
+│   ├── sslwireless.adapter.ts
+│   ├── alphasms.adapter.ts
+│   ├── fake.adapter.ts                # stores messages in memory / logs (dev, tests)
+│   ├── log.adapter.ts                 # prototype: logs a masked summary, sends nothing
+│   └── sms.module.ts                  # picks adapter from SMS_PROVIDER env
+├── voice-otp/
+├── push/
+│   ├── push.port.ts
+│   ├── fcm.adapter.ts
+│   └── fake.adapter.ts
+├── payments/
+│   ├── payment.port.ts                # createCheckout, verify, refund, parseWebhook
+│   ├── bkash/
+│   │   ├── bkash.adapter.ts
+│   │   └── bkash.types.ts
+│   ├── nagad/
+│   ├── sslcommerz/
+│   └── fake/
+├── weather/
+│   ├── weather.port.ts                # forecast(lat, lng, hours) → hourly temp, rh, rain, cloud
+│   ├── openmeteo.adapter.ts
+│   └── fake.adapter.ts
+├── pdf/
+│   ├── pdf.port.ts                    # renderHtml(template, data); renderPdf only when PDF_RENDERER=chromium
+│   ├── html.renderer.ts               # prototype: Handlebars → print-ready HTML
+│   ├── playwright.renderer.ts         # launch
+│   └── templates/                     # Handlebars/HTML templates with Bangla fonts
+│       ├── _layout.hbs
+│       ├── sales-memo.hbs
+│       ├── batch-report.hbs
+│       ├── loss-report.hbs
+│       ├── settlement.hbs
+│       ├── invoice.hbs
+│       └── financial-statement.hbs
+└── email/
+```
+
+---
+
+## 7. `src/modules/` — feature modules
+
+Every module follows the same internal layout. Example — `batches`:
+
+```
+modules/batches/
+├── index.ts                           # PUBLIC API: export { BatchesService, BatchKpiService, BatchEvents, types }
+├── batches.module.ts
+├── controllers/
+│   ├── batches.controller.ts          # /batches, /batches/:id, /close, /adjustments
+│   └── stocking-lines.controller.ts   # R1.0
+├── dto/
+│   ├── create-batch.dto.ts
+│   ├── update-batch.dto.ts
+│   ├── close-batch.dto.ts
+│   ├── batch.response.ts
+│   └── batch-kpi.response.ts
+├── services/
+│   ├── batches.service.ts             # create, update, close, adjust (txn boundaries here)
+│   ├── batch-kpi.service.ts           # refresh(batchId) → batch_kpi
+│   └── template-snapshot.service.ts
+├── domain/
+│   ├── batch.rules.ts                 # canClose, assertUnitFree, stageFor(age)
+│   └── batch-code.ts                  # BR-YYMM-NN generator
+├── repositories/
+│   ├── batches.repository.ts
+│   └── batch-kpi.repository.ts
+├── sync/
+│   └── batch.sync-handler.ts          # implements SyncEntityHandler; calls BatchesService
+├── events/
+│   ├── batch-created.event.ts
+│   └── batch-closed.event.ts
+├── listeners/
+│   └── on-daily-record-saved.listener.ts   # → enqueue KPI refresh
+├── processors/                         # worker-side BullMQ processors owned by this module
+│   └── kpi-refresh.processor.ts
+└── __tests__/
+    ├── batches.service.spec.ts
+    ├── batch.rules.spec.ts
+    └── batches.repository.int-spec.ts
+```
+
+Full module list:
+
+```
+modules/
+├── identity/          # auth controllers, otp, tokens, devices, recovery codes, lockout, prototype tester codes
+├── tenancy/           # tenant, me, users, invitations, access grants, permissions
+├── consents/          # consent requests, scopes, revoke, support access
+├── farms/             # farms, units, status, preparations, biosecurity, leases, ownership, unit links
+├── catalog/           # species, breeds, templates (+versions), symptoms, products, units, defaults (read API)
+├── batches/
+├── daily-records/     # daily records, entries (merge), mortality details, power outages, late approvals
+├── sampling/
+├── water/             # R1.0
+├── eggs/              # R1.0
+├── inventory/         # items, lots, movements, purchases, adjustments, transfers, feed mixes, costing
+├── health/            # schedules, tasks, health events, withdrawal, consultations (R1.0), hints (R1.0)
+├── sales/             # sales, preflight, buyers, payments, memos, price notes
+├── finance/           # expenses, suppliers, ledgers, allocation, profit, cash book, workers, loans
+├── contracts/         # R1.0 settlement; R1.0 portal controllers under contract-portal/
+├── dealer/            # dealer profile, links, portfolio, ledger, disputes, seats, collections, broadcasts
+├── dealer-accounts/   # farmer-side dealer ledger views and disputes
+├── programmes/        # R1.0 programmes, enrolments, agents, visits, dashboard
+├── prices/            # price reports, aggregation, moderation
+├── weather-risk/      # weather snapshots, heat risk, loss events, readiness
+├── alerts/            # rules engine, evaluators/, inbox, thresholds, escalation
+│   └── evaluators/
+│       ├── mortality-spike.evaluator.ts
+│       ├── feed-deviation.evaluator.ts
+│       ├── fcr-drift.evaluator.ts
+│       ├── weight-lag.evaluator.ts
+│       ├── missing-entry.evaluator.ts
+│       ├── vaccination-due.evaluator.ts
+│       ├── low-stock.evaluator.ts
+│       ├── expiry.evaluator.ts
+│       ├── heat-stress.evaluator.ts
+│       ├── power-outage.evaluator.ts
+│       ├── price-move.evaluator.ts
+│       ├── dealer-credit.evaluator.ts
+│       └── renewal.evaluator.ts
+├── notifications/     # dispatch, preferences, quiet hours, SMS quota, push tokens, inbound SMS parser
+├── reports/           # report registry, runners/, jobs, exports, printables
+│   └── runners/       # one file per report code
+├── traceability/      # R1.0 trace codes, public trace, compliance register (R1.0)
+├── billing/           # plans, subscriptions, entitlements, checkout, webhooks, invoices, partner codes
+├── sync/              # push/pull controllers, handler registry, change feed, conflict log
+├── media/             # resumable upload, scanning, signed URLs, thumbnails
+├── imports/           # R1.0 xlsx import + opening balances (MVP)
+├── audit/             # audit writer, viewer
+├── support/           # tickets, help content, support sessions, surveys
+├── analytics/         # event ingest (no money values), funnels, churn flags
+├── admin/             # /admin/* controllers delegating to modules' admin services; MFA
+└── public/            # /public/trace, /public/prices
+```
+
+---
+
+## 8. `src/jobs/`
+
+```
+jobs/
+├── queue-names.ts                     # ALERT_EVAL, NOTIFY_PUSH, NOTIFY_SMS, SCHEDULE_GEN, KPI_REFRESH,
+│                                      # REPORT, PDF, EXPORT, WEATHER_FETCH, HEAT_RISK, PRICE_AGG,
+│                                      # BILLING_RENEWAL, ANALYTICS, CHURN, OUTBOX_RELAY, MEDIA_PROCESS
+├── processors.registry.ts             # worker.module imports module processors
+└── crons.ts                           # CronRunner definitions (cron expr → queue + payload, maxLateness)
+```
+
+---
+
+## 9. Naming Conventions
+
+| Item | Convention | Example |
+|---|---|---|
+| Folders, files | kebab-case | `daily-records/`, `batch-kpi.service.ts` |
+| Classes | PascalCase + suffix | `BatchesService`, `CreateBatchDto`, `MortalitySpikeEvaluator` |
+| DTO files | `<verb>-<noun>.dto.ts`, responses `<noun>.response.ts` | `create-sale.dto.ts` |
+| Tests | unit `*.spec.ts`; integration `*.int-spec.ts`; e2e `*.e2e-spec.ts` | |
+| DB tables / columns | snake_case, singular tables | `daily_record.record_date` |
+| Prisma models | PascalCase, `@@map("snake_case")` | `model DailyRecord { … @@map("daily_record") }` |
+| Enums (DB + TS) | UPPER_SNAKE_CASE values | `BatchStatus.ACTIVE` |
+| Queue names | kebab-case | `alert-eval` |
+| Events | `<entity>.<past-tense>` | `daily_record.saved` |
+| Capabilities | `<resource>.<action>` | `sale.create`, `finance.view` |
+| Env vars | UPPER_SNAKE_CASE | `DATABASE_URL` |
+
+---
+
+## 10. Where Does New Code Go? (decision table)
+
+| I need to… | Put it in |
+|---|---|
+| Add a formula | `packages/shared/src/calculations/<area>.ts` + test vector in `packages/shared/test/fixtures` (`../SharedPackage.md`); the backend sees it at once; run `shared-release` and bump web/mobile |
+| Add an endpoint for an existing resource | `modules/<module>/controllers` + DTO + service method |
+| Add a new resource in an existing module | New controller/service/repository files in that module |
+| Call another module | Import its `index.ts` service; never its repository |
+| Add a background task | Processor in owning module's `processors/`; queue name in `jobs/queue-names.ts`; enqueue via outbox |
+| Add an external provider | `integrations/<kind>/<provider>.adapter.ts` implementing the port |
+| Add a PDF | `integrations/pdf/templates/<name>.hbs` + runner in `reports` or owning module |
+| Add a table | `prisma/schema.prisma` + migration with RLS + sync trigger + `DatabaseSchema.md` |
+| Add an error code | `shared/errors/error-codes.ts` + `common/i18n/{bn,en}.json` + `APIEndpoint.md §2` |
+| Add an admin screen API | `modules/<owner>/controllers/admin-*.controller.ts` mounted under `/admin` via `admin` module |
+
+### SRS v1.0 module folders
+
+Add `modules/farm-activities`, `livestock`, `reproduction`, `goats`, `sheep`, `grazing`, `dairy`, `wool`, `procurement`, `workforce`, `assets`, `accounting`, `subscriptions`, and `platform-admin`. Goat/sheep folders contain species policy and orchestration only; common identity, health, inventory, sales, finance, audit and sync remain shared. Platform support context belongs in access-control infrastructure and never bypasses tenant repositories globally.

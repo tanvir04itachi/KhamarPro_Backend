@@ -1,0 +1,1211 @@
+# KhamarPro — API Endpoint Specification
+
+<!-- SRS-BASELINE:START -->
+> **Authoritative baseline:** KhamarPro SRS v1.0 (`Poultry_Fish_Farm_SRS.md`) dated 15 December 2026. The unified Release 1.0 scope includes poultry, fish, cattle, goats, sheep, mixed farms, the common livestock engine, ERP operations, subscriptions, and platform administration. Supported clients are responsive Web and Android only; iOS is out of scope. Any legacy MVP or earlier release/document-version label in this file is an implementation-sequencing note and cannot defer or remove an SRS v1.0 requirement.
+<!-- SRS-BASELINE:END -->
+
+| Field | Value |
+|---|---|
+| Version | API v1 / Doc 1.2 (13 Dec 2026) — §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE |
+| Base URL | Prototype: `https://<api>.onrender.com/api/v1` (mobile) and `/api/v1` on the web origin (browser, proxied by Vercel). Launch: `https://api.khamarpro.com/api/v1` |
+| Style | REST, JSON, OpenAPI 3.1 generated from NestJS decorators (NFR-MNT-05) |
+| Consumers | React Native (Expo) mobile app, Next.js web portal, SMS gateway webhooks, payment gateway webhooks |
+| Canonical copy | `khamarpro-backend/docs/APIEndpoint.md` |
+
+> This file is the human-readable contract. The machine-readable contract is `GET /api/v1/openapi.json`, generated from the code. If they disagree, the code is wrong or this file is stale — fix one in the same PR.
+
+---
+
+## Table of Contents
+
+1. Conventions
+2. Error Model and Error Codes
+3. Auth and Session
+4. Me, Tenant, Users, Access Grants
+5. Consents
+6. Farms, Units, Leases, Ownership
+7. Catalogs and Templates (read-only for tenants)
+8. Batches and Stocking Lines
+9. Daily Records, Power Outages, Approvals
+10. Growth Sampling
+11. Water Quality (R1.0)
+12. Egg Production (R1.0)
+13. Inventory, Purchases, Feed Mixes
+14. Health: Schedules, Events, Withdrawal, Consultations
+15. Sales, Buyers, Payments
+16. Finance: Expenses, Suppliers, Profit, Cash Book, Workers, Loans
+17. Contract Farming
+18. Alerts and Notifications
+19. Dashboard and Reports
+20. Advisory: Weather, Market Prices, Knowledge, Calculators
+21. Climate and Loss Risk
+22. Dealer Workspace (dealer side)
+23. Dealer Accounts (farmer side)
+24. Programmes and Field Agents (R1.0)
+25. Traceability and Compliance (R1.0)
+26. Offline Sync
+27. Media Uploads
+28. Billing and Subscriptions
+29. Imports and Opening Balances
+30. Audit, Support, Analytics
+31. Webhooks (inbound)
+32. Contract-Company Portal (R1.0)
+33. Super-Admin Console
+34. Public Endpoints
+35. Rate Limits
+36. Endpoint ↔ Frame Map (most used)
+
+---
+
+## 1. Conventions
+
+### 1.1 Request Headers
+
+| Header | Required | Notes |
+|---|---|---|
+| `Authorization: Bearer <accessToken>` | All except public/auth | JWT, 15 min lifetime (NFR-SEC-03) |
+| `X-Tenant-Id: <uuid>` | All tenant-scoped calls | The active tenant. A user can belong to several tenants (e.g. their own farm and a dealer shop). Must be one of `GET /me/tenants`. |
+| `X-Device-Id: <uuid>` | Mobile: always; web: optional | Generated once per install; bound to the refresh token |
+| `Idempotency-Key: <uuid>` | All `POST` that create money, stock, or population changes | Server stores key + response for 24 h. Replays return the stored response with `Idempotent-Replay: true`. Mobile uses the record's client UUID. |
+| `Accept-Language: bn` \| `en` | Optional | Selects `message` language in errors and server-rendered PDFs. Default `bn`. |
+| `X-App-Version: 1.0.3+45` | Mobile | Server can respond `426 UPGRADE_REQUIRED` |
+| `X-Request-Id` | Optional | Echoed in responses and logs |
+
+### 1.2 Data Types
+
+| Type | JSON representation | Example |
+|---|---|---|
+| ID | UUID v7 string (clients may generate IDs offline) | `"0193b0f2-6c1e-7a4b-9d2f-3f0c9a1e2b44"` |
+| Money (BDT) | decimal **string**, 2 dp | `"223400.00"` |
+| Weight (kg) | decimal **string**, 3 dp | `"1920.000"` |
+| Quantity / count | integer | `960` |
+| Ratio / percent | decimal string | `"1.50"`, `"96.00"` |
+| Farm business date | `YYYY-MM-DD` (Asia/Dhaka date) | `"2026-12-10"` |
+| Timestamp | ISO 8601 UTC | `"2026-12-10T03:15:00Z"` |
+| Enum | `UPPER_SNAKE_CASE` | `"BROILER"` |
+| Field names | `camelCase` | `initialQty` |
+
+Decimal strings avoid floating-point errors in money and FCR (SRS §2.5). Clients parse with a decimal library.
+
+### 1.3 Response Envelope
+
+Success, single resource:
+```json
+{ "data": { "id": "…", "name": "মদিনা খামার" } }
+```
+
+Success, list:
+```json
+{
+  "data": [ { "id": "…" } ],
+  "meta": { "nextCursor": "eyJpZCI6Ij…", "limit": 50, "total": null }
+}
+```
+
+- Lists use **cursor pagination**: `?limit=50&cursor=<opaque>`. `limit` max 200. `total` is only computed when `?withTotal=true` (web tables).
+- Sorting: `?sort=-recordDate,createdAt` (prefix `-` for descending). Only documented fields are sortable.
+- Common filters: `farmId`, `unitId`, `batchId`, `from`, `to` (dates, inclusive), `status`, `q` (text search).
+
+### 1.4 Status Codes
+
+| Code | Meaning |
+|---|---|
+| 200 | OK |
+| 201 | Created (returns the resource) |
+| 202 | Accepted (async job; returns `{ data: { jobId } }`) |
+| 204 | No content |
+| 400 | Validation failed |
+| 401 | Missing/expired token |
+| 402 | Plan limit or feature locked (`PLAN_LIMIT_REACHED`, `FEATURE_LOCKED`) |
+| 403 | Authenticated but not allowed (role, farm assignment, or consent scope) |
+| 404 | Not found **or not visible to you** (never reveal other tenants' IDs) |
+| 409 | Conflict (business rule, version, or duplicate) |
+| 410 | Gone (batch closed, consent revoked) |
+| 422 | Business rule violation (e.g. population exceeded) |
+| 423 | Locked (subscription expired → read-only, FR-BIL-03) |
+| 426 | App upgrade required |
+| 429 | Rate limited |
+| 5xx | Server error (`requestId` included) |
+
+### 1.5 Versioning
+
+- Breaking changes create `/api/v2`. v1 is supported for at least 6 months after v2 ships, because farmers update apps slowly.
+- Additive changes (new optional fields, new endpoints) are non-breaking. Clients **must ignore unknown fields**.
+
+### 1.6 Optimistic Concurrency
+
+Mutable resources return `version` (integer). `PATCH` requests must send `If-Match: <version>` or `"version"` in the body; mismatch → `409 VERSION_CONFLICT`. Append-only resources (stock movements, ledger entries, mortality details) have no version and cannot be patched.
+
+### 1.7 Roles Used in This Document
+
+`OWNER`, `MANAGER`, `WORKER`, `VET`, `ACCOUNTANT`, `CONTRACT_OFFICER`, `CO_OWNER`, `DEALER_ADMIN`, `DEALER_STAFF`, `FIELD_AGENT`, `PROGRAMME_MANAGER`, `SUPPORT_AGENT`, `SUPER_ADMIN`, `EXPERT_REVIEWER`. "Farm roles" = OWNER, MANAGER. "Fin roles" = OWNER, ACCOUNTANT (+ MANAGER if `canViewFinance`). See `Backend/SecurityAndAccessControl.md` for the full matrix (SRS §3.2, §3.3).
+
+### 1.8 Release Column
+
+The release column records implementation sequencing only. Every retained SRS v1.0 endpoint is required before general availability; a production Release 1.0 route must not be shipped as a placeholder or `501 NOT_IMPLEMENTED`. Runtime visibility is controlled by authorization, selected farm activities and configurable entitlements.
+
+### 1.9 Prototype Deployment Differences
+The free-tier prototype (`FreeTierDeployment.md`) serves the same API with these differences. Clients must handle both modes; `GET /sync/status` and `GET /api/v1/health` return `{ "env": "prototype", "pdfRenderer": "client", "otpMode": "tester-codes" }`.
+
+| Area | Prototype behaviour |
+|---|---|
+| Documents | Every `….pdf` endpoint has an `….html` twin returning a print-ready A4 page (`text/html`, Noto Sans Bengali web font). With `pdfRenderer: "client"` the `.pdf` path returns `501 PDF_RENDERER_DISABLED`; report jobs requested with `format: PDF` produce HTML (`downloadUrl` ends in `.html`). Web prints it; mobile converts it on the device with `expo-print` (`printToFileAsync({ html })`). |
+| Login | `otpMode: "tester-codes"` — no SMS is sent; only invited testers can log in with their personal code (§3.1a). |
+| SMS | `/billing/payment-links/sms`, SMS digests and inbound SMS webhooks are disabled (`503 SMS_DISABLED` for user-triggered calls). |
+| Payments | `POST /billing/checkout` returns a sandbox or `fake` provider `redirectUrl`; no real money moves. |
+| Cold start | The server may be asleep; the first request can take up to ~60 s or fail with 502/503/504 at the proxy. Clients retry with backoff (`SyncProtocol.md` §8). |
+
+---
+
+## 2. Error Model and Error Codes
+
+```json
+{
+  "error": {
+    "code": "POPULATION_EXCEEDED",
+    "message": "মৃত্যুর সংখ্যা বর্তমান জীবিত সংখ্যার চেয়ে বেশি হতে পারে না।",
+    "messageEn": "Mortality cannot exceed the current population.",
+    "details": [ { "field": "mortality", "issue": "max", "limit": 953 } ],
+    "requestId": "req_01J…"
+  }
+}
+```
+
+| Code | HTTP | When | SRS |
+|---|---|---|---|
+| `VALIDATION_FAILED` | 400 | DTO validation | NFR-USB-03 |
+| `UNAUTHENTICATED` | 401 | No/invalid token | |
+| `TOKEN_EXPIRED` | 401 | Access token expired → refresh | NFR-SEC-03 |
+| `REFRESH_REUSED` | 401 | Rotated refresh token reused → all device sessions revoked | NFR-SEC-03 |
+| `OTP_INVALID` / `OTP_EXPIRED` | 400 | | NFR-SEC-01 |
+| `ACCOUNT_LOCKED` | 423 | 5 failed logins → 15 min lock | FR-USR-04 |
+| `FORBIDDEN_ROLE` | 403 | Role lacks capability | FR-USR-02 |
+| `FORBIDDEN_FARM` | 403 | Farm/unit not assigned | FR-USR-02 |
+| `CONSENT_REQUIRED` | 403 | Cross-tenant access with no active consent for this scope | BR-10 |
+| `CONSENT_REVOKED` | 410 | Consent was revoked | AC-17 |
+| `PLAN_LIMIT_REACHED` | 402 | Farms/units/batches/users limit | FR-TEN-05 |
+| `FEATURE_LOCKED` | 402 | Free tier, e.g. profit report | AC-23 |
+| `SUBSCRIPTION_READ_ONLY` | 423 | Expired after grace | FR-BIL-03 |
+| `NOT_FOUND` | 404 | Resource or route not found, or not visible to you (§1.4) — (Doc 1.2) | |
+| `VERSION_CONFLICT` | 409 | Stale `version` | |
+| `DUPLICATE_CLIENT_ID` | 409 | Same ID, different payload | FR-SYN-03 |
+| `POPULATION_EXCEEDED` | 422 | Mortality/cull/sale > population | BR-01, AC-05 |
+| `UNIT_OCCUPIED` | 409 | Second active batch in a unit not configured for it | FR-BAT-05 |
+| `BATCH_CLOSED` | 410 | Entry on closed batch past grace | FR-BAT-07, AC-13 |
+| `BATCH_HAS_POPULATION` | 422 | Close attempted with population > 0 | BR-02 |
+| `BACKDATE_WINDOW_EXCEEDED` | 422 | Needs manager approval | BR-05 |
+| `INSUFFICIENT_STOCK` | 422 | Consumption > stock and no override | BR-03 |
+| `WITHDRAWAL_PERIOD_ACTIVE` | 422 | Sale within approved withdrawal period, no override | BR-04, AC-06 |
+| `WITHDRAWAL_NOT_VERIFIED` | 200 + warning | Product not expert-approved; sale allowed with confirmation | FR-HLT-18, AC-24 |
+| `SHARES_NOT_100` | 422 | Ownership shares ≠ 100% | §7.3 |
+| `LEDGER_ENTRY_IMMUTABLE` | 409 | Attempt to edit/delete dealer ledger entry | BR-11 |
+| `PRICE_INSUFFICIENT_REPORTS` | 200 (empty) | Fewer than 3 reports, no verified source | BR-14, AC-20 |
+| `UPGRADE_REQUIRED` | 426 | App too old | |
+| `RATE_LIMITED` | 429 | | NFR-SEC-06 |
+| `INTERNAL_ERROR` | 500 | Unexpected server error; the response carries `requestId` and no internal detail — (Doc 1.2) | |
+| `NOT_IMPLEMENTED` | 501 | Later-release stub | |
+| `SERVICE_UNAVAILABLE` | 503 | `/health` or `/ready` when the database or Redis check fails; `details` names the failed check — (Doc 1.2) | |
+| `PDF_RENDERER_DISABLED` | 501 | Prototype: use the `.html` twin of this document | §1.9 |
+| `PROTOTYPE_TESTERS_ONLY` | 403 | Prototype: number is not an invited tester | §3.1a |
+| `TESTER_CODE_LOCKED` | 423 | Prototype: 5 wrong tester-code attempts; retry after 15 min | §3.1a |
+| `SMS_DISABLED` | 503 | Prototype: SMS features are off | §1.9 |
+
+**Warnings.** Some successful writes carry non-blocking warnings:
+```json
+{ "data": { … }, "warnings": [ { "code": "LATE_ENTRY", "message": "…" } ] }
+```
+Warning codes: `LATE_ENTRY`, `MORTALITY_HIGH`, `FEED_DEVIATION`, `WITHDRAWAL_NOT_VERIFIED`, `NEGATIVE_STOCK_OVERRIDE`, `CONFLICT_FLAGGED`.
+
+---
+
+## 3. Auth and Session
+
+| Method | Path | Purpose | Auth | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| POST | `/auth/otp/request` | Send SMS OTP | Public | MVP | FR-TEN-01, FR-USR-01 / M-03, W-01 |
+| POST | `/auth/otp/voice` | Voice-call OTP fallback | Public | MVP | FR-USR-08 / M-117 |
+| POST | `/auth/otp/verify` | Verify OTP → tokens, or `signupToken` for new numbers | Public | MVP | M-04 |
+| POST | `/auth/signup` | Create user + tenant + accept data-ownership statement | `signupToken` | MVP | FR-TEN-01,08 / M-08, M-115 |
+| POST | `/auth/login/password` | Mobile + password login | Public | MVP | FR-USR-01 / W-01 |
+| POST | `/auth/recovery-code/redeem` | Log in with an owner-issued or dealer/agent-assisted one-time code | Public | MVP | FR-USR-08 / M-117 |
+| POST | `/auth/refresh` | Rotate refresh token | Refresh token | MVP | NFR-SEC-03 |
+| POST | `/auth/logout` | Revoke this device's refresh token | User | MVP | |
+| POST | `/auth/password` | Set/change password | User | MVP | M-05, W-02 |
+| POST | `/auth/password/reset` | Reset with OTP | Public | MVP | W-02 |
+
+### 3.1 `POST /auth/otp/request`
+```json
+// Request
+{ "mobile": "+8801712345678", "purpose": "LOGIN" }   // purpose: LOGIN | SIGNUP | RESET
+// 200
+{ "data": { "otpRequestId": "…", "expiresInSec": 300, "resendAfterSec": 60, "channel": "SMS" } }
+```
+Rate limit: 3/number/10 min, 10/IP/hour. OTP 6 digits, hashed at rest, expires in 300 s.
+
+### 3.1a Prototype: tester codes (`otpMode: "tester-codes"`)
+- `POST /auth/otp/request` behaves the same but sends nothing and returns `"channel": "TESTER_CODE"`. For a number that is not an invited tester it returns `403 PROTOTYPE_TESTERS_ONLY`.
+- `POST /auth/otp/verify` accepts the tester's personal 6-digit code (set by a super admin, §33) in `code`. Wrong codes count toward a lockout of 5 attempts / 15 min (`423 TESTER_CODE_LOCKED`).
+- Apps show "আপনার পরীক্ষক কোড দিন" ("Enter your tester code") instead of "SMS-এ পাঠানো কোড দিন" when `channel` is `TESTER_CODE`, and hide "Resend" and "Call me" (voice OTP).
+- Owner-issued recovery codes (§3, `/auth/recovery-code/redeem`) work unchanged.
+
+### 3.2 `POST /auth/otp/verify`
+```json
+// Request
+{ "otpRequestId": "…", "code": "482913", "deviceId": "…", "deviceName": "Symphony Z60" }
+// 200 — existing user
+{
+  "data": {
+    "accessToken": "eyJ…", "accessExpiresIn": 900,
+    "refreshToken": "rt_…", "refreshExpiresIn": 2592000,
+    "user": { "id": "…", "name": "রহিম উদ্দিন", "language": "bn" },
+    "tenants": [ { "id": "…", "type": "FARM", "name": "মদিনা খামার", "role": "OWNER" } ]
+  }
+}
+// 200 — new number
+{ "data": { "signupToken": "st_…", "isNewUser": true } }
+```
+Web: the refresh token is set as an `HttpOnly; Secure; SameSite=Strict` cookie scoped to `/api/v1/auth` instead of being returned in the body (send `X-Client: web`).
+
+### 3.3 `POST /auth/signup`
+```json
+{
+  "signupToken": "st_…",
+  "name": "রহিম উদ্দিন",
+  "language": "bn",
+  "numerals": "BN",                      // BN | LATN
+  "tenantType": "FARM",                  // FARM | DEALER | PROGRAMME
+  "tenantName": "মদিনা খামার",
+  "acceptedDataOwnershipVersion": "2026-12-01",
+  "partnerCode": "DLR-SELIM-01"          // optional (FR-BIL-05)
+}
+```
+Returns tokens as in 3.2. `acceptedDataOwnershipVersion` is mandatory (FR-TEN-08).
+
+### 3.4 `POST /auth/refresh`
+```json
+{ "refreshToken": "rt_…", "deviceId": "…" }
+```
+Returns a new pair. The old refresh token is invalid. Reuse of an old token revokes every session of that device (`REFRESH_REUSED`).
+
+---
+
+## 4. Me, Tenant, Users, Access Grants
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET | `/me` | Profile, preferences | Any | MVP | W-03 |
+| PATCH | `/me` | Update name, language, numerals, high-contrast, quiet hours | Any | MVP | FR-TEN-07 / M-21, W-03 |
+| GET | `/me/tenants` | Tenants + role + farm assignments | Any | MVP | M-116 |
+| GET | `/me/permissions` | Effective capabilities for the active tenant (drives UI) | Any | MVP | W-14 |
+| GET | `/me/devices` | My devices | Any | MVP | |
+| DELETE | `/me/devices/{deviceId}` | Sign out a device | Any | MVP | |
+| POST | `/me/push-tokens` | Register FCM token `{ token, platform }` | Any | MVP | FR-NOT-01 |
+| GET | `/tenant` | Active tenant details, plan, limits, usage | OWNER | MVP | W-62 |
+| PATCH | `/tenant` | Name, costing method (`WAVG`/`FIFO`), backdate window, settings | OWNER | MVP | FR-INV-08, FR-DLY-07 |
+| POST | `/tenant/export` | Full data export (CSV zip + PDFs) → job | OWNER | MVP | FR-TEN-06 / W-67 |
+| POST | `/tenant/deletion-request` | Request deletion (grace period 30 days) | OWNER | MVP | FR-TEN-06 |
+| DELETE | `/tenant/deletion-request` | Cancel deletion | OWNER | MVP | |
+| GET | `/users` | Team members | OWNER, MANAGER | MVP | M-30, W-12 |
+| POST | `/users/invitations` | Invite by mobile `{ mobile, role, farmIds[], unitIds[], canViewFinance }` | OWNER | MVP | FR-USR-03 / M-14 |
+| POST | `/invitations/{token}/accept` | Accept invitation | Invitee | MVP | |
+| PATCH | `/users/{userId}` | Change role / assignments | OWNER | MVP | |
+| POST | `/users/{userId}/deactivate` | Deactivate (history kept) | OWNER | MVP | FR-USR-05 |
+| POST | `/users/{userId}/reactivate` | | OWNER | MVP | |
+| DELETE | `/users/{userId}/devices/{deviceId}` | Revoke a device | OWNER | MVP | FR-USR-05 |
+| POST | `/users/{userId}/recovery-codes` | Owner issues one-time login code (10 min) | OWNER | MVP | FR-USR-08 |
+| GET | `/access-grants` | Time-limited consultant grants | OWNER | MVP | W-13 |
+| POST | `/access-grants` | `{ mobile, role: "VET", farmIds[], expiresAt }` | OWNER | MVP | FR-USR-06 / M-15 |
+| DELETE | `/access-grants/{id}` | Revoke | OWNER | MVP | |
+
+---
+
+## 5. Consents
+
+Cross-tenant access (dealer, programme, contract company, support) only through consent (SRS §10.5, BR-10). Scopes:
+
+| Scope key | Grants read of… |
+|---|---|
+| `BATCH_STATUS` | Batches, age, population, expected harvest date |
+| `MORTALITY` | Daily mortality and mortality % |
+| `ALERTS` | Open alerts |
+| `DAILY_RECORDS` | Full daily records |
+| `HEALTH` | Health events, schedule |
+| `PROFIT` | Batch profit summary (off by default) |
+| `LEDGER_SELF` | The grantee's own ledger with the farmer (always on for dealers) |
+| `RECORD_ON_BEHALF` | Write daily records/sampling as agent entries (field agents) |
+| `SUPPORT_SCREENS` | Time-limited read for support (FR-USR-09) |
+
+| Method | Path | Purpose | Roles | Release | Frame |
+|---|---|---|---|---|---|
+| GET | `/consent-requests` | Incoming requests (pending) | OWNER | MVP | M-118 |
+| POST | `/consent-requests/{id}/accept` | Accept, optionally narrowing scope `{ scopes[] }` | OWNER | MVP | M-118 |
+| POST | `/consent-requests/{id}/decline` | | OWNER | MVP | |
+| GET | `/consents` | Active and revoked consents | OWNER | MVP | M-119, W-74 |
+| PATCH | `/consents/{id}` | Change scopes | OWNER | MVP | X-16 |
+| POST | `/consents/{id}/revoke` | Revoke (effective ≤ 5 min; devices drop data on next sync) | OWNER | MVP | NFR-SEC-10, AC-17 |
+| POST | `/support-access` | Grant support `{ minutes: 60 }` | OWNER | MVP | FR-USR-09 |
+
+---
+
+## 6. Farms, Units, Leases, Ownership
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET | `/farms` | List farms (assigned only) | Any farm user | MVP | M-24, W-08 |
+| POST | `/farms` | Create farm | OWNER | MVP | FR-FRM-01 / M-09 |
+| GET | `/farms/{farmId}` | Detail | Assigned | MVP | M-25, W-09 |
+| PATCH | `/farms/{farmId}` | Update (incl. `powerBackup`, registrations) | OWNER, MANAGER | MVP | FR-FRM-11,12 |
+| DELETE | `/farms/{farmId}` | Soft delete (no active batches) | OWNER | MVP | §7.3 |
+| GET | `/farms/{farmId}/units` | Units | Assigned | MVP | M-26, W-10 |
+| POST | `/farms/{farmId}/units` | Create shed/pond/gher | OWNER, MANAGER | MVP | FR-FRM-02 / M-10 |
+| GET | `/units/{unitId}` | Detail incl. status, last cycle | Assigned | MVP | M-27 |
+| PATCH | `/units/{unitId}` | Update | OWNER, MANAGER | MVP | |
+| POST | `/units/{unitId}/status` | `{ status: "CLEANING", note }` | OWNER, MANAGER | MVP | FR-FRM-05 |
+| GET/POST | `/units/{unitId}/preparations` | Preparation checklist with photos | Farm roles, WORKER(C) | R1.0 | FR-FRM-06 / M-28 |
+| GET/POST | `/farms/{farmId}/biosecurity-logs` | Visitor, footbath, vehicle | Farm roles, WORKER(C) | R1.0 | FR-FRM-07 / M-29 |
+| GET/POST | `/units/{unitId}/leases` | Leases | OWNER | R1.0 | FR-FRM-08 / M-130 |
+| PATCH/DELETE | `/leases/{leaseId}` | | OWNER | R1.0 | |
+| GET/PUT | `/ownerships?farmId=` or `?unitId=` | Replace partner list (shares must total 100) | OWNER | R1.0 | FR-FRM-09 / M-131 |
+| POST | `/units/{unitId}/links` | Link integrated units (duck-over-pond) | OWNER | R1.0 | FR-FRM-10 |
+
+### 6.1 `POST /farms/{farmId}/units`
+```json
+{
+  "id": "0193…",                  // optional client UUID
+  "name": "শেড ১",
+  "type": "SHED",                 // SHED | POND | GHER
+  "capacity": 1200,               // birds or fish
+  "area": { "value": "1200", "unit": "SQFT" },   // DECIMAL | BIGHA | SQFT | SQM
+  "depthM": null,
+  "waterSource": null,
+  "allowMultipleActiveBatches": false
+}
+```
+Response includes `areaSqm` (normalised, FR-FRM-03).
+
+---
+
+## 7. Catalogs and Templates (read-only for tenants)
+
+| Method | Path | Purpose | Release |
+|---|---|---|---|
+| GET | `/catalog/species` | Species + breeds (`?category=POULTRY`) | MVP |
+| GET | `/catalog/templates?speciesId=&breedId=` | Active template versions | MVP |
+| GET | `/catalog/templates/{templateId}` | Curves, schedule, thresholds, feed phases | MVP |
+| GET | `/catalog/symptoms?speciesCategory=` | Illustrated symptom list (with image URLs) | MVP |
+| GET | `/catalog/mortality-causes` | | MVP |
+| GET | `/catalog/products?q=&type=VACCINE` | Drug/vaccine DB incl. `withdrawalDays`, `withdrawalVerified` | MVP |
+| GET | `/catalog/units` | Unit conversion table (decimal, bigha, maund, seer, hali, bag) | MVP |
+| GET | `/catalog/restricted-substances` | Fish Feed & Animal Feed Act list | R1.0 |
+| GET | `/catalog/alert-defaults` | Default thresholds per species | MVP |
+| GET | `/catalog/version` | ETag/version of all catalogs (mobile caches) | MVP |
+
+All catalog endpoints support `ETag` / `If-None-Match` → `304`.
+
+---
+
+## 8. Batches and Stocking Lines
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET | `/batches?farmId=&status=ACTIVE&species=` | List | Assigned | MVP | M-31, W-15 |
+| POST | `/batches` | Create (copies template; generates schedule) | OWNER, MANAGER | MVP | FR-BAT-01,02,10 / M-33, W-17 |
+| GET | `/batches/{batchId}` | Detail | Assigned | MVP | M-32, W-16 |
+| PATCH | `/batches/{batchId}` | Edit metadata | OWNER, MANAGER | MVP | M-34 |
+| GET | `/batches/{batchId}/kpis` | Population, mortality %, feed, FCR, avg weight, EPEF/SGR, cost to date*, projected profit* (*fin roles) | Assigned | MVP | FR-BAT-08 |
+| GET | `/batches/{batchId}/timeline` | Chronological events | Assigned | MVP | M-37 |
+| POST | `/batches/{batchId}/close` | Close (population must be 0) | OWNER (A), MANAGER | MVP | FR-BAT-07, BR-02 / M-35 |
+| POST | `/batches/{batchId}/adjustments` | Authorized post-close adjustment with reason | OWNER | MVP | AC-13 |
+| GET | `/batches/{batchId}/template-update` | Pending template version diff | OWNER | MVP | BR-06 |
+| POST | `/batches/{batchId}/template-update/accept` | Apply new template version | OWNER | MVP | BR-06 |
+| POST | `/batches/{batchId}/transfer` | Move all/part to another unit | OWNER, MANAGER | R1.0 | FR-BAT-06 / M-36 |
+| POST | `/batches/{batchId}/split` | Grade and split | OWNER, MANAGER | R1.0 | FR-BAT-06 |
+| GET | `/batches/{batchId}/comparison?with=template,previous` | vs template & past batches | Assigned | R1.0 | FR-BAT-11 / M-38, W-19 |
+| GET/POST | `/batches/{batchId}/phases` | Layer phases | Farm roles | R1.0 | FR-BAT-09 / M-39 |
+| GET | `/batches/{batchId}/stocking-lines` | Polyculture lines | Assigned | R1.0 | FR-BAT-12 / M-126 |
+| POST | `/batches/{batchId}/stocking-lines` | Add line / restock | Farm roles | R1.0 | FR-BAT-13 / M-128 |
+
+### 8.1 `POST /batches`
+```json
+{
+  "id": "0193…",
+  "farmId": "…",
+  "unitId": "…",
+  "speciesId": "BROILER",
+  "breedId": "…",
+  "templateId": "…",                  // optional; default = active template for breed
+  "startDate": "2026-12-01",
+  "initialQty": 1000,
+  "initialAvgWeightKg": "0.042",
+  "unitCost": "40.00",
+  "extraCosts": [ { "category": "TRANSPORT", "amount": "800.00" } ],
+  "sourceSupplierId": "…",
+  "supplierBatchRef": "HATCH-2611-A",
+  "fundingType": "DEALER_CREDIT",     // CASH | DEALER_CREDIT | CONTRACT
+  "dealerLinkId": "…",                // required if DEALER_CREDIT (FR-BAT-14)
+  "cultureMode": "SINGLE_CYCLE"       // SINGLE_CYCLE | ROLLING (fish, R1.0)
+}
+```
+`201` response:
+```json
+{
+  "data": {
+    "id": "0193…", "code": "BR-2612-01", "status": "ACTIVE", "ageDays": 0, "stage": "BROODING",
+    "population": 1000, "templateVersion": 7,
+    "scheduleTaskCount": 9,
+    "planCharge": { "required": true, "planType": "PER_BATCH", "status": "PENDING_PAYMENT" }
+  }
+}
+```
+Errors: `UNIT_OCCUPIED`, `PLAN_LIMIT_REACHED`.
+
+### 8.2 `GET /batches/{batchId}/kpis`
+```json
+{
+  "data": {
+    "asOf": "2026-12-18", "ageDays": 18, "stage": "GROWING",
+    "population": 953, "cumMortality": 45, "cumCulls": 2, "soldUnits": 0,
+    "mortalityPct": "4.70", "livabilityPct": "95.30",
+    "cumFeedKg": "1150.000", "latestAvgWeightKg": "0.820", "targetAvgWeightKg": "0.850",
+    "fcr": "1.12", "fcrTarget": "1.10", "epef": null,
+    "feedDaysRemaining": "4.2",
+    "finance": { "costToDate": "112540.00", "projectedProfit": "28400.00", "breakEvenPricePerKg": "118.20" }
+  }
+}
+```
+`finance` is omitted for roles without finance permission (NFR-SEC-04, AC-12).
+
+---
+
+## 9. Daily Records, Power Outages, Approvals
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET | `/batches/{batchId}/daily-records?from=&to=` | List | Assigned | MVP | W-21 |
+| GET | `/batches/{batchId}/daily-records/prefill?date=` | Yesterday's values + target for age | Assigned | MVP | FR-DLY-04 |
+| POST | `/batches/{batchId}/daily-records` | Create (one per batch/date/source entry; merges per FR-SYN-05) | Farm roles, WORKER, FIELD_AGENT* | MVP | FR-DLY-01–03,08 / M-40 |
+| GET | `/daily-records/{id}` | Detail incl. mortality details | Assigned | MVP | M-44 |
+| PATCH | `/daily-records/{id}` | Edit (worker: own, same day; past days: farm roles with reason) | see SRS §3.2 | MVP | M-44 |
+| POST | `/daily-records/{id}/mortality-details` | `{ count, causeId, photoMediaId }` | Farm roles, WORKER | MVP | FR-DLY-02 / M-42 |
+| POST | `/daily-records/{id}/confirm` | Owner confirms agent/dealer entry | OWNER, MANAGER | MVP | FR-DLY-14, BR-15 |
+| GET | `/approvals/late-entries` | Queue of back-dated entries beyond window | OWNER, MANAGER | MVP | W-22 |
+| POST | `/approvals/late-entries/{id}/approve` · `/reject` | `{ note }` | OWNER, MANAGER | MVP | BR-05 |
+| GET/POST | `/farms/{farmId}/power-outages` | Outages + generator use | Farm roles, WORKER | MVP | FR-DLY-13 / M-123, W-70 |
+| PATCH | `/power-outages/{id}` | Set end time | Farm roles, WORKER | MVP | |
+
+*FIELD_AGENT requires consent scope `RECORD_ON_BEHALF` (R1.0).
+
+### 9.1 `POST /batches/{batchId}/daily-records`
+```json
+{
+  "id": "0193c1…",                       // client UUID — idempotency (FR-SYN-03)
+  "recordDate": "2026-12-18",
+  "mortality": 3,
+  "culls": 0,
+  "mortalityDetails": [ { "count": 3, "causeId": "RESPIRATORY", "photoMediaIds": ["…"] } ],
+  "feed": [ { "itemId": "…", "qty": "2.5", "qtyUnit": "BAG", "lotId": null } ],
+  "waterL": null,
+  "tempC": "33.0",
+  "humidityPct": "78",
+  "tasksDone": ["LITTER_TURNING"],
+  "notes": "",
+  "source": "WORKER_APP",                // OWNER_APP | WORKER_APP | WEB | AGENT | DEALER | SMS | IMPORT
+  "clientCreatedAt": "2026-12-18T04:02:11Z"
+}
+```
+Server actions in one transaction: validate population (BR-01), convert bags → kg, consume feed stock (FR-INV-03, FIFO/WAVG), write record, emit `daily_record.created` → alert evaluation (mortality spike, feed deviation, heat stress).
+
+`201`:
+```json
+{
+  "data": { "id": "0193c1…", "feedKg": "62.500", "populationAfter": 953, "isLate": false, "conflictFlag": false },
+  "warnings": [ { "code": "MORTALITY_HIGH", "message": "…" } ]
+}
+```
+
+---
+
+## 10. Growth Sampling
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET/POST | `/batches/{batchId}/samples` | `{ id, sampleDate, sampleCount, totalWeightKg, individualWeightsKg[], stockingLineId? }` | Farm roles, WORKER | MVP | FR-SMP-01 / M-72 |
+| GET | `/batches/{batchId}/growth-curve` | Actual vs template curve | Assigned | MVP | FR-SMP-02 / M-73 |
+| GET | `/batches/{batchId}/feed-plan` | Suggested daily feed | Assigned | R1.0 | FR-SMP-04 / M-74 |
+| GET | `/batches/{batchId}/harvest-plan?targetWeightKg=&pricePerKg=` | Projected date & profit | Farm roles | R1.0 | FR-SMP-06 / M-75 |
+
+Response for a sample includes computed `avgWeightKg`, `cvPct` (if individual weights), `biomassKg`, `deviationPct`.
+
+---
+
+## 11. Water Quality (R1.0)
+
+| Method | Path | Purpose | Roles | SRS / Frame |
+|---|---|---|---|---|
+| GET/POST | `/units/{unitId}/water-readings` | `{ id, readAt, tempC, ph, doMgL, ammoniaMgL, transparencyCm, alkalinityMgL, salinityPpt, colorObs, smellObs, method: "KIT" \| "METER" }` | Farm roles, WORKER(C) | FR-WTR-01,02 / M-66 |
+| GET | `/units/{unitId}/water-trends?param=DO&from=&to=` | Trend series | Assigned | FR-WTR-06 / M-68, W-35 |
+| GET/POST | `/units/{unitId}/pond-treatments` | Aerator runtime, water exchange, chemicals | Farm roles, WORKER(C) | FR-WTR-05 / M-69 |
+| GET | `/units/{unitId}/low-oxygen-risk` | Forecast-based risk | Assigned | FR-WTR-07 / M-70 |
+| GET/PUT | `/units/{unitId}/water-ranges` | Override ranges for this pond | OWNER | W-36 |
+
+Out-of-range readings create alerts with `suggestions[]` and `disclaimer` (BR-07).
+
+---
+
+## 12. Egg Production (R1.0)
+
+| Method | Path | Purpose | SRS / Frame |
+|---|---|---|---|
+| GET/POST | `/batches/{batchId}/egg-records` | `{ id, recordDate, gradeCounts: { LARGE, MEDIUM, SMALL }, broken, doubleYolk, notes }` | FR-EGG-01 / M-77 |
+| GET | `/batches/{batchId}/egg-kpis?from=&to=` | HDP, hen-housed, egg mass, feed/dozen, vs laying curve | FR-EGG-02,03 / M-78, W-38 |
+| GET | `/farms/{farmId}/egg-stock` | Stock in trays/dozens/hali | FR-EGG-04 / M-79 |
+| POST | `/farms/{farmId}/egg-movements` | `{ type: SALE \| SPOILAGE \| HOME_USE \| ADJUST, qty }` | FR-EGG-04 |
+| GET/POST | `/batches/{batchId}/layer-events` | Lighting, molting, culling | FR-EGG-05 / M-80 |
+
+---
+
+## 13. Inventory, Purchases, Feed Mixes
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET | `/inventory/items` | Item master | Assigned | MVP | M-50, W-25 |
+| POST | `/inventory/items` | `{ name, category, unit, packSizeKg, productId?, withdrawalDays?, shelfLifeDays? }` | Farm roles | MVP | FR-INV-01 |
+| PATCH | `/inventory/items/{itemId}` | | Farm roles | MVP | |
+| GET | `/inventory/stock?farmId=` | Current stock, value*, days remaining | Assigned | MVP | FR-INV-04 / M-46, W-24 |
+| GET | `/inventory/items/{itemId}/lots?farmId=` | Lots (qty remaining, unit cost*, expiry) | Assigned | MVP | M-47 |
+| GET | `/inventory/movements?itemId=&farmId=&from=&to=` | Append-only movements | Assigned | MVP | W-27 |
+| GET | `/inventory/purchases` | Purchases | Farm roles, ACCOUNTANT | MVP | W-26 |
+| POST | `/inventory/purchases` | See 13.1 | Farm roles, ACCOUNTANT | MVP | FR-INV-02,13 / M-48 |
+| GET | `/inventory/purchases/{id}` | | | MVP | |
+| POST | `/inventory/adjustments` | `{ itemId, farmId, qty (+/-), reason: SPOILAGE \| THEFT \| COUNT \| OTHER, note }` | Farm roles | MVP | FR-INV-06 / M-49 |
+| POST | `/inventory/adjustments/{id}/approve` | | OWNER | MVP | FR-INV-06 |
+| GET | `/inventory/expiring?withinDays=30` | | Assigned | MVP | FR-INV-05 / M-51 |
+| POST | `/inventory/transfers` | Between farms | Farm roles | R1.0 | FR-INV-07 / M-52, W-28 |
+| GET | `/inventory/valuation?farmId=&asOf=` | Valuation report | Fin roles | MVP | W-29 |
+| GET/POST | `/feed-mixes` | Recipes | Farm roles | R1.0 | FR-INV-12 / M-129 |
+| POST | `/feed-mixes/{mixId}/produce` | `{ qtyKg, producedOn }` → consumes ingredients, creates lot with cost/kg | Farm roles | R1.0 | FR-INV-12 |
+
+### 13.1 `POST /inventory/purchases`
+```json
+{
+  "id": "0193…",
+  "farmId": "…",
+  "supplierId": "…",                // or dealerLinkId when on dealer credit
+  "dealerLinkId": null,
+  "purchaseDate": "2026-12-02",
+  "lines": [
+    { "itemId": "…", "qty": "50", "qtyUnit": "BAG", "unitPrice": "3000.00",
+      "cashUnitPrice": "2850.00", "batchNo": "F-2611", "expiryDate": "2027-03-01" }
+  ],
+  "discount": "0.00",
+  "transportCost": "500.00",
+  "paymentStatus": "CREDIT",        // PAID | PARTIAL | CREDIT
+  "paidAmount": "0.00",
+  "paymentMethod": null,
+  "dueDate": "2026-12-30"
+}
+```
+Creates stock lots and `PURCHASE` movements; when `dealerLinkId` is set also creates a `CREDIT_SUPPLY` dealer ledger entry (FR-INV-13). `cashUnitPrice` drives credit markup (§8.6a SRS).
+
+---
+
+## 14. Health: Schedules, Events, Withdrawal, Consultations
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET | `/batches/{batchId}/schedule` | Tasks with due dates | Assigned | MVP | FR-HLT-02 / M-54 |
+| GET | `/schedule-tasks?farmId=&due=TODAY\|OVERDUE\|WEEK` | Farm-wide task list | Assigned | MVP | M-20, W-30 |
+| POST | `/schedule-tasks/{taskId}/complete` | Links to the created health event | Farm roles, WORKER | MVP | FR-HLT-04 / M-55 |
+| POST | `/schedule-tasks/{taskId}/reschedule` | `{ newDueDate, reason }` | Farm roles | MVP | FR-HLT-05 / M-57 |
+| POST | `/schedule-tasks/{taskId}/skip` | `{ reason }` | Farm roles | MVP | FR-HLT-05 |
+| GET | `/batches/{batchId}/health-events?type=` | | Assigned | MVP | W-31 |
+| POST | `/batches/{batchId}/health-events` | See 14.1 | Farm roles, WORKER(C administer), VET(prescribe) | MVP | FR-HLT-04,09 / M-56, M-58 |
+| GET | `/health-events/{id}` | | Assigned | MVP | |
+| GET | `/batches/{batchId}/withdrawal-status` | `{ blockedUntil, verified, products[] }` | Assigned | MVP | FR-HLT-07 |
+| GET | `/batches/{batchId}/disease-hints` | Advisory hints with disclaimer | Assigned | R1.0 | FR-HLT-12 / M-62 |
+| GET | `/farms/{farmId}/disease-history` | | Assigned | R1.0 | FR-HLT-13 / M-63 |
+| GET/POST | `/consultations` | Request consultation | Farm roles | R1.0 | FR-HLT-10 / M-59 |
+| GET | `/consultations/{id}` | Incl. batch snapshot for vet | Parties | R1.0 | W-33 |
+| GET/POST | `/consultations/{id}/messages` | Chat | Parties | R1.0 | FR-NOT-04 / M-60 |
+| POST | `/consultations/{id}/diagnosis` | `{ diagnosis, prescription: [{ productId, dose, durationDays }] }` | VET | R1.0 | FR-HLT-11 / W-32 |
+| POST | `/consultations/{id}/prescription/confirm` | Creates treatment tasks | Farm roles | R1.0 | M-61 |
+
+### 14.1 `POST /batches/{batchId}/health-events`
+```json
+{
+  "id": "0193…",
+  "type": "VACCINATION",                 // VACCINATION | TREATMENT | DISEASE | POST_MORTEM | LAB | PREVENTIVE
+  "eventDate": "2026-12-12",
+  "scheduleTaskId": "…",
+  "productId": "…", "itemId": "…", "lotId": "…",
+  "dose": "1", "doseUnit": "VIAL", "route": "DRINKING_WATER",
+  "qty": "2",
+  "symptomIds": [], "photoMediaIds": [],
+  "administeredBy": "…",
+  "notifiableSuspected": false,
+  "notes": ""
+}
+```
+For `TREATMENT` with a product having `withdrawalDays`, the server computes `withdrawalUntil = eventDate + durationDays + withdrawalDays` and returns `withdrawalVerified` (FR-HLT-18). For `DISEASE` with a notifiable symptom set, the response includes `notifiable: { office: {...}, incidentPdfUrl }` (FR-HLT-17).
+
+---
+
+## 15. Sales, Buyers, Payments
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| POST | `/batches/{batchId}/sales/preflight` | Check withdrawal + population before showing the sale form | Farm roles | MVP | FR-SAL-07 / M-82 |
+| POST | `/batches/{batchId}/sales` | Record sale/harvest (see 15.1) | OWNER, MANAGER, ACCOUNTANT | MVP | FR-SAL-01–04,12,13 / M-81, W-39 |
+| GET | `/sales?farmId=&batchId=&buyerId=&from=&to=` | List | Fin roles, MANAGER | MVP | M-83 |
+| GET | `/sales/{saleId}` | | | MVP | |
+| GET | `/sales/{saleId}/memo.pdf` | Bangla memo/invoice | | MVP | FR-SAL-05 / M-84, W-40 |
+| GET | `/buyers` · POST `/buyers` · PATCH `/buyers/{id}` | Buyers (type: PAIKAR, ARATDAR, DEALER, COMPANY, RETAIL, OTHER) | Fin roles, MANAGER | MVP | M-85 |
+| GET | `/buyers/{buyerId}/ledger` | Ledger + aging | Fin roles | MVP | FR-SAL-02 / W-41 |
+| POST | `/payments` | `{ id, partyType: BUYER\|SUPPLIER\|DEALER\|WORKER, partyId, direction: IN\|OUT, amount, method, reference, paidOn, allocations: [{ saleId \| purchaseId, amount }] }` | Fin roles | MVP | FR-SAL-06, FR-FIN-08 / M-86, W-42 |
+| GET | `/payments` | | Fin roles | MVP | |
+| GET | `/payments/{id}/receipt.pdf` | | Fin roles | MVP | |
+| POST | `/buyers/{buyerId}/payment-reminders` | SMS reminder | Fin roles | MVP | FR-SAL-06 |
+| POST | `/market-price-notes` | Farmer's own price observation | Assigned | MVP | FR-SAL-09 / M-91 |
+
+### 15.1 `POST /batches/{batchId}/sales`
+```json
+{
+  "id": "0193…",
+  "saleDate": "2027-01-05",
+  "productType": "LIVE_BIRD",         // LIVE_BIRD | LIVE_FISH | EGG | SPENT_HEN | LITTER | FEED_BAG | OTHER
+  "stockingLineId": null,             // polyculture partial harvest (R1.0)
+  "isFinal": false,
+  "qtyUnits": 480,
+  "farmWeightKg": "962.500",
+  "buyerWeightKg": "958.000",
+  "settlementWeightKg": "960.000",
+  "pricingUnit": "PER_KG",            // PER_KG | PER_PIECE | PER_DOZEN | PER_MAUND
+  "unitPrice": "135.00",
+  "deductions": [
+    { "type": "COMMISSION", "amount": "1200.00" },
+    { "type": "TRANSPORT",  "amount": "500.00" }
+  ],
+  "buyerId": "…",
+  "channel": "DIRECT",                // DIRECT | DEALER_BUYBACK | ARATDAR
+  "dealerLinkId": null,               // required for DEALER_BUYBACK → offsets credit (FR-SAL-13)
+  "vehicleNo": "DHA-METRO-…",
+  "paymentReceived": { "amount": "50000.00", "method": "BKASH", "reference": "8N7…" },
+  "withdrawalOverride": null          // { reason } — owner only (BR-04)
+}
+```
+`201` returns `grossAmount`, `deductionTotal`, `netAmount`, `dueAmount`, `populationAfter`. Errors: `WITHDRAWAL_PERIOD_ACTIVE` (with `blockedUntil`), `POPULATION_EXCEEDED`. Warning: `WITHDRAWAL_NOT_VERIFIED` (requires `"withdrawalUnverifiedConfirmed": true`, logged — AC-24).
+
+---
+
+## 16. Finance: Expenses, Suppliers, Profit, Cash Book, Workers, Loans
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET/POST | `/expenses` | `{ id, farmId, batchId?, category, amount, expenseDate, allocationRule?: DAYS\|AREA\|POP_DAYS, paymentMethod, notes }` | Fin roles, MANAGER(CRU) | MVP | FR-FIN-01 / M-87, W-43 |
+| PATCH/DELETE | `/expenses/{id}` | Soft delete with reason | Fin roles | MVP | |
+| GET/POST | `/suppliers` · PATCH `/suppliers/{id}` | Suppliers | Fin roles, MANAGER | MVP | M-88 |
+| GET | `/suppliers/{id}/ledger` | Ledger + credit age | Fin roles | MVP | FR-FIN-04 / W-44 |
+| GET/PUT | `/allocation-rules` | Per category default rule | OWNER | MVP | FR-FIN-02 |
+| GET | `/batches/{batchId}/profit?mode=FULL\|DIRECT` | P&L, cost/kg, cost/bird, break-even | Fin roles | MVP | FR-FIN-03 / M-89, W-45 |
+| GET | `/cashbook?farmId=&date=` | Cash book + daily summary | Fin roles | MVP | FR-FIN-06 / M-90, W-46 |
+| GET/POST | `/budgets` | Batch budget vs actual | Fin roles | R1.0 | FR-FIN-07 / W-47 |
+| GET/POST | `/loans` · POST `/loans/{id}/installments` | | Fin roles | R1.0 | FR-FIN-05 / W-48 |
+| POST | `/financial-statements` | Loan-ready PDF `{ farmIds[], lastNCycles }` → job | OWNER | R1.0 | FR-FIN-09,14 / W-49 |
+| GET/POST | `/capital-transactions` | Withdrawals/injections | OWNER | R1.0 | FR-FIN-10 / W-50 |
+| GET/POST | `/workers` · `/workers/{id}/transactions` | Wages, advances, payments | Fin roles | R1.0 | FR-FIN-11 / M-132, W-71 |
+| GET | `/profit-share-statements?farmId=\|unitId=&period=` | By partner; `.pdf` and `/sms` | OWNER | R1.0 | FR-FIN-12 / M-131, W-73 |
+| GET/POST | `/insurance-policies` | | OWNER | R1.0 | FR-FIN-13 |
+
+### 16.1 `GET /batches/{batchId}/profit`
+```json
+{
+  "data": {
+    "batchId": "…", "status": "CLOSED", "mode": "FULL",
+    "revenue": "259200.00",
+    "costs": {
+      "DOC": "40000.00", "FEED": "158400.00", "MEDICINE": "8000.00",
+      "LABOUR": "10000.00", "OTHER": "7000.00", "ALLOCATED_OVERHEAD": "0.00"
+    },
+    "totalCost": "223400.00", "profit": "35800.00",
+    "liveWeightSoldKg": "1920.000", "unitsSold": 960,
+    "costPerKg": "116.35", "costPerBird": "232.71", "breakEvenPricePerKg": "116.35",
+    "fcr": "1.50", "livabilityPct": "96.00", "epef": "365.7",
+    "dealerCreditMarkup": { "amount": "0.00", "pct": "0.00" }
+  }
+}
+```
+Values match AC-01 and AC-02.
+
+---
+
+## 17. Contract Farming
+
+| Method | Path | Purpose | Roles | Release | Frame |
+|---|---|---|---|---|---|
+| GET/POST | `/contracts` | Terms: growing charge, FCR/mortality targets, bonus/penalty rules | OWNER | R1.0 | M-93, W-51 |
+| GET/PATCH | `/contracts/{id}` | Versioned (BR-08) | OWNER | R1.0 | |
+| GET/POST | `/contracts/{id}/input-receipts` | | Farm roles | R1.0 | M-94, W-52 |
+| GET/POST | `/contracts/{id}/deliveries` | | Farm roles | R1.0 | W-52 |
+| POST | `/contracts/{id}/settlements` | Compute `{ batchId }` | OWNER, CONTRACT_OFFICER | R1.0 | FR-CNT-03 / M-95, W-53 |
+| GET | `/settlements/{id}` · `/settlements/{id}.pdf` | | Parties | R1.0 | M-97 |
+| POST | `/settlements/{id}/lines/{lineId}/disputes` | `{ note }` | OWNER | R1.0 | FR-CNT-05 / M-96 |
+| POST | `/settlements/{id}/approve` | | Parties | R1.0 | |
+
+---
+
+## 18. Alerts and Notifications
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET | `/alerts?status=OPEN&severity=&farmId=&batchId=&type=` | Inbox | Assigned | MVP | FR-ALT-04 / M-18, W-07 |
+| GET | `/alerts/{id}` | Detail incl. checklist, suggestions, disclaimer, related records | Assigned | MVP | M-19 |
+| POST | `/alerts/{id}/acknowledge` | | Assigned | MVP | |
+| POST | `/alerts/{id}/snooze` | `{ until }` | Assigned | MVP | |
+| POST | `/alerts/{id}/resolve` | `{ note }` | Farm roles | MVP | |
+| GET | `/alert-thresholds?farmId=&batchId=` | Effective thresholds (default → farm → batch) | Farm roles | MVP | FR-ALT-02 |
+| PUT | `/alert-thresholds` | `{ scope: FARM\|BATCH, scopeId, type, params }` | OWNER | MVP | |
+| GET | `/notifications` | In-app notifications | Any | MVP | |
+| POST | `/notifications/read` | `{ ids[] }` or `{ all: true }` | Any | MVP | |
+| GET/PUT | `/notification-preferences` | Channels per alert type, quiet hours | Any | MVP | FR-NOT-02 / M-21 |
+| GET | `/sms-usage` | Credits and delivery stats | OWNER | MVP | FR-NOT-03 |
+
+Alert `type` enum: `MISSING_ENTRY`, `MORTALITY_SPIKE`, `FEED_DEVIATION`, `FCR_DRIFT`, `WEIGHT_LAG`, `EGG_DROP`, `WATER_OUT_OF_RANGE`, `VACCINATION_DUE`, `VACCINATION_OVERDUE`, `LOW_STOCK`, `EXPIRY`, `PAYMENT_DUE`, `WITHDRAWAL_CONFLICT`, `HEAT_STRESS`, `POWER_OUTAGE`, `EXTREME_WEATHER`, `LEASE_RENEWAL`, `REGISTRATION_RENEWAL`, `DEALER_CREDIT_DUE`, `PRICE_MOVE`, `SAMPLING_DUE`, `LOW_OXYGEN_RISK`.
+
+---
+
+## 19. Dashboard and Reports
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET | `/dashboard?farmId=` | Active batches, population, today's mortality, feed days, alerts, due tasks, cash*, dealer balance*, price chip, heat risk | Assigned | MVP | FR-RPT-01 / M-16, W-05 |
+| GET | `/dashboard/consolidated` | All farms | OWNER | MVP | W-06 |
+| GET | `/reports` | Catalog of report codes available to the role/plan | Any | MVP | M-105, W-54 |
+| POST | `/reports/{code}/run` | `{ filters, format: JSON\|PDF\|XLSX\|CSV }` → JSON inline (`200`) or job (`202`) | Per report | MVP | FR-RPT-02–09 / W-55 |
+| GET | `/report-jobs/{jobId}` | Status `{ status, progress, downloadUrl }` | Owner of job | MVP | W-58 |
+| GET | `/printables/daily-sheet?batchId=&from=&to=` | Printable blank/filled sheet PDF | Assigned | R1.0 | FR-RPT-11 / M-107, W-23 |
+| GET | `/benchmarks?species=&district=` | Anonymised aggregates (opt-in) | OWNER | R1.0 | FR-RPT-10 / W-57 |
+
+Report codes (MVP): `BATCH_REPORT`, `BATCH_COMPARISON`, `INVENTORY_MOVEMENT`, `STOCK_VALUATION`, `HEALTH_SUMMARY`, `MORTALITY_BY_CAUSE`, `PNL`, `EXPENSE_BREAKDOWN`, `COST_PER_KG`, `SUPPLIER_DUES`, `BUYER_DUES`, `CASH_BOOK`, `DEALER_LEDGER`. R1.0: `EGG_PRODUCTION`, `WATER_QUALITY`, `PROFIT_SHARE`, `LOSS_REPORT`.
+
+---
+
+## 20. Advisory: Weather, Market Prices, Knowledge, Calculators
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET | `/weather?farmId=` | Current + 72 h forecast + forecast THI band + warnings | Assigned | MVP | FR-ADV-04 / M-102 |
+| GET | `/prices?district=&products=BROILER_LIVE,SONALI_LIVE,DOC_BROILER,EGG` | Today's price, 7-day trend, report count, source | Any | MVP | FR-ADV-06 / M-104, W-61 |
+| GET | `/prices/{product}/history?district=&days=30` | Series | Any | MVP | |
+| POST | `/prices/reports` | Farmer/dealer price report `{ product, district, market, price, unit, observedOn }` | Any; DEALER = verified | MVP | FR-ADV-07 / D-10 |
+| GET | `/knowledge/articles?topic=&species=` · `/knowledge/articles/{id}` | Library | Any | R1.0 | FR-ADV-01 / M-98, M-99 |
+| GET | `/tips?batchId=` | Context-aware tips | Assigned | R1.0 | FR-ADV-02 / M-100 |
+| POST | `/calculators/{code}` | Server reference implementation (clients may compute locally) | Any | R1.0 | FR-ADV-03 / M-101 |
+
+`GET /prices` never returns a price with fewer than 3 independent reports unless `verifiedSource: true` (BR-14, AC-20). Price products: `BROILER_LIVE`, `SONALI_LIVE`, `LAYER_SPENT`, `DOC_BROILER`, `DOC_SONALI`, `DOC_LAYER`, `EGG_FARM` (per 100), `TILAPIA`, `PANGAS`, `RUI`, `KATLA`, `KOI`, `SHING`, `MAGUR`.
+
+---
+
+## 21. Climate and Loss Risk
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET | `/farms/{farmId}/heat-risk` | Current + forecast THI, band, checklist | Assigned | MVP | FR-RSK-01 / M-122 |
+| POST | `/alerts/{id}/checklist` | Tick checklist items `{ itemKey, done }` | Assigned | MVP | X-14 |
+| GET/POST | `/loss-events` | `{ id, farmId, unitId, batchId, type, eventDate, qtyLost, kgLost, estValue, photoMediaIds[], witnesses[], notes }` | Farm roles | R1.0 | FR-RSK-04 / M-124, W-69 |
+| GET | `/loss-events/{id}/report.pdf` | Loss report | Farm roles | R1.0 | M-125 |
+| GET | `/farms/{farmId}/readiness-checklists?season=SUMMER\|MONSOON` | | Assigned | R1.0 | FR-RSK-05 |
+
+---
+
+## 22. Dealer Workspace (dealer side)
+
+Requires active tenant type `DEALER`. All farmer data is consent-filtered (BR-10).
+
+| Method | Path | Purpose | Roles | Release | SRS / Frame |
+|---|---|---|---|---|---|
+| GET/PATCH | `/dealer/profile` | Shop, location, products carried | DEALER_ADMIN | MVP | FR-DLR-01 / D-01 |
+| GET/POST | `/dealer/staff` | Staff users | DEALER_ADMIN | MVP | |
+| POST | `/dealer/links` | Invite farmer `{ mobile, farmerName, requestedScopes[] }` → SMS + consent request | DEALER_* | MVP | FR-DLR-02 / D-02 |
+| GET | `/dealer/links?status=PENDING\|ACTIVE\|REVOKED` | Linked farmers | DEALER_* | MVP | |
+| GET | `/dealer/portfolio` | KPIs: farmers, active batches by age, credit outstanding, credit at risk, harvests by week, feed demand 7/14 d | DEALER_* | MVP | FR-DLR-05 / D-03 |
+| GET | `/dealer/links/{linkId}/farmer` | Consented farmer view | DEALER_* | MVP | D-04 |
+| GET | `/dealer/links/{linkId}/batches` | Consented batches | DEALER_* | MVP | D-04 |
+| GET | `/dealer/ledger?linkId=&from=&to=` | Ledger lines, balance | DEALER_* | MVP | FR-DLR-03 / D-05 |
+| POST | `/dealer/ledger` | See 22.1 | DEALER_* | MVP | D-06, D-07 |
+| POST | `/dealer/ledger/{entryId}/reverse` | Reversing entry `{ reason }` | DEALER_ADMIN | MVP | BR-11 |
+| POST | `/dealer/ledger/{entryId}/dispute-resolution` | `{ resolution, note }` | DEALER_ADMIN | MVP | FR-DLR-06 |
+| GET | `/dealer/licences` | Purchased sponsored seats | DEALER_ADMIN | MVP | FR-DLR-07 / D-08 |
+| POST | `/dealer/licences/purchase` | `{ planId, seats }` → checkout | DEALER_ADMIN | MVP | |
+| POST | `/dealer/licences/{seatId}/assign` · `/unassign` | `{ linkId }` | DEALER_ADMIN | MVP | |
+| POST | `/dealer/collections` | Record subscription payment collected from a farmer `{ linkId, planId, batchId?, amount, method }` | DEALER_* | MVP | FR-BIL-03 |
+| GET/POST | `/dealer/broadcasts` | `{ title, body, channels: [PUSH, SMS], audience: ALL \| linkIds[] }` | DEALER_ADMIN | R1.0 | FR-DLR-08 / D-09 |
+| GET/POST | `/dealer/prices` | Verified area prices | DEALER_* | MVP | FR-ADV-07 / D-10 |
+| GET | `/dealer/churn-risk` | Linked farmers at risk | DEALER_* | MVP | FR-OPS-06 |
+
+### 22.1 `POST /dealer/ledger`
+```json
+{
+  "id": "0193…",
+  "linkId": "…",
+  "type": "CREDIT_SUPPLY",              // CREDIT_SUPPLY | PAYMENT | BUYBACK | DISCOUNT | ADJUSTMENT
+  "entryDate": "2026-12-02",
+  "batchId": "…",                       // optional; enables per-batch credit cost (FR-DLR-09)
+  "lines": [ { "itemName": "ব্রয়লার গ্রোয়ার ফিড", "itemId": null, "qty": "50", "unit": "BAG",
+               "creditPrice": "3000.00", "cashPrice": "2850.00" } ],
+  "amount": "150000.00",
+  "buyback": null,                      // for BUYBACK: { weightKg, unitPrice, deductions[] }
+  "note": ""
+}
+```
+Entries are append-only and visible identically to both parties (§7.3). Response includes recalculated `balance`, `creditMarkup`, `creditMarkupPct` (AC-16).
+
+---
+
+## 23. Dealer Accounts (farmer side)
+
+| Method | Path | Purpose | Roles | Release | Frame |
+|---|---|---|---|---|---|
+| GET | `/dealer-accounts` | My linked dealers + balances | OWNER, ACCOUNTANT | MVP | W-75 |
+| GET | `/dealer-accounts/{linkId}/ledger` | Same lines the dealer sees | OWNER, ACCOUNTANT | MVP | M-121 |
+| POST | `/dealer-accounts/{linkId}/ledger` | Farmer records a payment to dealer | OWNER, ACCOUNTANT | MVP | |
+| POST | `/dealer-ledger-entries/{entryId}/dispute` | `{ note }` | OWNER | MVP | FR-DLR-06 |
+| GET | `/dealer-accounts/{linkId}/credit-cost?batchId=` | Effective cost of credit | OWNER | MVP | FR-DLR-09 |
+
+---
+
+## 24. Programmes and Field Agents (R1.0)
+
+| Method | Path | Purpose | Roles | Frame |
+|---|---|---|---|---|
+| GET/PATCH | `/programmes/current` | Programme profile, sponsor, dates, licence count | PROGRAMME_MANAGER | P-01 |
+| GET/POST | `/programmes/current/agents` | Agents | PROGRAMME_MANAGER | P-02 |
+| GET | `/programmes/current/enrolments` | | PROGRAMME_MANAGER, FIELD_AGENT (own) | P-02 |
+| POST | `/programmes/current/enrolments` | `{ farmerMobile, farmerName, consentType: ON_SCREEN \| PAPER_PHOTO, consentMediaId?, agentUserId }` | FIELD_AGENT, PROGRAMME_MANAGER | M-134 |
+| PATCH | `/enrolments/{id}` | Reassign agent / status | PROGRAMME_MANAGER | P-02 |
+| GET | `/programmes/current/dashboard?groupBy=AGENT\|UPAZILA\|COHORT` | Completeness, mortality, FCR, survival, profit distribution | PROGRAMME_MANAGER | P-03 |
+| POST | `/programmes/current/donor-report` | → job (XLSX/PDF) | PROGRAMME_MANAGER | P-04 |
+| GET | `/agent/visit-list` | Ordered by alerts and days since last record | FIELD_AGENT | M-133 |
+| GET/POST | `/agent/visits` | `{ id, farmId, visitedAt, lat, lng, durationMin, notes, photoMediaIds[] }` | FIELD_AGENT | M-136, P-05 |
+| GET | `/programmes/current/licences` · POST `/assign` · `/transfer` | Bulk seats | PROGRAMME_MANAGER | P-01 |
+
+Agent writes to farmer data go through the normal endpoints (e.g. `POST /batches/{id}/daily-records`) with `X-Tenant-Id` = the farmer's tenant and `source: "AGENT"`; access requires consent scope `RECORD_ON_BEHALF`.
+
+---
+
+## 25. Traceability and Compliance (R1.0 unless noted)
+
+| Method | Path | Purpose | Roles | Frame |
+|---|---|---|---|---|
+| POST | `/sales/{saleId}/trace-code` | `{ sharedFields: [DISTRICT, SPECIES, PLACEMENT_DATE, SALE_DATE, VACCINATIONS, WITHDRAWAL_STATEMENT] }` | OWNER | M-139, W-77 |
+| GET | `/trace-codes` · PATCH `/trace-codes/{id}` | | OWNER | W-77 |
+| GET | `/sales/{saleId}/trace-report` | Full internal trace | OWNER | FR-TRC-01 |
+| GET | `/compliance/farm-register.pdf?farmId=&from=&to=` | DLS/DoF register | OWNER, MANAGER | FR-TRC-05 (R1.0) |
+| GET | `/batches/{batchId}/claims/antibiotic-free` | Eligibility + supporting records | OWNER | FR-TRC-03 |
+
+Public page: see §34.
+
+---
+
+## 26. Offline Sync
+
+Full protocol: `SyncProtocol.md`. Summary:
+
+| Method | Path | Purpose | Release |
+|---|---|---|---|
+| POST | `/sync/push` | Push outbox operations (idempotent by op ID and record ID) | MVP |
+| GET | `/sync/pull?since=<token>&limit=500&scope=` | Incremental changes for the user's farms (and consented farms) | MVP |
+| GET | `/sync/status` | Server time, minimum app version, catalog version, forced re-bootstrap flag | MVP |
+
+### 26.1 `POST /sync/push`
+```json
+{
+  "deviceId": "…",
+  "clientTime": "2026-12-18T09:20:00Z",
+  "ops": [
+    { "opId": "0193…a1", "entity": "daily_record", "op": "UPSERT", "id": "0193c1…",
+      "tenantId": "…", "baseVersion": null, "payload": { "batchId": "…", "recordDate": "2026-12-18", "mortality": 3, "…": "…" } },
+    { "opId": "0193…a2", "entity": "mortality_detail", "op": "INSERT", "id": "…", "tenantId": "…", "payload": { "…": "…" } }
+  ]
+}
+```
+```json
+// 200
+{
+  "data": {
+    "results": [
+      { "opId": "0193…a1", "status": "APPLIED", "serverVersion": 1, "warnings": [] },
+      { "opId": "0193…a2", "status": "DUPLICATE" }
+    ],
+    "serverToken": "s_000000000004f2a1"
+  }
+}
+```
+Per-op `status`: `APPLIED`, `DUPLICATE`, `MERGED`, `CONFLICT_FLAGGED`, `REJECTED` (with `error.code`). One rejected op never fails the batch.
+
+### 26.2 `GET /sync/pull`
+```json
+{
+  "data": {
+    "changes": [
+      { "entity": "batch", "id": "…", "op": "UPSERT", "version": 4, "row": { "…": "…" } },
+      { "entity": "daily_record", "id": "…", "op": "DELETE" }
+    ],
+    "nextToken": "s_000000000004f3c0",
+    "hasMore": true,
+    "revokedScopes": [ { "tenantId": "…", "reason": "CONSENT_REVOKED" } ]
+  }
+}
+```
+
+---
+
+## 27. Media Uploads
+
+Resumable, chunked (FR-SYN-06). Images are compressed on device before upload (max 1600 px long edge, JPEG q≈70).
+
+| Method | Path | Purpose | Release |
+|---|---|---|---|
+| POST | `/media/uploads` | Init `{ id, fileName, mimeType, sizeBytes, sha256, purpose: MORTALITY\|SYMPTOM\|RECEIPT\|CONSENT\|LOSS\|PREPARATION\|AVATAR }` → `{ uploadId, chunkSize, uploadedChunks[] }` | MVP |
+| PUT | `/media/uploads/{uploadId}/chunks/{index}` | Binary chunk (default 256 KB) | MVP |
+| POST | `/media/uploads/{uploadId}/complete` | Verify hash, scan type/size, move to storage → `{ mediaId }` | MVP |
+| GET | `/media/{mediaId}` | Short-lived signed URL (redirect 302) | MVP |
+| GET | `/media/{mediaId}/thumb` | Thumbnail | MVP |
+
+Allowed: `image/jpeg`, `image/png`, `image/webp`, `video/mp4` (≤ 30 s, ≤ 15 MB), `application/pdf` (≤ 10 MB). Rejected types → `400 MEDIA_TYPE_NOT_ALLOWED` (NFR-SEC-09).
+
+---
+
+## 28. Billing and Subscriptions
+
+| Method | Path | Purpose | Roles | Release | Frame |
+|---|---|---|---|---|---|
+| GET | `/billing/plans` | Plans available to the tenant type | Any | MVP | M-137, W-62 |
+| GET | `/billing/subscription` | Current plan, status (`ACTIVE`, `GRACE`, `READ_ONLY`), period end, per-batch charges | OWNER | MVP | W-62, W-65 |
+| POST | `/billing/checkout` | `{ planId, batchId?, method: BKASH\|NAGAD\|CARD\|BANK }` → `{ paymentId, redirectUrl \| bankInstructions }` | OWNER | MVP | M-138, W-63 |
+| GET | `/billing/payments/{paymentId}` | Status polling after redirect | OWNER | MVP | |
+| POST | `/billing/payment-links/sms` | Send one-tap MFS payment link by SMS | OWNER, system | MVP | FR-BIL-03 |
+| POST | `/billing/redeem` | Redeem partner code or sponsored seat code | OWNER | MVP | FR-BIL-05 |
+| GET | `/billing/invoices` · `/billing/invoices/{id}.pdf` | VAT-compliant invoices with BIN | OWNER, ACCOUNTANT | MVP | FR-BIL-06 / W-64 |
+
+Plan enforcement: every write checks the entitlement service; violations return `402 FEATURE_LOCKED` or `402 PLAN_LIMIT_REACHED` with `{ upgradeOptions[] }` (X-19).
+
+---
+
+## 29. Imports and Opening Balances (R1.0 except opening balances)
+
+| Method | Path | Purpose | Release |
+|---|---|---|---|
+| GET | `/imports/templates/{type}.xlsx` | `BATCHES`, `SUPPLIERS`, `BUYERS`, `STOCK` | R1.0 |
+| POST | `/imports` | Upload file (multipart) `{ type }` → validation job | R1.0 |
+| GET | `/imports/{id}` | Row-level errors (FR-IMP-02) | R1.0 |
+| POST | `/imports/{id}/commit` | Commit valid rows | R1.0 |
+| POST | `/opening-balances` | `{ stock[], suppliers[], buyers[], dealers[], cash }` | MVP |
+
+---
+
+## 30. Audit, Support, Analytics
+
+| Method | Path | Purpose | Roles | Release | Frame |
+|---|---|---|---|---|---|
+| GET | `/audit-logs?entity=&entityId=&userId=&from=&to=&action=` | Immutable log | OWNER, MANAGER, ACCOUNTANT | MVP | W-66 |
+| GET/POST | `/support/tickets` | User opens ticket `{ subject, body, channel, screen }` | Any | MVP | M-120, W-76 |
+| GET | `/support/help-content?screen=M-40` | Video + text help per screen | Any | MVP | FR-OPS-01 |
+| POST | `/analytics/events` | Batch of events `{ events: [{ event, ts, props }] }` — props must not contain money values | Any | MVP | FR-OPS-03 |
+| GET/POST | `/surveys/pending` · `/surveys/{id}/responses` | Post-batch survey | Any | R1.0 | FR-OPS-05 |
+
+---
+
+## 31. Webhooks (inbound)
+
+Not under user auth; verified by provider signature or shared secret + IP allowlist.
+
+| Method | Path | Source | Purpose |
+|---|---|---|---|
+| POST | `/webhooks/sms/inbound` | SMS aggregator | Inbound replies: `DAM` (price), daily draft `"3 2.5"`, agent-entry objection (S-02, S-06, S-08) |
+| POST | `/webhooks/sms/dlr` | SMS aggregator | Delivery reports |
+| POST | `/webhooks/payments/bkash` | bKash | Payment callback |
+| POST | `/webhooks/payments/nagad` | Nagad | Payment callback |
+| POST | `/webhooks/payments/sslcommerz` | SSLCommerz | IPN |
+| POST | `/webhooks/fcm/…` | — | (none; FCM is outbound only) |
+
+All webhook handlers are idempotent on the provider's transaction ID.
+
+---
+
+## 32. Contract-Company Portal (R1.0)
+
+Tenant type `CONTRACT_COMPANY`, role `CONTRACT_OFFICER`; consent-scoped.
+
+| Method | Path | Purpose | Frame |
+|---|---|---|---|
+| POST | `/contract-portal/auth/token` | Scoped token login | C-01 |
+| GET | `/contract-portal/farms` | Contracted farms | C-02 |
+| GET | `/contract-portal/farms/{farmId}/daily-records` | Read-only | C-03 |
+| GET | `/contract-portal/farms/{farmId}/alerts` | | C-04 |
+| GET | `/contract-portal/settlements` | Board | C-05 |
+| GET | `/contract-portal/consent-notices` | Revocations | C-06 |
+
+---
+
+## 33. Super-Admin Console
+
+Prefix `/admin`. Requires `SUPER_ADMIN` (or `EXPERT_REVIEWER` where noted), MFA session, and (at launch) IP allowlist. Every call is audited.
+
+| Method | Path | Purpose | Frame |
+|---|---|---|---|
+| POST | `/admin/auth/login` · `/admin/auth/mfa/verify` | Password + TOTP | SA-01 |
+| GET | `/admin/tenants?q=&type=&status=` · GET `/admin/tenants/{id}` · PATCH (status, plan override) | Tenant list & usage | SA-02 |
+| CRUD | `/admin/species`, `/admin/breeds` | | SA-03 |
+| CRUD | `/admin/templates` · POST `/admin/templates/{id}/versions` · POST `/admin/templates/{id}/versions/{v}/submit` | Template editor (draft → submitted) | SA-04 |
+| CRUD | `/admin/symptoms`, `/admin/mortality-causes` | | SA-05 |
+| CRUD | `/admin/water-ranges`, `/admin/feed-tables` | | SA-06 |
+| CRUD | `/admin/products` · POST `/admin/products/{id}/withdrawal/approve` (EXPERT_REVIEWER) | Drug & withdrawal DB | SA-07 |
+| CRUD | `/admin/knowledge` | | SA-08 |
+| CRUD | `/admin/alert-rules` | Defaults | SA-09 |
+| CRUD | `/admin/plans` | Plans & pricing | SA-10 |
+| CRUD | `/admin/partner-codes` · `/admin/sponsored-licences` | | SA-11 |
+| GET | `/admin/audit-logs` · POST `/admin/support-sessions` | Platform audit, consented support session | SA-12 |
+| GET | `/admin/sms/usage` · `/admin/sms/failures` | | SA-13 |
+| GET | `/admin/approvals` · POST `/admin/approvals/{id}/approve` · `/reject` (EXPERT_REVIEWER) | Template approval queue | SA-14 |
+| GET | `/admin/benchmarks/cohorts` | | SA-15 (R1.0) |
+| CRUD | `/admin/price-sources` · GET `/admin/prices/moderation` · POST `/admin/prices/{id}/reject` | | SA-16 |
+| CRUD | `/admin/heat-thresholds` | THI formula & bands | SA-17 |
+| CRUD | `/admin/restricted-substances` | | SA-18 |
+| GET | `/admin/analytics/funnels?groupBy=CHANNEL\|PARTNER\|DISTRICT\|SEGMENT` | Activation, completeness, retention, conversion | SA-19 |
+| GET/PATCH | `/admin/tickets` | Support tickets | SA-20 |
+| GET | `/admin/churn-risk` | | SA-21 |
+| CRUD | `/admin/sms-templates` | Bangla/English SMS templates | S-01 |
+| GET/POST/DELETE | `/admin/prototype-testers` · POST `/admin/prototype-testers/{id}/reset-code` | Prototype only: invite testers; `POST` body `{ mobile, note, expiresInDays }` → `{ id, code }` (code shown once) | PT-01 (web `/admin/prototype-testers`) |
+| GET | `/admin/system/usage` | DB size, storage per bucket, Redis memory, queue depths, failed jobs, last cron runs, against free-tier limits | PT-02 (web `/admin/system`) |
+
+---
+
+## 34. Public Endpoints
+
+| Method | Path | Purpose | Notes |
+|---|---|---|---|
+| GET | `/api/v1/health` | Liveness + `SELECT 1` + Redis `PING`; returns `{ status, version, env, pdfRenderer, otpMode }` | No auth; pinged every 5 min by UptimeRobot (keeps the free tier awake) |
+| GET | `/api/v1/ready` | Readiness (DB, Redis) | Internal only |
+| POST | `/api/v1/internal/cron/tick` | Run due cron slots (`BackgroundJobsAndIntegrations.md` §2) | Header `X-Cron-Secret`; called hourly by GitHub Actions |
+| GET | `/api/v1/openapi.json` | OpenAPI spec | Enabled in local/prototype; disabled in production unless `EXPOSE_OPENAPI=true` |
+| GET | `/t/{traceCode}` | Buyer trace page data (R1.0) | Served by web app; data from `GET /api/v1/public/trace/{code}`; only farmer-approved fields; unguessable 10-char code; rate-limited; cached 5 min (NFR-SEC-11) |
+| GET | `/api/v1/public/prices?district=` | Optional public price widget | Aggregated only |
+
+---
+
+## 35. Rate Limits (NFR-SEC-06)
+
+| Endpoint group | Limit |
+|---|---|
+| `/auth/otp/*` | 3 per mobile per 10 min; 10 per IP per hour |
+| `/auth/login/password`, `/auth/recovery-code/redeem` | 10 per IP per 15 min; account lock after 5 failures |
+| `/sync/push` | 30 per device per minute; ≤ 500 ops per call; body ≤ 2 MB |
+| `/sync/pull` | 60 per device per minute |
+| `/media/uploads/*` | 120 chunks per device per minute |
+| `/public/trace/*` | 30 per IP per minute |
+| All other authenticated | 300 per user per minute |
+
+Responses include `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`.
+
+---
+
+## 36. Endpoint ↔ Frame Map (most used)
+
+| Frame | Screen | Primary endpoints |
+|---|---|---|
+| M-03/M-04 | Mobile login | `POST /auth/otp/request`, `POST /auth/otp/verify` |
+| M-09–M-13 | Setup wizard | `POST /farms`, `POST /farms/{id}/units`, `POST /batches`, `POST /inventory/purchases` |
+| M-16 / W-05 | Home dashboard | `GET /dashboard`, `GET /alerts`, `GET /schedule-tasks?due=TODAY`, `GET /prices`, `GET /weather` |
+| M-32 / W-16 | Batch dashboard | `GET /batches/{id}`, `GET /batches/{id}/kpis` |
+| M-40 | Daily entry | local DB → `POST /sync/push` (online: `POST /batches/{id}/daily-records`), `GET …/prefill` |
+| M-48 | Add purchase | `POST /inventory/purchases` |
+| M-56 | Vaccination record | `POST /batches/{id}/health-events`, `POST /schedule-tasks/{id}/complete` |
+| M-81/M-82 | Sale + withdrawal | `POST /batches/{id}/sales/preflight`, `POST /batches/{id}/sales` |
+| M-89 / W-45 | Batch profit | `GET /batches/{id}/profit` |
+| M-104 / W-61 | Market prices | `GET /prices`, `POST /prices/reports` |
+| M-118 | Dealer consent | `GET /consent-requests`, `POST /consent-requests/{id}/accept` |
+| M-121 / W-75 | Dealer ledger (farmer) | `GET /dealer-accounts/{linkId}/ledger`, `POST /dealer-ledger-entries/{id}/dispute` |
+| M-122 | Heat alert | `GET /farms/{id}/heat-risk`, `POST /alerts/{id}/checklist` |
+| D-03 | Dealer portfolio | `GET /dealer/portfolio` |
+| D-05–D-07 | Dealer ledger | `GET /dealer/ledger`, `POST /dealer/ledger` |
+| W-62/W-63 | Billing | `GET /billing/plans`, `POST /billing/checkout` |
+| SA-04/SA-14 | Templates | `/admin/templates/*`, `/admin/approvals/*` |
+
+---
+
+## 37. SRS v1.0 API Expansion
+
+All endpoints below use the existing `/api/v1` envelope, tenant context, cursor pagination, decimal-string values, optimistic versioning, RBAC, RLS, audit and idempotency conventions. Android clients may queue operational writes; payment verification, entitlement activation, posted-period administration and platform administration remain server-authoritative.
+
+### 37.1 Common livestock
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET/POST` | `/livestock/animals` | Search/register cattle, goats and sheep under permanent UUIDs |
+| `GET/PATCH` | `/livestock/animals/{animalId}` | Profile and authorized effective-dated correction |
+| `POST` | `/livestock/animals/{animalId}/identifiers` | Tag/QR/RFID/external identifier history |
+| `GET/POST` | `/livestock/groups` | Herd/flock/production-group management |
+| `POST` | `/livestock/groups/{groupId}/members` | Effective-dated membership change |
+| `POST` | `/livestock/movements` | Farm/unit/group/ownership/purpose transfer |
+| `POST` | `/livestock/animals/{animalId}/weights` | Measured/estimated weight and BCS |
+| `POST` | `/livestock/animals/{animalId}/valuations` | Non-ledger market valuation |
+| `POST` | `/livestock/animals/{animalId}/dispositions` | Sale/transfer/retirement/culling/mortality lifecycle closure |
+
+### 37.2 Reproduction, birth and offspring
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/livestock/animals/{animalId}/heat-observations` | Species-aware heat record |
+| `POST` | `/livestock/animals/{animalId}/breeding-services` | Natural service or AI |
+| `POST` | `/livestock/animals/{animalId}/pregnancy-checks` | Diagnosis and monitoring |
+| `POST` | `/livestock/animals/{animalId}/birth-events` | Atomic calving/kidding/lambing with multiple outcomes |
+| `POST` | `/livestock/animals/{animalId}/newborn-care` | Colostrum, nursing, orphan and health records |
+| `POST` | `/livestock/animals/{animalId}/weaning-records` | Feeding transition, weight and assignment |
+| `GET` | `/livestock/pedigree/{animalId}` | Pedigree plus completeness/relationship warnings |
+
+`POST .../birth-events` requires an `Idempotency-Key` and client `opId`. A retry returns the original result. A logically competing birth is `409 UNIQUE_BUSINESS_CONFLICT`, never merged.
+
+### 37.3 Goat, sheep, grazing, dairy and wool
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/dashboards/goats` · `/dashboards/sheep` | Species and purpose dashboards |
+| `GET/POST` | `/pastures` · `/grazing-records` | Pasture rotation and measured/estimated grazing |
+| `GET/POST` | `/fattening-cycles` | Cattle/goat/sheep individual or group cycles |
+| `GET/POST` | `/wool/shearings` | Optional sheep shearing production |
+| `GET/POST` | `/wool/lots` · `/wool/movements` | Wool storage, processing, waste and traceability |
+| `POST` | `/wool/sales` | Wool stock, invoice, receivable and profit effects |
+| `GET/POST` | `/livestock/lactations` · `/livestock/milk-sessions` | Shared dairy service for enabled cattle/goat/sheep activities |
+
+### 37.4 ERP operations
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET/POST` | `/procurement/purchase-requests` · `/purchase-orders` | Procurement approval flow |
+| `POST` | `/procurement/goods-receipts` | Idempotent stock/animal/asset receipt and payable source |
+| `GET/POST` | `/procurement/purchase-invoices` · `/purchase-returns` | Supplier invoice, variance and reversal |
+| `GET/POST` | `/customers` · `/sales-orders` · `/sales-invoices` | Unified product/animal sales and receivables |
+| `GET/POST` | `/workforce/employees` · `/attendance` · `/tasks` | Workforce operations |
+| `GET/POST` | `/workforce/payroll` | Payroll approval, payment and cost allocation |
+| `GET/POST` | `/assets` · `/assets/{assetId}/maintenance` | Asset lifecycle and maintenance |
+| `GET/POST` | `/accounting/accounts` · `/journals` | Chart of accounts and controlled journal posting |
+| `POST` | `/accounting/periods/{periodId}/close` | Authorized close; online/server only |
+| `GET` | `/accounting/reports/{code}` | P&L, balance sheet, cash flow, trial balance and subledgers |
+
+### 37.5 Subscription and restricted platform administration
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/billing/plans` | Configurable versioned plans and entitlements |
+| `POST` | `/billing/subscriptions/{id}/change` | Upgrade/downgrade/scheduled change |
+| `POST` | `/billing/payments/{id}/verify` | Gateway/manual verification; server only |
+| `GET` | `/me/entitlements` | Effective limits/features and denial reasons |
+| `GET/POST` | `/platform/plans` · `/platform/entitlements` | Restricted plan administration |
+| `GET/PATCH` | `/platform/tenants/{tenantId}` | Tenant lifecycle without implicit private-data access |
+| `POST` | `/platform/support-access-requests` | Request explicit tenant-approved access |
+| `POST` | `/platform/support-access-grants/{id}/revoke` | Immediate revocation and audit |
+| `GET` | `/platform/health` · `/platform/jobs` · `/platform/backups` | Redacted operational monitoring |
+
+### 37.6 Added error codes
+
+`ANIMAL_DUPLICATE`, `IDENTIFIER_REUSED`, `ANCESTRY_CYCLE`, `PREGNANCY_OVERLAP`, `BIRTH_CONFLICT`, `OFFSPRING_DUPLICATE`, `GROUP_ASSIGNMENT_OVERLAP`, `PRODUCT_BALANCE_INVALID`, `JOURNAL_UNBALANCED`, `PERIOD_CLOSED`, `SOURCE_ALREADY_POSTED`, `ENTITLEMENT_REQUIRED`, `PAYMENT_NOT_VERIFIED`, and `SUPPORT_GRANT_REQUIRED` shall have stable Bangla/English messages and machine-readable details.

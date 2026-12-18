@@ -1,0 +1,271 @@
+# KhamarPro Backend — Security and Access Control
+
+<!-- SRS-BASELINE:START -->
+> **Authoritative baseline:** KhamarPro SRS v1.0 (`Poultry_Fish_Farm_SRS.md`) dated 15 December 2026. The unified Release 1.0 scope includes poultry, fish, cattle, goats, sheep, mixed farms, the common livestock engine, ERP operations, subscriptions, and platform administration. Supported clients are responsive Web and Android only; iOS is out of scope. Any legacy MVP or earlier release/document-version label in this file is an implementation-sequencing note and cannot defer or remove an SRS v1.0 requirement.
+<!-- SRS-BASELINE:END -->
+
+| Field | Value |
+|---|---|
+| Version | 1.0 (12 Dec 2026) |
+| Source | SRS §3, §6.3, §6.7, §10.5; FR-USR-*, FR-TEN-02/08, BR-10 |
+| Related | `KhamarProBackendArchitecture.md` §5, `DatabaseSchema.md` §1.4 |
+
+---
+
+## 1. Threat Model Summary
+
+| Asset | Threats | Primary controls |
+|---|---|---|
+| Farmer financial data (profit, ledgers) | Cross-tenant leak; worker seeing finances; dealer over-reach | RLS + app filters; capability checks; consent scopes; finance field stripping |
+| Accounts | OTP brute force, SIM swap, shared phones, stolen tokens | OTP limits; lockout; device-bound rotating refresh; per-account PIN + encrypted local DB |
+| Dealer ledger integrity | Tampering, silent edits | Append-only + DB trigger; reversals only; audit; both parties see same lines |
+| Withdrawal safety | Selling within withdrawal period | Server-side check; override only by OWNER with reason; audit |
+| Public trace page | Enumeration, scraping | Unguessable 10-char codes; rate limits; farmer-approved fields only |
+| Platform admin | Account takeover | MFA (TOTP), IP allowlist, short sessions, audit of every call |
+| Webhooks | Forged payment callbacks | Signature verification; server-side re-verify with provider API; idempotency on provider txn ID |
+| Media uploads | Malware, oversized files | MIME sniffing, size limits, image re-encode, private bucket, signed URLs |
+
+OWASP Top 10 is checked in code review and by pen test before each major release (NFR-SEC-07).
+
+---
+
+## 2. Authentication
+
+### 2.1 OTP
+- 6 digits, CSPRNG, stored as `argon2id` hash (or HMAC-SHA256 with server pepper), expires 300 s (NFR-SEC-01).
+- Max 5 verify attempts per OTP; 3 requests per mobile per 10 min; 10 per IP per hour.
+- Voice OTP fallback (FR-USR-08) uses the same OTP record with `channel=VOICE`.
+- Responses never reveal whether a number is registered (same response for new/existing on `/otp/request`).
+
+### 2.1a Prototype login without SMS (`OTP_MODE=tester-codes`)
+The free prototype sends no SMS (`../FreeTierDeployment.md` §6).
+- `prototype_tester` table: `mobile` (unique), `code_hash` (argon2id), `expires_at` (default 30 days), `note`, `created_by`, `revoked_at`. Platform table, not tenant-scoped; only `SUPER_ADMIN` can read or write it.
+- `/auth/otp/verify` checks the tester code instead of an SMS OTP. The same limits apply: 5 wrong attempts lock that tester for 15 min; 10 requests per IP per hour.
+- The code is shown once when created; the admin reads it to the tester by phone. One code per person, never shared, revoked when the tester leaves.
+- Non-tester numbers get `403 PROTOTYPE_TESTERS_ONLY`. This deliberately reveals that the number isn't invited; acceptable for a closed prototype.
+- Boot fails if `OTP_MODE=tester-codes` with `APP_ENV=production`, or if `OTP_DEV_FIXED=true` outside `local`.
+
+### 2.2 Passwords
+- `argon2id` (memory 19 MiB, iterations 2, parallelism 1 — tune to ~250 ms on prod hardware).
+- Min 8 chars; check against top-10k breached list; no composition rules.
+- Lockout: 5 failed attempts → 15 min (FR-USR-04); counter reset on success.
+
+### 2.3 Tokens (NFR-SEC-03)
+| Token | Format | Lifetime | Storage (client) |
+|---|---|---|---|
+| Access | JWT RS256, claims `sub, sid, did, iat, exp` (no roles — loaded per request) | 15 min | Mobile: memory; Web: memory |
+| Refresh | Opaque random 256-bit, stored hashed, family ID | 30 days sliding | Mobile: `expo-secure-store` (Android Keystore); Web: `HttpOnly Secure SameSite=Strict` host-only cookie on `/api/v1/auth` (first-party because the browser reaches the API through the web origin's `/api/*` rewrite) |
+
+- **Rotation:** every refresh issues a new token and marks the old one rotated. Reuse of a rotated token → revoke the whole family + device sessions (`REFRESH_REUSED`).
+- **Device binding:** refresh token is bound to `X-Device-Id`; mismatch → 401.
+- Keys: RS256 key pair from the host's secret env vars (Render in the prototype); `kid` header for rotation; JWKS internal only.
+
+### 2.4 Recovery (FR-USR-08)
+| Path | Rules |
+|---|---|
+| Voice OTP | As OTP |
+| Owner-issued code | OWNER generates a 8-char code for a team member; 10 min; single use; audited |
+| Dealer/agent-assisted | Dealer/agent with active consent requests a code for the farmer; code sent to farmer's number by SMS **or** read out by support after identity questions; audited with both parties |
+
+### 2.5 Mobile local security (coordinated with mobile)
+- Quick PIN / biometric unlock is **local** (unlocks the encrypted DB key); not a server credential.
+- One encrypted DB per account on shared devices (FR-USR-07, NFR-SEC-12).
+
+### 2.6 Admin
+- Separate login, password + TOTP MFA, 30 min idle timeout, 8 h max session. IP allowlist only at launch (behind the Vercel proxy the client IP is not reliable enough to enforce it).
+- `SUPER_ADMIN` and `EXPERT_REVIEWER` cannot be assigned through tenant invitations.
+
+---
+
+## 3. Authorization (RBAC)
+
+### 3.1 Capability model
+
+Controllers declare `@Capability('<resource>.<action>')`. `RolesGuard` resolves capabilities from role (+ `can_view_finance`) for the active tenant. Farm/unit scope is checked by `FarmScopeGuard`.
+
+### 3.2 Capability matrix — farm tenant (SRS §3.2)
+
+Legend: ✔ allowed · Own = own entries same day · R = read · ✖ denied · Asg = assigned farms only
+
+| Capability | OWNER | MANAGER | WORKER | VET | ACCOUNTANT | CONTRACT_OFFICER |
+|---|---|---|---|---|---|---|
+| `farm.manage` | ✔ | ✔ (no delete) | ✖ | R | R | R (contracted) |
+| `batch.create` / `batch.update` | ✔ | ✔ | ✖ | R | R | R |
+| `batch.close` | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ |
+| `batch.adjust_closed` | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
+| `daily.create` | ✔ | ✔ | ✔ | ✖ | ✖ | ✖ |
+| `daily.update_today` | ✔ | ✔ | Own | ✖ | ✖ | ✖ |
+| `daily.update_past` | ✔ (reason) | ✔ (reason) | ✖ | ✖ | ✖ | ✖ |
+| `daily.approve_late` | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ |
+| `stock.manage` (items, purchases, adjust) | ✔ | ✔ | ✖ | R | R | R |
+| `stock.consume` | ✔ | ✔ | ✔ | ✖ | ✖ | ✖ |
+| `stock.approve_adjustment` | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
+| `health.administer` | ✔ | ✔ | ✔ | ✖ | R | R |
+| `health.prescribe` | ✔ | ✔ | ✖ | ✔ | ✖ | ✖ |
+| `disease.log` | ✔ | ✔ | ✔ | ✔ (diagnose) | ✖ | R |
+| `water.record` / `sample.record` | ✔ | ✔ | ✔ | R | ✖ | R |
+| `sale.create` | ✔ | ✔ | ✖ | ✖ | ✔ | R |
+| `sale.override_withdrawal` | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
+| `expense.manage` / `supplier.manage` | ✔ | ✔ (no delete) | ✖ | ✖ | ✔ | R |
+| `finance.view` (profit, ledgers, costs) | ✔ | if `can_view_finance` | ✖ | ✖ | ✔ | settlement only |
+| `user.manage` | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
+| `billing.manage` | ✔ | ✖ | ✖ | ✖ | R | ✖ |
+| `audit.view` | ✔ | ✔ | ✖ | ✖ | ✔ | ✖ |
+| `consent.manage` | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
+| `dealer_account.view` | ✔ | ✖ | ✖ | ✖ | ✔ | ✖ |
+| `dealer_ledger.dispute` | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
+
+### 3.3 Capability matrix — other tenant types (SRS §3.3)
+
+| Capability | DEALER_ADMIN | DEALER_STAFF | FIELD_AGENT | PROGRAMME_MANAGER | CO_OWNER | SUPPORT_AGENT |
+|---|---|---|---|---|---|---|
+| View linked farms' status/mortality/alerts | ✔ (consent) | ✔ (consent) | ✔ (assigned + consent) | Aggregated; farm-level if consented | Own share only | Time-limited consent |
+| Record on behalf | ✖ | ✖ | ✔ (`RECORD_ON_BEHALF`) | ✖ | ✖ | ✖ |
+| Dealer ledger create | ✔ | ✔ | ✖ | ✖ | ✖ | ✖ |
+| Dealer ledger reverse / resolve dispute | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
+| Farmer's other suppliers/buyers/expenses | ✖ | ✖ | ✖ | ✖ | ✖ | ✖ |
+| Batch profit | only with `PROFIT` scope | same | ✖ | aggregated | own share | ✖ |
+| Manage seats/licences | ✔ | ✖ | ✖ | ✔ | ✖ | ✖ |
+| Enrol farmers | ✖ | ✖ | ✔ | ✔ | ✖ | ✖ |
+
+### 3.4 Finance field stripping (NFR-SEC-04, AC-12)
+
+Response DTOs mark money fields with `@FinanceField()`. `ResponseEnvelopeInterceptor` removes them when the context lacks `finance.view`. Finance-only endpoints are guarded with `@Capability('finance.view')` and return 403 for workers. Tests assert both (field absent + endpoint 403).
+
+### 3.5 Resource visibility rule
+
+If a resource exists but belongs to another tenant or an unassigned farm, return **404**, not 403. Return 403 only when the user can see the resource but cannot perform the action.
+
+---
+
+## 4. Tenant Isolation
+
+1. `X-Tenant-Id` must match a `membership` of the user, an active `access_grant`, or (for dealer/programme/support) the user's own tenant. Otherwise 403.
+2. All queries go through `TenantPrismaService.run(ctx, fn)` which opens a transaction and sets `app.tenant_id`, `app.user_id`, `app.role`.
+3. RLS policies `FORCE`d on every tenant table; app role has `NOBYPASSRLS`.
+4. Integration test suite `test/integration/rls/*.int-spec.ts` runs for **every** tenant table: insert as tenant A, query as tenant B → 0 rows; update/delete as B → 0 rows affected (AC-11). CI fails if a table with `tenant_id` lacks a policy (script queries `pg_policies`).
+
+---
+
+## 5. Consent Enforcement (BR-10, NFR-SEC-10)
+
+### 5.1 Lifecycle
+```
+dealer invites → consent_request(PENDING) → farmer accepts (scopes may be narrowed) → consent(ACTIVE)
+  → farmer edits scopes (audited) → farmer revokes → consent.revoked_at set
+                                               → revocation_marker row (sync)
+                                               → cache purge event
+```
+
+### 5.2 Enforcement points
+| Layer | Check |
+|---|---|
+| `ConsentGuard` | Cross-tenant request requires `consent` with `revoked_at IS NULL`, not expired, covering the farm, and the scope required by the route (`@RequiresScope('MORTALITY')`) |
+| RLS `consent_read` policies | Same check inside Postgres (defence in depth) |
+| Sync pull | Change feed filtered by active consents; `revokedScopes` returned after revocation |
+| Cache | Consent lookups cached ≤ 60 s; revoke publishes invalidation → effective < 5 min (target < 1 min) |
+
+### 5.3 What survives revocation
+The shared dealer ledger stays visible to both parties (AC-17) because it is the dealer's own commercial record; batch data access ends.
+
+---
+
+## 6. Input Validation and Output Encoding
+
+- Global `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })`.
+- Decimal strings validated with scale and range (`@IsDecimalString({ scale: 2, min: '0', max: '9999999999999.99' })`).
+- Mobile numbers: `^\+8801[3-9]\d{8}$`.
+- Dates: `YYYY-MM-DD`, not in the future by more than 1 day (clock skew), not before batch start.
+- Free text: max lengths (notes 1,000 chars); stored as-is, escaped on render (web, PDF templates use auto-escaping).
+- JSONB inputs validated against DTO schemas before persistence.
+- Prisma parameterises queries; raw SQL only via `Prisma.sql` tagged templates.
+
+---
+
+## 7. Data Protection and Privacy (SRS §6.7)
+
+| Topic | Rule |
+|---|---|
+| Data ownership | Farmer owns data; statement version accepted at signup and stored |
+| Data sale | Prohibited; no code path exports tenant data to third parties without consent |
+| Analytics | Events contain no money values, no names, no mobile numbers; `tenant_id` and `user_id` only (FR-OPS-03) |
+| Price contributions | Aggregated; ≥ 3 reports per published figure; reporter identity never exposed (NFR-SEC-13) |
+| Logs | Pino redaction paths: `req.headers.authorization`, `*.otp`, `*.code`, `*.password`, `*.refreshToken`, `*.mobile` (masked `+88017*****678`) |
+| Encryption in transit | TLS 1.2+ everywhere; HSTS on web |
+| Encryption at rest | Provider disk encryption (Supabase, Render); prototype backups encrypted with `age` before leaving the database |
+| Data export | Owner can export all tenant data (FR-TEN-06) |
+| Deletion | 30-day grace, then hard delete of tenant rows and media; audit retains a tombstone record; backups expire per retention |
+| Retention | Financial records retained per configurable period; audit logs archived (partitioned at launch) |
+| Hosting location | Prototype: Singapore (Render, Supabase, Vercel `sin1`) with test data / consenting volunteers only. Launch: decided after legal review (Open Question 14); infra is region-portable |
+| Breach response | Runbook in `docs/runbooks/security-incident.md`; notification per applicable law |
+
+---
+
+## 8. Media Security (NFR-SEC-09)
+
+- Allowed MIME types verified by magic bytes, not extension.
+- Images re-encoded server-side (strips payloads); max dimensions 4096 px.
+- Video ≤ 15 MB and ≤ 30 s; PDF ≤ 10 MB.
+- Buckets are private (Supabase Storage `media`, `exports`); access via signed URLs (5 min) after authorization check on the owning record. Only the `downloads` bucket (APK) is public.
+- Object keys are random (`tenant/<tenantId>/<yyyy>/<mm>/<uuid>`), never user-provided names.
+
+---
+
+## 9. Webhook Security
+
+| Provider | Verification |
+|---|---|
+| bKash | Verify via `query payment` API with merchant credentials; ignore callback body amounts |
+| Nagad | Signature verification with Nagad public key + verify API |
+| SSLCommerz | IPN `verify_sign` + validation API call |
+| SMS inbound / DLR | Shared secret in header + IP allowlist |
+
+All handlers: idempotent on provider transaction ID; amount and currency matched to the pending `billing_payment`; mismatches flagged for manual review.
+
+---
+
+## 10. Rate Limiting and Abuse
+
+See `../APIEndpoint.md` §35. Additional:
+- Price report spam: max 10 reports per tenant per day; outliers (> 3 MAD from median) held for moderation.
+- Dealer broadcast: per-dealer daily cap; opt-out honoured.
+- Invitation spam: max 20 invitations per tenant per day.
+
+---
+
+## 11. Audit (FR-AUD-01/02)
+
+Audited actions: create, update, delete, approve, login, logout, export, stock adjustment, withdrawal override, consent grant/edit/revoke, support session start/end, admin actions, price moderation, plan changes.
+
+Each row: `user_id, tenant_id, device_id, action, entity, entity_id, before, after, ip, request_id, ts`. Table is append-only (trigger; partitioned at launch); no API to modify. Admin audit viewer is read-only.
+
+---
+
+## 12. Secrets Management
+
+- No secrets in git. `.env.example` lists names only.
+- Prototype secrets live in Render env vars (API), Vercel env vars (web, non-public only), GitHub Actions secrets (CI, migrations, backups, mobile signing), and the owner's password manager. Launch: a secrets manager (Doppler / Vault / cloud provider).
+- **Supabase hardening:** Data API turned off; migrations `REVOKE ALL` on tables, sequences and functions from `anon` and `authenticated` and alter default privileges the same way; the service-role key is used only by the API's storage adapter and the release workflow; the database password and `khamar_app` password are never in the repo.
+- Rotation: JWT keys yearly (or on incident) with `kid`; provider keys per provider policy; DB passwords quarterly.
+- `gitleaks` runs in CI and pre-commit.
+
+---
+
+## 13. Security Checklist per PR
+
+- [ ] New tenant table has RLS policy + test
+- [ ] Endpoint has `@Capability` and scope guard (or `@Public()` with justification)
+- [ ] Money fields marked `@FinanceField()`
+- [ ] DTO validation for every input
+- [ ] No secrets, tokens, OTPs, or full mobiles in logs
+- [ ] Errors return codes from the catalogue; no stack traces to clients
+- [ ] Cross-tenant access requires consent scope
+- [ ] Audit entry for mutating actions
+
+## 14. SRS v1.0 Expanded Access Controls
+
+- Add granular livestock identity, breeding, birth/offspring, dairy, wool, grazing, valuation, procurement, payroll, asset, accounting, entitlement and platform capabilities.
+- Enforce tenant/farm/resource scope on APIs, nested resources, files, reports, exports, cache keys, jobs and sync; UI hiding is never authorization.
+- Platform administrators have no default access to tenant-private operational or financial data. `SupportAccessGrant` must bind tenant, purpose, actions/fields, approver, start/expiry/revocation and tenant-visible access events.
+- Payment verification, subscription activation, posted journal/period actions and support-grant approval require online server authorization and idempotency.
+- Security suites include IDOR/cross-tenant tests for every new table/endpoint, worker finance exclusion, revoked-scope purge, file/export isolation and support-grant expiry.
