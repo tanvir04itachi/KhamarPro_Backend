@@ -10,7 +10,9 @@ services:
       POSTGRES_PASSWORD: postgres
       TZ: UTC
     ports:
-      - '5432:5432'
+      # Host port from POSTGRES_PORT in .env (default 5432). Use another port when a native Postgres
+      # already listens on 5432, and point DATABASE_URL / DATABASE_MIGRATION_URL at it.
+      - '${POSTGRES_PORT:-5432}:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro

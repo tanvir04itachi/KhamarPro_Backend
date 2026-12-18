@@ -41,6 +41,7 @@ npm run db:migrate              # applies prisma/migrations as khamar_owner
 npm run start:dev               # api + worker + scheduler on http://localhost:3000
 ```
 
+- Port 5432 already taken (for example by a Windows PostgreSQL service)? Set `POSTGRES_PORT=5433` in `.env` and use `5433` in `DATABASE_URL` and `DATABASE_MIGRATION_URL`.
 - Health: `GET http://localhost:3000/api/v1/health`
 - Swagger UI: `http://localhost:3000/docs`. OpenAPI JSON: `/api/v1/openapi.json`
 - Run the roles separately, as at launch: `PROCESS_ROLES=api npm run start:dev` and `PROCESS_ROLES=worker,scheduler npm run start:dev`
