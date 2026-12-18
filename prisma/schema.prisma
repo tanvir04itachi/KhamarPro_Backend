@@ -1,0 +1,16 @@
+// KhamarPro database schema (docs/backend/DatabaseSchema.md).
+// Tables arrive step by step from B08; Phase 0 (B05) only adds the base migration: the khamar_app role,
+// sync_seq_global, trigger functions, app_tenant()/app_user()/app_role() helpers and the Supabase revokes.
+// RLS policies and triggers are written as raw SQL inside each migration.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  // App role khamar_app (NOBYPASSRLS) through the transaction pooler.
+  url       = env("DATABASE_URL")
+  // Owner role (khamar_owner locally, postgres on Supabase) through the session pooler; migrations only.
+  directUrl = env("DATABASE_MIGRATION_URL")
+}
