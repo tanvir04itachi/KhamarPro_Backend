@@ -40,6 +40,8 @@ docker-compose.yml
 /test/
 /src/cli/
 *.spec.ts
+*.int-spec.ts
+*.e2e-spec.ts
 jest.config.ts
 packages/shared/test/
 packages/shared/vitest.config.mts
