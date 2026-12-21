@@ -10,6 +10,13 @@ export interface DbContext {
   readonly role: string | null;
 }
 
+/**
+ * app.role of the auth service (OTP login, signup, lockout): RLS lets it find and create app_user
+ * rows by mobile before a user id exists (migration 20261221000000_tenancy). Server code sets it;
+ * it is not a member role, so it can never come from a token or a request.
+ */
+export const AUTH_DB_ROLE = 'AUTH';
+
 export type TxClient = Prisma.TransactionClient;
 
 export interface RunOptions {

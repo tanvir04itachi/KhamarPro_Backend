@@ -1,7 +1,7 @@
 // KhamarPro database schema (docs/backend/DatabaseSchema.md).
-// Tables arrive step by step from B08; Phase 0 (B05) only adds the base migration: the khamar_app role,
-// sync_seq_global, trigger functions, app_tenant()/app_user()/app_role() helpers and the Supabase revokes.
-// RLS policies and triggers are written as raw SQL inside each migration.
+// The base migration (B05) adds the khamar_app role, sync_seq_global, the trigger functions, the
+// app_tenant()/app_user()/app_role() helpers and the Supabase revokes. Tables arrive step by step from
+// B08. RLS policies, CHECK constraints and triggers are written as raw SQL inside each migration.
 
 generator client {
   provider = "prisma-client-js"
@@ -13,4 +13,161 @@ datasource db {
   url       = env("DATABASE_URL")
   // Owner role (khamar_owner locally, postgres on Supabase) through the session pooler; migrations only.
   directUrl = env("DATABASE_MIGRATION_URL")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Identity and tenancy (DatabaseSchema §2, B08). Values match @khamarpro/shared enums.
+// ---------------------------------------------------------------------------------------------------
+
+enum TenantType {
+  FARM
+  DEALER
+  PROGRAMME
+  CONTRACT_COMPANY
+  PLATFORM
+
+  @@map("tenant_type")
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  WORKER
+  VET
+  ACCOUNTANT
+  CONTRACT_OFFICER
+  SUPPLIER
+  CO_OWNER
+  DEALER_ADMIN
+  DEALER_STAFF
+  FIELD_AGENT
+  PROGRAMME_MANAGER
+  SUPPORT_AGENT
+  SUPER_ADMIN
+  EXPERT_REVIEWER
+
+  @@map("role")
+}
+
+/// A customer account: a farm business, dealer, programme, contract company or the platform itself.
+model Tenant {
+  id                   String     @id @db.Uuid
+  type                 TenantType
+  name                 String
+  /// ACTIVE, SUSPENDED, DELETION_PENDING, DELETED (CHECK in the migration).
+  status               String     @default("ACTIVE")
+  /// Current base plan; the FK to plan is added with the billing tables.
+  planId               String?    @map("plan_id") @db.Uuid
+  /// { costingMethod, backdateWindowDays, missingEntryCutoff, bighaDecimals, currency: "BDT" }
+  settings             Json       @default("{}")
+  /// Accepted data-ownership statement version (FR-TEN-08).
+  dataOwnershipVersion String?    @map("data_ownership_version")
+  partnerCodeId        String?    @map("partner_code_id") @db.Uuid
+  district             String?
+  upazila              String?
+  /// FR-TEN-06
+  deletionRequestedAt  DateTime?  @map("deletion_requested_at") @db.Timestamptz
+  createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  memberships Membership[]
+  farmAccess  FarmAccess[]
+  invitations Invitation[]
+
+  @@map("tenant")
+}
+
+/// A person. No tenant_id: one user may belong to many tenants through membership.
+model AppUser {
+  id               String    @id @db.Uuid
+  /// E.164, for example +8801712345678 (CHECK in the migration).
+  mobile           String    @unique @db.VarChar(16)
+  name             String?
+  /// argon2id; web password login only.
+  passwordHash     String?   @map("password_hash")
+  /// bn or en (CHECK in the migration).
+  language         String    @default("bn")
+  /// { numerals, moneyGrouping, units, highContrast, quietHours }
+  prefs            Json      @default("{}")
+  /// FR-USR-04
+  failedLoginCount Int       @default(0) @map("failed_login_count")
+  lockedUntil      DateTime? @map("locked_until") @db.Timestamptz
+  /// ACTIVE, DEACTIVATED (CHECK in the migration).
+  status           String    @default("ACTIVE")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  memberships        Membership[] @relation("MembershipUser")
+  invitedMemberships Membership[] @relation("MembershipInvitedBy")
+  invitationsCreated Invitation[]
+
+  @@map("app_user")
+}
+
+/// A user's role in one tenant.
+model Membership {
+  id             String    @id @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  role           Role
+  canViewFinance Boolean   @default(false) @map("can_view_finance")
+  /// ACTIVE, DEACTIVATED (CHECK in the migration).
+  status         String    @default("ACTIVE")
+  invitedBy      String?   @map("invited_by") @db.Uuid
+  joinedAt       DateTime  @default(now()) @map("joined_at") @db.Timestamptz
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant     Tenant       @relation(fields: [tenantId], references: [id])
+  user       AppUser      @relation("MembershipUser", fields: [userId], references: [id])
+  inviter    AppUser?     @relation("MembershipInvitedBy", fields: [invitedBy], references: [id])
+  farmAccess FarmAccess[]
+
+  @@unique([tenantId, userId])
+  /// Target of farm_access's composite FK, so an access row can never point into another tenant.
+  @@unique([tenantId, id])
+  @@index([userId])
+  @@map("membership")
+}
+
+/// Farms (and optionally units) a member may work on. No rows for a membership = all farms (OWNER).
+model FarmAccess {
+  id           String   @id @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  membershipId String   @map("membership_id") @db.Uuid
+  /// FK to farm is added in B12.
+  farmId       String   @map("farm_id") @db.Uuid
+  /// FK to unit is added in B12.
+  unitId       String?  @map("unit_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id])
+  membership Membership @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Cascade)
+
+  @@index([tenantId, membershipId])
+  @@map("farm_access")
+}
+
+/// A pending invitation to join a tenant (FR-USR-03).
+model Invitation {
+  id             String    @id @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  /// E.164 (CHECK in the migration).
+  mobile         String    @db.VarChar(16)
+  /// SUPER_ADMIN and EXPERT_REVIEWER are refused (CHECK in the migration, SecurityAndAccessControl §2.6).
+  role           Role
+  farmIds        String[]  @default([]) @map("farm_ids") @db.Uuid
+  unitIds        String[]  @default([]) @map("unit_ids") @db.Uuid
+  canViewFinance Boolean   @default(false) @map("can_view_finance")
+  tokenHash      String    @unique @map("token_hash")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz
+  acceptedAt     DateTime? @map("accepted_at") @db.Timestamptz
+  createdBy      String?   @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id])
+  creator AppUser? @relation(fields: [createdBy], references: [id])
+
+  @@index([tenantId, mobile])
+  @@map("invitation")
 }
