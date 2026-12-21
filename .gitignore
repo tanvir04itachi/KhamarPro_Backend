@@ -1,0 +1,59 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+packages/shared/dist/
+packages/shared/coverage/
+*.tsbuildinfo
+openapi.json
+
+# Secrets (GitWorkflow A8): never commit
+.env
+.env.*
+!.env.example
+keys/
+*.pem
+*.p12
+*.key
+service-account*.json
+render.yaml.local
+
+# Local data
+.storage/
+*.dump
+*.sql.gz
+*.age
+
+# Tooling
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+npm-debug.log*
+
+# Local only: development, test and docs files (not needed for deployment)
+/docs/
+/docker/
+docker-compose.yml
+/scripts/
+/test/
+/src/cli/
+*.spec.ts
+jest.config.ts
+packages/shared/test/
+packages/shared/vitest.config.mts
+packages/shared/README.md
+.husky/
+commitlint.config.cjs
+eslint.config.mjs
+.prettierrc
+.prettierignore
+.editorconfig
+.gitleaksignore
+CHANGELOG.md
+.env.example
+.github/*
+!.github/workflows/
+.github/workflows/*
+!.github/workflows/deploy-prototype.yml
