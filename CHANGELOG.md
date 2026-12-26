@@ -4,6 +4,21 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B09 OTP login and sessions (26 Dec 2026)
+
+- `POST /api/v1/auth/otp/request`, `/auth/otp/verify`, `/auth/signup` and `/auth/refresh` (APIEndpoint §3.1–§3.4).
+- `otp_request`, `device` and `refresh_token` tables with checks and RLS (migration `20261226000000_identity_sessions`).
+- OTPs: 6 digits, HMAC-hashed with `OTP_PEPPER`, 300 s, 5 attempts; 60 s resend, 3 per number per 10 min, 10 per IP per hour (`429 RATE_LIMITED` with `retryAfterSec`).
+- RS256 access tokens (`sub`, `sid`, `did`, no roles; 15 min) with `node:crypto`; opaque refresh tokens stored as SHA-256, rotated on every refresh, bound to the device; reuse revokes the family and the device's sessions (`REFRESH_REUSED`). Web gets the refresh token in the `kp_refresh` cookie.
+- Signup creates the tenant, the user and the founder membership, and stores the accepted data-ownership version (`2026-12-01`).
+- `SmsPort` with `fake` (local and tests) and `log` adapters; Bangladesh mobile normalisation and `@IsBdMobile()`.
+- Production refuses to start without `JWT_PRIVATE_KEY` and `JWT_PUBLIC_KEY`; elsewhere the API boots without keys and the auth endpoints answer `503`.
+
+### Fixed (26 Dec 2026)
+
+- `PrismaService` connects with the validated `DATABASE_URL` from the app config instead of whatever the process environment holds.
+- Integration-test fixtures are written as the superuser (FORCE RLS also binds `khamar_owner`); DDL still runs as `khamar_owner` so the default grants apply.
+
 ### Changed — local build, no hosting (26 Dec 2026)
 
 - Removed Docker: `docker-compose.yml` and `docker/postgres-init.sql` are gone. The project runs on a native PostgreSQL 18 and Memurai (Redis-compatible). `npm run db:setup` creates the roles, the database and the extensions through `DATABASE_ADMIN_URL`.

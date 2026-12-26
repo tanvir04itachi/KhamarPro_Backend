@@ -7,6 +7,7 @@ export * from './calculations';
 export * from './money';
 export { CLOCK, type Clock, SystemClock, FixedClock } from './time/clock';
 export { uuid7, isUuid7, uuid7Timestamp } from './ids/uuid7';
+export { normalizeBdMobile, isBdMobile } from './mobile/bd-mobile';
 export { DomainError, type ErrorDetail } from './errors/domain-error';
 export {
   ERROR_CATALOGUE,

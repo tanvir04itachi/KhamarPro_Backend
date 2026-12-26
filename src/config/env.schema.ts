@@ -105,6 +105,8 @@ export const envSchema = z
       if (env.PAYMENTS_MODE === 'fake')
         problem('PAYMENTS_MODE', 'fake payments are not allowed in production');
       if (env.EXPOSE_OPENAPI) problem('EXPOSE_OPENAPI', 'must be false in production');
+      if (!env.JWT_PRIVATE_KEY) problem('JWT_PRIVATE_KEY', 'is required (RS256 PEM)');
+      if (!env.JWT_PUBLIC_KEY) problem('JWT_PUBLIC_KEY', 'is required (RS256 PEM)');
     }
   });
 

@@ -10,6 +10,8 @@ import { HealthModule } from './infrastructure/health/health.module';
 import { LoggingModule } from './infrastructure/logging/logging.module';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
+import { SmsModule } from './integrations/sms/sms.module';
+import { IdentityModule } from './modules/identity/identity.module';
 
 /**
  * Root module (modular monolith). Feature modules from src/modules are added step by step from B08.
@@ -27,6 +29,8 @@ export class AppModule {
         PrismaModule,
         RedisModule,
         HealthModule,
+        SmsModule,
+        IdentityModule,
       ],
       providers: [
         { provide: APP_FILTER, useClass: AllExceptionsFilter },

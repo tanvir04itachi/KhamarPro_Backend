@@ -97,26 +97,28 @@ model AppUser {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  memberships        Membership[] @relation("MembershipUser")
-  invitedMemberships Membership[] @relation("MembershipInvitedBy")
+  memberships        Membership[]   @relation("MembershipUser")
+  invitedMemberships Membership[]   @relation("MembershipInvitedBy")
   invitationsCreated Invitation[]
+  devices            Device[]
+  refreshTokens      RefreshToken[]
 
   @@map("app_user")
 }
 
 /// A user's role in one tenant.
 model Membership {
-  id             String    @id @db.Uuid
-  tenantId       String    @map("tenant_id") @db.Uuid
-  userId         String    @map("user_id") @db.Uuid
+  id             String   @id @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
   role           Role
-  canViewFinance Boolean   @default(false) @map("can_view_finance")
+  canViewFinance Boolean  @default(false) @map("can_view_finance")
   /// ACTIVE, DEACTIVATED (CHECK in the migration).
-  status         String    @default("ACTIVE")
-  invitedBy      String?   @map("invited_by") @db.Uuid
-  joinedAt       DateTime  @default(now()) @map("joined_at") @db.Timestamptz
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  status         String   @default("ACTIVE")
+  invitedBy      String?  @map("invited_by") @db.Uuid
+  joinedAt       DateTime @default(now()) @map("joined_at") @db.Timestamptz
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   tenant     Tenant       @relation(fields: [tenantId], references: [id])
   user       AppUser      @relation("MembershipUser", fields: [userId], references: [id])
@@ -170,4 +172,89 @@ model Invitation {
 
   @@index([tenantId, mobile])
   @@map("invitation")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Sessions: OTP, devices, refresh tokens (DatabaseSchema §2, SecurityAndAccessControl §2, B09).
+// Platform tables without tenant_id; RLS lets only the auth service and the row's own user in.
+// ---------------------------------------------------------------------------------------------------
+
+enum OtpPurpose {
+  LOGIN
+  SIGNUP
+  RESET
+
+  @@map("otp_purpose")
+}
+
+enum OtpChannel {
+  SMS
+  VOICE
+
+  @@map("otp_channel")
+}
+
+/// One OTP sent to a mobile number. The code is stored only as an HMAC (SecurityAndAccessControl §2.1).
+model OtpRequest {
+  id         String     @id @db.Uuid
+  /// E.164 (CHECK in the migration).
+  mobile     String     @db.VarChar(16)
+  purpose    OtpPurpose
+  /// HMAC-SHA256 of the request id and the code, keyed with OTP_PEPPER.
+  codeHash   String     @map("code_hash")
+  channel    OtpChannel @default(SMS)
+  /// Wrong codes entered; the OTP is dead after 5 (CHECK 0..5 in the migration).
+  attempts   Int        @default(0)
+  expiresAt  DateTime   @map("expires_at") @db.Timestamptz
+  consumedAt DateTime?  @map("consumed_at") @db.Timestamptz
+  /// Client IP for the per-IP request limit (APIEndpoint §35).
+  ip         String?    @db.VarChar(45)
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([mobile, createdAt])
+  @@index([ip, createdAt])
+  @@map("otp_request")
+}
+
+/// An app install. The id is the client-generated X-Device-Id; user_id is the last user who logged in on it.
+model Device {
+  id         String    @id @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  name       String?   @db.VarChar(100)
+  /// ANDROID, WEB (CHECK in the migration).
+  platform   String?   @db.VarChar(16)
+  appVersion String?   @map("app_version") @db.VarChar(32)
+  pushToken  String?   @map("push_token")
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user          AppUser        @relation(fields: [userId], references: [id])
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@map("device")
+}
+
+/// A refresh token, stored as a SHA-256 hash. One family per login; every refresh rotates within it.
+model RefreshToken {
+  id              String    @id @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  deviceId        String    @map("device_id") @db.Uuid
+  tokenHash       String    @unique @map("token_hash")
+  /// The login session; carried in the access token as `sid`.
+  familyId        String    @map("family_id") @db.Uuid
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz
+  rotatedAt       DateTime? @map("rotated_at") @db.Timestamptz
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz
+  reuseDetectedAt DateTime? @map("reuse_detected_at") @db.Timestamptz
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user   AppUser @relation(fields: [userId], references: [id])
+  device Device  @relation(fields: [deviceId], references: [id])
+
+  @@index([familyId])
+  @@index([deviceId])
+  @@index([userId])
+  @@map("refresh_token")
 }

@@ -20,6 +20,8 @@ export interface TestAppOptions {
   readonly env?: Readonly<Record<string, string>>;
   /** Replaces the database/Redis checks; defaults to all up. */
   readonly healthChecks?: readonly HealthCheck[];
+  /** Extra provider overrides, e.g. a FixedClock for CLOCK. */
+  readonly overrides?: ReadonlyArray<{ readonly provide: unknown; readonly useValue: unknown }>;
 }
 
 /** Redis stand-in so e2e tests never open sockets. */
@@ -36,7 +38,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<{
   config: AppConfig;
 }> {
   const config = loadConfigOrExit({ ...TEST_ENV, ...options.env }, '0.0.0-test');
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(config)] })
+  let builder = Test.createTestingModule({ imports: [AppModule.forRoot(config)] });
+  for (const o of options.overrides ?? []) builder = builder.overrideProvider(o.provide).useValue(o.useValue);
+  const moduleRef = await builder
     .overrideProvider(RedisService)
     .useValue(fakeRedis)
     .overrideProvider(HEALTH_CHECKS)

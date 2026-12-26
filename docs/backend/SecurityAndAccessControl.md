@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.3 (26 Dec 2026) — prototype tester-code login (§2.1a) deferred with hosting; not in the code now (1.2, 26 Dec 2026: local build, no hosting: secrets exist only on the developer's machine; hosted-secret, hosting-region and Supabase-hardening rules apply when hosting starts (§12) (1.1, 21 Dec 2026: local-checks policy; 1.0, 12 Dec 2026) |
+| Version | 1.4 (26 Dec 2026) — §2.3 device binding names the `deviceId` body field used by login and refresh (B09) (1.3, 26 Dec 2026: prototype tester-code login (§2.1a) deferred with hosting; not in the code now (1.2, 26 Dec 2026: local build, no hosting: secrets exist only on the developer's machine; hosted-secret, hosting-region and Supabase-hardening rules apply when hosting starts (§12) (1.1, 21 Dec 2026: local-checks policy; 1.0, 12 Dec 2026)) |
 | Source | SRS §3, §6.3, §6.7, §10.5; FR-USR-*, FR-TEN-02/08, BR-10 |
 | Related | `KhamarProBackendArchitecture.md` §5, `DatabaseSchema.md` §1.4 |
 
@@ -57,7 +57,7 @@ OWASP Top 10 is checked in code review and by pen test before each major release
 | Refresh | Opaque random 256-bit, stored hashed, family ID | 30 days sliding | Mobile: `expo-secure-store` (Android Keystore); Web: `HttpOnly Secure SameSite=Strict` host-only cookie on `/api/v1/auth` (first-party because the browser reaches the API through the web origin's `/api/*` rewrite) |
 
 - **Rotation:** every refresh issues a new token and marks the old one rotated. Reuse of a rotated token → revoke the whole family + device sessions (`REFRESH_REUSED`).
-- **Device binding:** refresh token is bound to `X-Device-Id`; mismatch → 401.
+- **Device binding:** refresh token is bound to the device id (`X-Device-Id`, sent as `deviceId` in the login and refresh bodies, APIEndpoint §3); mismatch → 401.
 - Keys: RS256 key pair from `keys/` locally (`scripts/gen-jwt-keys.sh`), later from the host's secret env vars (Render in the hosted prototype); `kid` header for rotation; JWKS internal only.
 
 ### 2.4 Recovery (FR-USR-08)

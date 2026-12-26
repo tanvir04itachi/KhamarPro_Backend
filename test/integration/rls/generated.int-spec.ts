@@ -12,7 +12,7 @@ import { ident, insertRow } from './sql';
  *   2. a row inserted as tenant A is invisible to tenant B, and B's UPDATE/DELETE affect 0 rows;
  *   3. a table without a factory in ./factories.ts fails the run.
  * Connects as khamar_app, the role production uses. The tenant rows A and B (which every tenant_id
- * points to) and platform rows the factories need are written through the owner connection.
+ * points to) and platform rows the factories need are written through the superuser connection (outside RLS).
  */
 const TENANT_A = '01900000-0000-7000-8000-0000000000a1';
 const TENANT_B = '01900000-0000-7000-8000-0000000000b1';
@@ -26,7 +26,7 @@ describe('RLS generator', () => {
 
   beforeAll(async () => {
     db = await startTestDatabase();
-    owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
+    owner = new PrismaClient({ datasourceUrl: db.adminUrl });
     app = new PrismaClient({ datasourceUrl: db.appUrl });
     for (const [id, name] of [
       [TENANT_A, 'Tenant A'],

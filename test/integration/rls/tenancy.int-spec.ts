@@ -14,7 +14,7 @@ import { insertRow } from './sql';
 /**
  * B08 tenancy RLS (DatabaseSchema §2, AC-11). `tenant` and `app_user` have no tenant_id, so the
  * generator does not cover them; membership's cross-tenant self-read, the auth service context and the
- * CHECK constraints are tested here too. Connects as khamar_app; setup rows are written as the owner.
+ * CHECK constraints are tested here too. Connects as khamar_app; setup rows are written as the superuser.
  */
 const TENANT_A = uuid7();
 const TENANT_B = uuid7();
@@ -44,7 +44,7 @@ describe('Tenancy tables (B08) as khamar_app', () => {
 
   beforeAll(async () => {
     db = await startTestDatabase();
-    owner = new PrismaClient({ datasourceUrl: db.ownerUrl });
+    owner = new PrismaClient({ datasourceUrl: db.adminUrl });
     app = new PrismaClient({ datasourceUrl: db.appUrl });
     tenantDb = new TenantPrismaService(app as PrismaService);
 

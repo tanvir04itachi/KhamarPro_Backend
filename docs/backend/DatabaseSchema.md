@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4 (26 Dec 2026) — no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026) |
+| Version | 1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026)) |
 | Engine | PostgreSQL 18 installed natively on the developer's machine now (migrations stay compatible with 17); **Supabase Free** when hosting starts (same major version) (extensions: `pgcrypto`, `citext`, `pg_trgm`, `btree_gist`; `pg_partman` only at launch, §20) |
 | Source | SRS §7, §10.5; `../DomainModelAndBusinessRules.md` |
 | ORM | Prisma 6 (`prisma/schema.prisma`, `url = DATABASE_URL` (app role), `directUrl = DATABASE_MIGRATION_URL` (owner role); on Supabase later these are the transaction and session poolers); RLS and triggers in raw SQL inside migrations |
@@ -190,13 +190,20 @@ Platform tables without `tenant_id` (catalog, plans) are readable by `khamar_app
 `id, tenant_id, grantee_user_id, role, farm_ids uuid[], expires_at, revoked_at`.
 
 ### `device`
-`id (client device UUID), user_id, name, platform, app_version, push_token, last_seen_at, revoked_at`.
+`id (client device UUID), user_id, name, platform, app_version, push_token, last_seen_at, revoked_at, created_at`. `platform` is `ANDROID` or `WEB` (CHECK). A new login on a revoked device clears `revoked_at`.
 
 ### `refresh_token`
-`id, user_id, device_id, token_hash, family_id, expires_at, rotated_at, revoked_at, reuse_detected_at`.
+`id, user_id, device_id, token_hash, family_id, expires_at, rotated_at, revoked_at, reuse_detected_at, created_at`. `token_hash` is the unique SHA-256 of the opaque token (never the token); `family_id` groups one login's rotations and is the `sid` claim. Indexes on `family_id`, `device_id`, `user_id`.
 
 ### `otp_request`
-`id, mobile, purpose, code_hash, channel (SMS|VOICE), attempts, expires_at, consumed_at, ip`.
+`id, mobile, purpose (LOGIN|SIGNUP|RESET), code_hash, channel (SMS|VOICE), attempts, expires_at, consumed_at, ip, created_at`. `code_hash` is HMAC-SHA256 with `OTP_PEPPER` over the id and code. CHECKs: `mobile` is `+8801[3-9]XXXXXXXX`, `attempts` 0–5, `expires_at > created_at`. Indexes `(mobile, created_at)` and `(ip, created_at)` serve the rate limits; requests for one number are serialised with a transaction advisory lock.
+
+### RLS rules for the session tables (B09)
+| Table | Who sees / changes rows |
+|---|---|
+| `otp_request` | Only the auth service context (`app_role() = 'AUTH'`). |
+| `device` | The auth service context (all); a user reads and updates their own devices (`user_id = app_user()`). |
+| `refresh_token` | The auth service context (select, insert, update); a user reads their own sessions. No delete policy: tokens are revoked, never deleted. |
 
 ### `recovery_code` (FR-USR-08)
 `id, tenant_id, user_id, issued_by, code_hash, expires_at (10 min), used_at`.

@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.5 (26 Dec 2026) — no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting) |
+| Version | 1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting)) |
 | Repo | `khamarpro-backend` |
 | Companion files | `Frontend/GitWorkflow.md`, `MobileApp/GitWorkflow.md` (same conventions, different steps) |
 
@@ -313,8 +313,9 @@ At milestone M1 a tester can log in and set up a farm on the local stack.
 
 ### B09 — OTP auth and tokens
 - **Branch:** `feature/b09-otp-auth`
-- **Commits:** `feat(identity): add SmsPort with fake and log adapters (no paid provider yet)` · `feat(identity): implement OTP request and verify with rate limits` · `feat(identity): issue RS256 access and rotating refresh tokens bound to device` · `feat(identity): signup creates tenant and records data-ownership acceptance` · `test(identity): e2e for OTP login, signup, refresh reuse detection`
+- **Commits:** `feat(identity): add SmsPort with fake and log adapters (no paid provider yet)` · `feat(identity): implement OTP request and verify with rate limits` · `feat(identity): issue RS256 access and rotating device refresh tokens` · `feat(identity): signup creates tenant, records data-ownership acceptance` · `test(identity): e2e for OTP login, signup, refresh reuse detection`
 - **Refs:** FR-TEN-01, FR-TEN-08, FR-USR-01, NFR-SEC-01/03 (SMS delivery itself waits for launch — `../FreeTierDeployment.md` §6)
+- **Done 26 Dec 2026** (PROJECT_LOG Entry 27): OTP request/verify, signup, refresh. Not in B09: the failed-login lockout counter (B11); `/auth/logout`, `/auth/login/password`, `/auth/password`, `/auth/password/reset` and `/auth/otp/voice` (APIEndpoint §3) still need a step before general availability.
 
 ### B10 — Request context, guards, RBAC
 - **Branch:** `feature/b10-rbac`

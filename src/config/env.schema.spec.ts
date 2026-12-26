@@ -14,6 +14,8 @@ const PRODUCTION = {
   // Placeholders of the required length (16+); built, not literal, so secret scanners don't flag them.
   CRON_SECRET: 'x'.repeat(20),
   OTP_PEPPER: 'y'.repeat(20),
+  JWT_PRIVATE_KEY: 'private-pem-placeholder',
+  JWT_PUBLIC_KEY: 'public-pem-placeholder',
   SMS_PROVIDER: 'sslwireless',
   STORAGE_DRIVER: 's3',
   PAYMENTS_MODE: 'live',
@@ -83,6 +85,8 @@ describe('validateEnv', () => {
     ['OTP_PEPPER', ''],
     ['PAYMENTS_MODE', 'fake'],
     ['EXPOSE_OPENAPI', 'true'],
+    ['JWT_PRIVATE_KEY', ''],
+    ['JWT_PUBLIC_KEY', ''],
   ])('refuses the unsafe production setting %s=%s', (key, value) => {
     expect(problemsOf({ ...PRODUCTION, [key]: value }).join()).toContain(key);
   });

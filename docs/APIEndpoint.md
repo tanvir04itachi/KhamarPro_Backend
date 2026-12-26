@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | API v1 / Doc 1.4 (26 Dec 2026) — prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE) |
+| Version | API v1 / Doc 1.5 (26 Dec 2026) — §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE)) |
 | Base URL | Now (local): `http://localhost:3000/api/v1` (Android emulator `http://10.0.2.2:3000/api/v1`, phone on the same Wi-Fi `http://<LAN IP>:3000/api/v1`) and `/api/v1` on the web origin (browser, proxied by the Next.js rewrite). Hosted prototype (deferred): `https://<api>.onrender.com/api/v1`. Launch: `https://api.khamarpro.com/api/v1` |
 | Style | REST, JSON, OpenAPI 3.1 generated from NestJS decorators (NFR-MNT-05) |
 | Consumers | React Native (Expo) mobile app, Next.js web portal, SMS gateway webhooks, payment gateway webhooks |
@@ -242,6 +242,10 @@ Warning codes: `LATE_ENTRY`, `MORTALITY_HIGH`, `FEED_DEVIATION`, `WITHDRAWAL_NOT
 ```
 Rate limit: 3/number/10 min, 10/IP/hour. OTP 6 digits, hashed at rest, expires in 300 s.
 
+- `mobile` accepts `+8801XXXXXXXXX`, `8801XXXXXXXXX` and `01XXXXXXXXX` (spaces and dashes ignored) and is stored as E.164; anything else is `400 VALIDATION_FAILED` with `details: [{ "field": "mobile", "issue": "isBdMobile" }]`.
+- Limits are checked in this order: one OTP per number every 60 s, 3 per number per 10 min, 10 per IP per hour. A refusal is `429 RATE_LIMITED` with `details: [{ "issue": "retryAfter", "retryAfterSec": n }]`.
+- The answer is the same for a known and an unknown number (no account enumeration). `purpose` is recorded; `RESET` OTPs are only usable by `/auth/password/reset` (B11).
+
 ### 3.1a Prototype: tester codes (`otpMode: "tester-codes"`) — deferred with hosting
 Not in the code now; locally the OTP comes from the fake SMS provider (§3.1, `Backend/EnvironmentAndDeployment.md` §1.2).
 
@@ -266,7 +270,12 @@ Not in the code now; locally the OTP comes from the fake SMS provider (§3.1, `B
 // 200 — new number
 { "data": { "signupToken": "st_…", "isNewUser": true } }
 ```
-Web: the refresh token is set as an `HttpOnly; Secure; SameSite=Strict` cookie scoped to `/api/v1/auth` instead of being returned in the body (send `X-Client: web`).
+Web: the refresh token is set as an `HttpOnly; Secure; SameSite=Strict` cookie `kp_refresh` scoped to `/api/v1/auth` instead of being returned in the body (send `X-Client: web`).
+
+- An OTP is used at most once. After 5 wrong codes it is spent: even the right code then returns `400 OTP_INVALID` (request a new one). Past 300 s it returns `400 OTP_EXPIRED`.
+- `deviceId` is the client's device UUID (`X-Device-Id`); the session and its refresh tokens are bound to it.
+- `signupToken` lives 15 minutes, is bound to the verified number and the `deviceId`, and works for one signup.
+- A blocked user gets `423 ACCOUNT_LOCKED` (FR-USR-04; the counting of failed logins comes with B11).
 
 ### 3.3 `POST /auth/signup`
 ```json
@@ -281,13 +290,13 @@ Web: the refresh token is set as an `HttpOnly; Secure; SameSite=Strict` cookie s
   "partnerCode": "DLR-SELIM-01"          // optional (FR-BIL-05)
 }
 ```
-Returns tokens as in 3.2. `acceptedDataOwnershipVersion` is mandatory (FR-TEN-08).
+Returns tokens as in 3.2 (`201`). `acceptedDataOwnershipVersion` is mandatory (FR-TEN-08) and must equal the current statement version, otherwise `400 VALIDATION_FAILED` with `details: [{ "field": "acceptedDataOwnershipVersion", "issue": "notCurrent", "current": "2026-12-01" }]`; the accepted version is stored on the tenant. The founder becomes `OWNER` (FARM), `DEALER_ADMIN` (DEALER) or `PROGRAMME_MANAGER` (PROGRAMME). An expired, reused or wrong-device `signupToken` is `401 UNAUTHENTICATED`. `partnerCode` is accepted but not stored until plans and partner codes exist (B37).
 
 ### 3.4 `POST /auth/refresh`
 ```json
 { "refreshToken": "rt_…", "deviceId": "…" }
 ```
-Returns a new pair. The old refresh token is invalid. Reuse of an old token revokes every session of that device (`REFRESH_REUSED`).
+Returns a new pair. The old refresh token is invalid. Reuse of an old token revokes every session of that device (`REFRESH_REUSED`). A token presented with another `deviceId`, an expired or revoked token, or no token at all is `401 UNAUTHENTICATED` (and leaves the session intact). Web sends no `refreshToken`: the `kp_refresh` cookie is read instead and the new token is set the same way.
 
 ---
 

@@ -17,8 +17,16 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1'];
 
 export interface TestDatabase {
   readonly name: string;
-  /** khamar_owner on the test database: owns the tables, used for fixtures. Never used to test RLS. */
+  /**
+   * khamar_owner on the test database: owns the migrated tables. Use it for DDL in tests, so new
+   * tables get the default grants to khamar_app exactly like migrations do.
+   */
   readonly ownerUrl: string;
+  /**
+   * Superuser on the test database, for fixtures: FORCE ROW LEVEL SECURITY also binds the table owner,
+   * so only a superuser can insert rows for any tenant. Never used to test RLS.
+   */
+  readonly adminUrl: string;
   /** khamar_app: LOGIN NOBYPASSRLS, the role the app uses (TestingStrategy §5). */
   readonly appUrl: string;
   stop(): Promise<void>;
@@ -73,6 +81,7 @@ export async function startTestDatabase(): Promise<TestDatabase> {
   return {
     name,
     ownerUrl: migrationUrl,
+    adminUrl: onDatabase(admin, name),
     appUrl: onDatabase(app, name),
     stop: async () => {
       const dropper = new PrismaClient({ datasourceUrl: admin.toString() });

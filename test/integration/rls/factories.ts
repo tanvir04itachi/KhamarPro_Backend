@@ -10,14 +10,14 @@ import { uuid7 } from '../../../src/shared';
  * Each factory returns the column values for one row owned by `tenantId` (the generator adds
  * tenant_id). Columns with database defaults can be left out; ids have none and must be given. Rows a
  * table depends on are created first: tenant-owned ones through `ctx.insert` (same tenant context),
- * platform rows such as app_user through `ctx.insertPlatform` (owner connection, outside RLS). The
+ * platform rows such as app_user through `ctx.insertPlatform` (superuser connection, outside RLS). The
  * tenant rows themselves already exist.
  */
 export interface RlsFactoryContext {
   readonly tenantId: string;
   /** Inserts a row into another tenant-owned table with the same tenant context; returns its id. */
   insert(table: string, values: Readonly<Record<string, unknown>>): Promise<string>;
-  /** Inserts a platform row (no tenant_id) as the owner; returns its id. */
+  /** Inserts a platform row (no tenant_id) as the superuser; returns its id. */
   insertPlatform(table: string, values: Readonly<Record<string, unknown>>): Promise<string>;
 }
 
