@@ -4,7 +4,7 @@ import { Redis } from 'ioredis';
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 
 /**
- * Redis-compatible store (Render Key Value in the prototype). It is NOT durable: anything that must
+ * Redis-compatible store (Memurai on the developer's Windows machine). It is NOT durable: anything that must
  * survive a restart lives in Postgres. The app boots without Redis and reports it on /health.
  */
 @Injectable()

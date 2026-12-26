@@ -1,0 +1,62 @@
+import { randomBytes } from 'node:crypto';
+
+import { uuid7 } from '../../../src/shared';
+
+/**
+ * Minimal valid rows for the RLS test generator (TestingStrategy §6). Every table with a tenant_id
+ * column needs an entry here; a table without one fails `generated.int-spec.ts`, which forces its
+ * author to add it.
+ *
+ * Each factory returns the column values for one row owned by `tenantId` (the generator adds
+ * tenant_id). Columns with database defaults can be left out; ids have none and must be given. Rows a
+ * table depends on are created first: tenant-owned ones through `ctx.insert` (same tenant context),
+ * platform rows such as app_user through `ctx.insertPlatform` (owner connection, outside RLS). The
+ * tenant rows themselves already exist.
+ */
+export interface RlsFactoryContext {
+  readonly tenantId: string;
+  /** Inserts a row into another tenant-owned table with the same tenant context; returns its id. */
+  insert(table: string, values: Readonly<Record<string, unknown>>): Promise<string>;
+  /** Inserts a platform row (no tenant_id) as the owner; returns its id. */
+  insertPlatform(table: string, values: Readonly<Record<string, unknown>>): Promise<string>;
+}
+
+export type RlsRowFactory = (ctx: RlsFactoryContext) => Promise<Readonly<Record<string, unknown>>>;
+
+let mobileSeq = 0;
+/** A unique valid Bangladeshi mobile number in E.164. */
+export function testMobile(): string {
+  mobileSeq += 1;
+  return `+880171${String(mobileSeq).padStart(7, '0')}`;
+}
+
+const newUser = (ctx: RlsFactoryContext): Promise<string> =>
+  ctx.insertPlatform('app_user', { id: uuid7(), mobile: testMobile() });
+
+const newMembership = async (ctx: RlsFactoryContext): Promise<string> =>
+  ctx.insert('membership', {
+    id: uuid7(),
+    tenant_id: ctx.tenantId,
+    user_id: await newUser(ctx),
+    role: 'WORKER',
+  });
+
+/** Table name → factory. */
+export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
+  membership: async (ctx) => ({ id: uuid7(), user_id: await newUser(ctx), role: 'WORKER' }),
+  farm_access: async (ctx) => ({ id: uuid7(), membership_id: await newMembership(ctx), farm_id: uuid7() }),
+  invitation: () =>
+    Promise.resolve({
+      id: uuid7(),
+      mobile: testMobile(),
+      role: 'WORKER',
+      token_hash: randomBytes(16).toString('hex'),
+      expires_at: new Date(Date.now() + 86_400_000),
+    }),
+};
+
+/**
+ * Platform tables that carry a tenant_id but are deliberately not tenant-isolated, with the reason.
+ * Keep this list short; every entry needs a review.
+ */
+export const RLS_EXEMPT_TABLES: Readonly<Record<string, string>> = {};

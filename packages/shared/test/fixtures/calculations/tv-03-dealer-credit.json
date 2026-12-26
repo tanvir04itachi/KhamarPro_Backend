@@ -1,0 +1,30 @@
+{
+  "id": "TV-03",
+  "title": "Dealer credit (AC-16)",
+  "source": "DomainModelAndBusinessRules.md §7",
+  "input": {
+    "entries": [
+      {
+        "type": "CREDIT_SUPPLY",
+        "qty": "50",
+        "creditPrice": "3000.00",
+        "cashPrice": "2850.00",
+        "amount": "150000.00"
+      },
+      {
+        "type": "BUYBACK",
+        "amount": "140000.00"
+      },
+      {
+        "type": "PAYMENT",
+        "amount": "5000.00"
+      }
+    ]
+  },
+  "expected": {
+    "creditMarkup": "7500.00",
+    "creditMarkupPct": "5.26",
+    "netBalance": "5000.00",
+    "owedBy": "FARMER"
+  }
+}

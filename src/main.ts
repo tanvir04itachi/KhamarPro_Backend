@@ -17,7 +17,7 @@ const { version } = require('../package.json') as { version: string };
 
 /**
  * One codebase, three roles (KhamarProBackendArchitecture §1). PROCESS_ROLES picks which run in this
- * process: all three in the free-tier prototype, separate services at launch, with no code change.
+ * process: all three locally, separate services at launch, with no code change.
  */
 async function bootstrap(): Promise<void> {
   loadDotEnvForLocal();

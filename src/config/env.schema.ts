@@ -3,15 +3,15 @@ import { z } from 'zod';
 /**
  * Environment validation (EnvironmentAndDeployment §2). The process refuses to start on missing or
  * invalid values and on unsafe combinations. Every missing or malformed variable is listed at once;
- * the cross-field rules (superRefine) run once those basics are valid.
+ * the cross-field rules (superRefine) run once those basics are valid. The project runs locally only;
+ * hosting and the hosted prototype mode are deferred (FreeTierDeployment.md), so no hosting settings exist.
  */
 export const PROCESS_ROLES = ['api', 'worker', 'scheduler'] as const;
 export type ProcessRole = (typeof PROCESS_ROLES)[number];
 
-export const APP_ENVS = ['local', 'test', 'prototype', 'staging', 'production'] as const;
+/** `production` is the launch target; it is kept so the launch safety rules below stay enforced. */
+export const APP_ENVS = ['local', 'test', 'production'] as const;
 export type AppEnv = (typeof APP_ENVS)[number];
-
-const HOSTED_ENVS: readonly AppEnv[] = ['prototype', 'staging', 'production'];
 
 const bool = (defaultValue: boolean) =>
   z
@@ -54,13 +54,10 @@ export const envSchema = z
     DATABASE_REPLICA_URL: optionalString,
     REDIS_URL: z.string().regex(/^rediss?:\/\/\S+$/, 'must be a redis:// or rediss:// URL'),
 
-    STORAGE_DRIVER: z.enum(['local', 'supabase', 's3']).default('local'),
+    STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
     STORAGE_LOCAL_DIR: z.string().default('./.storage'),
-    SUPABASE_URL: optionalString,
-    SUPABASE_SERVICE_ROLE_KEY: optionalString,
     STORAGE_BUCKET_MEDIA: z.string().default('media'),
     STORAGE_BUCKET_EXPORTS: z.string().default('exports'),
-    STORAGE_BUCKET_DOWNLOADS: z.string().default('downloads'),
 
     JWT_PRIVATE_KEY: optionalString,
     JWT_PUBLIC_KEY: optionalString,
@@ -68,7 +65,6 @@ export const envSchema = z
     ACCESS_TOKEN_TTL_SEC: z.coerce.number().int().positive().default(900),
     REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(30),
 
-    OTP_MODE: z.enum(['sms', 'tester-codes']).default('sms'),
     OTP_TTL_SEC: z.coerce.number().int().positive().default(300),
     OTP_PEPPER: optionalString,
     OTP_DEV_FIXED: bool(false),
@@ -87,49 +83,27 @@ export const envSchema = z
     EXPOSE_OPENAPI: bool(true),
     TZ: optionalString,
     GIT_SHA: optionalString,
-    RENDER_GIT_COMMIT: optionalString,
   })
   .superRefine((env, ctx) => {
     const problem = (path: string, message: string): void => {
       ctx.addIssue({ code: 'custom', path: [path], message });
     };
-    const hosted = HOSTED_ENVS.includes(env.APP_ENV);
-
     if (env.OTP_DEV_FIXED && env.APP_ENV !== 'local') {
-      problem('OTP_DEV_FIXED', 'is only allowed when APP_ENV=local (FreeTierDeployment §6)');
+      problem('OTP_DEV_FIXED', 'is only allowed when APP_ENV=local');
     }
     if (env.TZ !== undefined && env.TZ !== 'UTC') {
       problem('TZ', 'must be UTC on servers; business dates use Asia/Dhaka helpers');
     }
-    if (env.STORAGE_DRIVER === 'supabase' && (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY)) {
-      problem('STORAGE_DRIVER', 'supabase needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY');
-    }
-
-    if (hosted) {
+    if (env.APP_ENV === 'production') {
       if (env.SMS_PROVIDER === 'fake') problem('SMS_PROVIDER', 'fake is for local and test only');
       if (env.STORAGE_DRIVER === 'local')
-        problem('STORAGE_DRIVER', 'local disk is not durable on hosted servers');
+        problem('STORAGE_DRIVER', 'local disk is not durable on production servers');
       if (!env.CRON_SECRET || env.CRON_SECRET.length < 16)
         problem('CRON_SECRET', 'is required (16+ characters)');
       if (!env.OTP_PEPPER || env.OTP_PEPPER.length < 16)
         problem('OTP_PEPPER', 'is required (16+ characters)');
-    }
-
-    if (env.APP_ENV === 'prototype') {
-      // Free-tier prototype: no SMS, no live payments, no headless browser (MasterAIContextPrompt).
-      if (env.OTP_MODE !== 'tester-codes') problem('OTP_MODE', 'must be tester-codes in the prototype');
-      if (env.SMS_PROVIDER !== 'log') problem('SMS_PROVIDER', 'must be log in the prototype (no SMS)');
-      if (env.SMS_ALERTS_ENABLED) problem('SMS_ALERTS_ENABLED', 'must be false in the prototype');
-      if (env.PAYMENTS_MODE === 'live')
-        problem('PAYMENTS_MODE', 'live payments are not allowed in the prototype');
-      if (env.PDF_RENDERER === 'chromium')
-        problem('PDF_RENDERER', 'chromium does not fit in 512 MB; use client');
-    }
-
-    if (env.APP_ENV === 'production') {
       if (env.PAYMENTS_MODE === 'fake')
         problem('PAYMENTS_MODE', 'fake payments are not allowed in production');
-      if (env.OTP_MODE === 'tester-codes') problem('OTP_MODE', 'tester codes are prototype only');
       if (env.EXPOSE_OPENAPI) problem('EXPOSE_OPENAPI', 'must be false in production');
     }
   });

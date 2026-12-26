@@ -13,7 +13,6 @@ export interface AppConfig {
   readonly trustProxy: boolean;
   readonly database: { readonly url: string; readonly replicaUrl: string | undefined };
   readonly redisUrl: string;
-  readonly otpMode: Env['OTP_MODE'];
   readonly pdfRenderer: Env['PDF_RENDERER'];
   readonly logLevel: Env['LOG_LEVEL'];
   readonly exposeOpenApi: boolean;
@@ -23,7 +22,7 @@ export interface AppConfig {
 export const APP_CONFIG = Symbol('APP_CONFIG');
 
 export function toAppConfig(env: Env, packageVersion: string): AppConfig {
-  const sha = env.GIT_SHA ?? env.RENDER_GIT_COMMIT;
+  const sha = env.GIT_SHA;
   return {
     nodeEnv: env.NODE_ENV,
     appEnv: env.APP_ENV,
@@ -36,7 +35,6 @@ export function toAppConfig(env: Env, packageVersion: string): AppConfig {
     trustProxy: env.TRUST_PROXY,
     database: { url: env.DATABASE_URL, replicaUrl: env.DATABASE_REPLICA_URL },
     redisUrl: env.REDIS_URL,
-    otpMode: env.OTP_MODE,
     pdfRenderer: env.PDF_RENDERER,
     logLevel: env.LOG_LEVEL,
     exposeOpenApi: env.EXPOSE_OPENAPI,

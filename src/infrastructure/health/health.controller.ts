@@ -11,9 +11,7 @@ export class HealthController {
   @Get('health')
   @ApiOperation({
     summary: 'Liveness with database SELECT 1 and Redis PING',
-    description:
-      'Public, no auth. Returns { status, version, env, pdfRenderer, otpMode, checks }. Pinged every 5 min ' +
-      'by UptimeRobot, which keeps the free Render service and Supabase project awake (APIEndpoint §33).',
+    description: 'Public, no auth. Returns { status, version, env, pdfRenderer, checks } (APIEndpoint §33).',
   })
   @ApiResponse({ status: 200, description: 'All checks up' })
   @ApiResponse({ status: 503, description: 'SERVICE_UNAVAILABLE; details name the failed checks' })

@@ -1,0 +1,635 @@
+# KhamarPro Backend — Database Schema
+
+<!-- SRS-BASELINE:START -->
+> **Authoritative baseline:** KhamarPro SRS v1.0 (`Poultry_Fish_Farm_SRS.md`) dated 15 December 2026. The unified Release 1.0 scope includes poultry, fish, cattle, goats, sheep, mixed farms, the common livestock engine, ERP operations, subscriptions, and platform administration. Supported clients are responsive Web and Android only; iOS is out of scope. Any legacy MVP or earlier release/document-version label in this file is an implementation-sequencing note and cannot defer or remove an SRS v1.0 requirement.
+<!-- SRS-BASELINE:END -->
+
+| Field | Value |
+|---|---|
+| Version | 1.4 (26 Dec 2026) — no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026) |
+| Engine | PostgreSQL 18 installed natively on the developer's machine now (migrations stay compatible with 17); **Supabase Free** when hosting starts (same major version) (extensions: `pgcrypto`, `citext`, `pg_trgm`, `btree_gist`; `pg_partman` only at launch, §20) |
+| Source | SRS §7, §10.5; `../DomainModelAndBusinessRules.md` |
+| ORM | Prisma 6 (`prisma/schema.prisma`, `url = DATABASE_URL` (app role), `directUrl = DATABASE_MIGRATION_URL` (owner role); on Supabase later these are the transaction and session poolers); RLS and triggers in raw SQL inside migrations |
+
+---
+
+## 1. Global Conventions
+
+### 1.1 Standard columns
+
+| Column | Type | On | Purpose |
+|---|---|---|---|
+| `id` | `uuid` PK | all | UUID v7, client-generated allowed |
+| `tenant_id` | `uuid NOT NULL` FK → tenant | all tenant-owned | RLS key |
+| `version` | `int NOT NULL DEFAULT 1` | mutable syncable | Optimistic concurrency |
+| `sync_seq` | `bigint NOT NULL` | syncable | Global change feed (trigger) |
+| `created_at` / `updated_at` | `timestamptz NOT NULL DEFAULT now()` | all | |
+| `deleted_at` | `timestamptz NULL` | soft-deletable | Soft delete |
+| `created_by` | `uuid NULL` FK → app_user | most | Who entered |
+| `source` | `entry_source` enum | records | `OWNER_APP`, `WORKER_APP`, `WEB`, `AGENT`, `DEALER`, `SMS`, `IMPORT` |
+
+### 1.2 Types
+
+| Kind | SQL type |
+|---|---|
+| Money | `numeric(15,2)` |
+| Weight (kg) | `numeric(12,3)` |
+| Quantity of item (kg, L, bags) | `numeric(14,3)` |
+| Percent / ratio | `numeric(7,3)` |
+| Counts | `integer` (CHECK ≥ 0) |
+| Business date | `date` (Asia/Dhaka) |
+| Mobile | `varchar(16)` E.164, unique per user |
+| Flexible config | `jsonb` (schema-validated in app) |
+
+### 1.3 Shared SQL functions (created in the first migration)
+
+```sql
+CREATE SEQUENCE sync_seq_global;
+
+CREATE FUNCTION trg_sync_bump() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.sync_seq   := nextval('sync_seq_global');
+  NEW.updated_at := now();
+  IF TG_OP = 'UPDATE' AND NEW.version = OLD.version THEN
+    NEW.version := OLD.version + 1;
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE FUNCTION trg_deny_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'APPEND_ONLY: % on % is not allowed', TG_OP, TG_TABLE_NAME
+    USING ERRCODE = 'P0001';
+END $$;
+
+-- helper to read session context
+CREATE FUNCTION app_tenant() RETURNS uuid LANGUAGE sql STABLE AS
+$$ SELECT nullif(current_setting('app.tenant_id', true), '')::uuid $$;
+CREATE FUNCTION app_user()   RETURNS uuid LANGUAGE sql STABLE AS
+$$ SELECT nullif(current_setting('app.user_id', true), '')::uuid $$;
+```
+
+Per syncable table:
+```sql
+CREATE TRIGGER sync_bump BEFORE INSERT OR UPDATE ON <table>
+  FOR EACH ROW EXECUTE FUNCTION trg_sync_bump();
+CREATE INDEX ON <table> (tenant_id, sync_seq);
+```
+Per append-only table:
+```sql
+CREATE TRIGGER deny_update BEFORE UPDATE OR DELETE ON <table>
+  FOR EACH ROW EXECUTE FUNCTION trg_deny_mutation();
+```
+
+### 1.4 RLS template
+
+```sql
+ALTER TABLE <table> ENABLE ROW LEVEL SECURITY;
+ALTER TABLE <table> FORCE ROW LEVEL SECURITY;
+
+-- own tenant
+CREATE POLICY tenant_isolation ON <table>
+  USING (tenant_id = app_tenant())
+  WITH CHECK (tenant_id = app_tenant());
+
+-- consented cross-tenant READ (only on tables exposed to dealers/programmes; scope per table)
+CREATE POLICY consent_read ON <table> FOR SELECT
+  USING (EXISTS (
+    SELECT 1 FROM consent c
+    WHERE c.grantor_tenant_id = <table>.tenant_id
+      AND c.grantee_tenant_id = app_tenant()
+      AND c.revoked_at IS NULL
+      AND (c.expires_at IS NULL OR c.expires_at > now())
+      AND c.scopes ? '<SCOPE_FOR_THIS_TABLE>'
+  ));
+```
+
+Scope per table: `batch`, `stocking_line`, `batch_kpi` → `BATCH_STATUS`; `daily_record` → `DAILY_RECORDS` (and `MORTALITY` via a restricted view `v_daily_mortality`); `alert` → `ALERTS`; `health_event`, `schedule_task` → `HEALTH`. Profit is never readable cross-tenant by RLS; it is served by the API only when `PROFIT` scope is active.
+
+Roles:
+```sql
+-- Owner: the role that runs migrations and owns tables.
+--   local:        khamar_owner (created by npm run db:setup, scripts/db-setup.ts)
+--   Supabase:     the built-in postgres role
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'khamar_app') THEN
+    CREATE ROLE khamar_app LOGIN NOBYPASSRLS;   -- api + worker; password set by hand, never in a migration
+  END IF;
+END $$;
+-- Launch only (needs a replica / break-glass process):
+--   khamar_ro    LOGIN NOBYPASSRLS  -- read replica / reporting
+--   khamar_admin LOGIN BYPASSRLS    -- break-glass; on Supabase use the dashboard's postgres role instead
+
+-- Supabase: nothing is reachable through the auto-generated Data API
+REVOKE ALL ON ALL TABLES    IN SCHEMA public FROM anon, authenticated;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;
+REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES    FROM anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON FUNCTIONS FROM anon, authenticated;
+```
+The `anon`/`authenticated` roles exist only on Supabase; the migration wraps these statements in `IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='anon')` so it also runs on the local PostgreSQL and the throwaway test databases.
+
+Connection pooling: the app connects through Supavisor in transaction mode (`?pgbouncer=true`, prepared statements off). Tenant context uses `set_config(..., true)` (transaction-local) inside each transaction, which is safe with transaction pooling. Never use session-level `SET`.
+
+Platform tables without `tenant_id` (catalog, plans) are readable by `khamar_app` and writable only through admin services (checked in the app; admin endpoints run with `app.role = 'SUPER_ADMIN'` and policies allow writes when `current_setting('app.role') IN ('SUPER_ADMIN','EXPERT_REVIEWER')`).
+
+---
+
+## 2. Identity and Tenancy
+
+### `tenant`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| type | `tenant_type` | FARM, DEALER, PROGRAMME, CONTRACT_COMPANY, PLATFORM |
+| name | text | |
+| status | text | ACTIVE, SUSPENDED, DELETION_PENDING, DELETED |
+| plan_id | uuid FK plan | current base plan |
+| settings | jsonb | `{ costingMethod, backdateWindowDays, missingEntryCutoff, bighaDecimals, currency:"BDT" }` |
+| data_ownership_version | text | accepted statement version (FR-TEN-08) |
+| partner_code_id | uuid NULL | acquisition channel |
+| district, upazila | text | for analytics/channel |
+| deletion_requested_at | timestamptz NULL | FR-TEN-06 |
+
+### `app_user`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| mobile | varchar(16) UNIQUE | E.164 |
+| name | text | |
+| password_hash | text NULL | argon2id |
+| language | text | bn/en |
+| prefs | jsonb | numerals, moneyGrouping, units, highContrast, quietHours |
+| failed_login_count | int | FR-USR-04 |
+| locked_until | timestamptz NULL | |
+| status | text | ACTIVE, DEACTIVATED |
+
+(No `tenant_id`: a user may belong to many tenants. RLS: user can read own row; tenant members visible via `membership`.)
+
+### `membership`
+`id, tenant_id, user_id, role (role enum), can_view_finance bool, status, invited_by, joined_at` — UNIQUE (tenant_id, user_id).
+
+### `farm_access`
+`id, tenant_id, membership_id, farm_id, unit_id NULL` — empty set for OWNER = all farms.
+
+### `invitation`
+`id, tenant_id, mobile, role, farm_ids uuid[], unit_ids uuid[], can_view_finance, token_hash, expires_at, accepted_at`.
+
+### RLS rules for the tenancy tables (B08)
+| Table | Who sees / changes rows |
+|---|---|
+| `tenant` | Its own row (`id = app_tenant()`, select/insert/update); signup inserts with `app.tenant_id` already set to the new id. Also readable for every tenant where `app_user()` has an `ACTIVE` membership (`/me/tenants`). No delete policy: removal is by `status` (FR-TEN-06). |
+| `app_user` | Own row (select, update); members of the current tenant (select, through `membership`); the auth service context (select, insert, update). No delete policy. |
+| `membership` | Tenant isolation; a user also reads their own memberships in every tenant. |
+| `farm_access`, `invitation` | Tenant isolation. `farm_access` references `membership (tenant_id, id)`, so it cannot point into another tenant. `invitation.role` refuses `SUPER_ADMIN` and `EXPERT_REVIEWER` (CHECK). |
+
+**Auth service context.** OTP login, signup and lockout must find a user by mobile before any user id is known. Server code sets `app.role = 'AUTH'` for those transactions only (`AUTH_DB_ROLE` in `TenantPrismaService`); `AUTH` is not a member role, so it can never come from a token or a request. Invitation acceptance by token (B11) extends this context when it is built.
+
+### `access_grant` (consultant, time-limited — FR-USR-06)
+`id, tenant_id, grantee_user_id, role, farm_ids uuid[], expires_at, revoked_at`.
+
+### `device`
+`id (client device UUID), user_id, name, platform, app_version, push_token, last_seen_at, revoked_at`.
+
+### `refresh_token`
+`id, user_id, device_id, token_hash, family_id, expires_at, rotated_at, revoked_at, reuse_detected_at`.
+
+### `otp_request`
+`id, mobile, purpose, code_hash, channel (SMS|VOICE), attempts, expires_at, consumed_at, ip`.
+
+### `recovery_code` (FR-USR-08)
+`id, tenant_id, user_id, issued_by, code_hash, expires_at (10 min), used_at`.
+
+### `prototype_tester` (deferred with hosting, platform table)
+Not in the schema now: it is added with the hosted prototype mode when hosting starts (`../FreeTierDeployment.md` §6).
+`id, mobile UNIQUE, code_hash (argon2id), expires_at, note, created_by, revoked_at, failed_attempts, locked_until`. Used when `OTP_MODE=tester-codes` (`SecurityAndAccessControl.md` §2.1a). No RLS tenant policy; reachable only through admin services (`app.role = 'SUPER_ADMIN'`) and the auth service.
+
+---
+
+## 3. Consent
+
+### `consent`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid PK | |
+| tenant_id | uuid | = grantor (farmer tenant) — RLS owner |
+| grantor_tenant_id | uuid | same as tenant_id (explicit for policies) |
+| grantee_tenant_id | uuid | dealer / programme / contract / platform-support |
+| grantee_type | text | DEALER, PROGRAMME, CONTRACT_COMPANY, VET, SUPPORT |
+| scopes | jsonb (array) | `["BATCH_STATUS","MORTALITY","ALERTS","LEDGER_SELF"]` |
+| farm_ids | uuid[] NULL | NULL = all farms |
+| consent_method | text | ON_SCREEN, PAPER_PHOTO, SMS |
+| consent_media_id | uuid NULL | photo of signed form |
+| granted_by | uuid | user |
+| granted_at, expires_at, revoked_at | timestamptz | |
+
+Index: `(grantee_tenant_id, revoked_at)`, GIN on `scopes`.
+Grantee needs to read consents granted to it → policy `USING (tenant_id = app_tenant() OR grantee_tenant_id = app_tenant())`.
+
+### `consent_request`
+`id, tenant_id (grantor), requester_tenant_id, requested_scopes jsonb, message, status (PENDING|ACCEPTED|DECLINED|EXPIRED), created_at, decided_at`.
+
+---
+
+## 4. Farms and Units
+
+### `farm`
+`id, tenant_id, name, type (POULTRY|FISH|MIXED), address, district, upazila, union_name, geo_lat numeric(9,6), geo_lng numeric(9,6), registrations jsonb [{authority, number, expiresOn}], power_backup jsonb {type, capacityKva}, contact_mobile, status` + standard columns.
+
+### `unit`
+`id, tenant_id, farm_id, name, type (SHED|POND|GHER), capacity int, area_value numeric(12,3), area_unit, area_sqm numeric(14,3), depth_m numeric(6,2), water_source, status (unit_status), allow_multiple_active_batches bool, last_cycle_end date` + standard.
+
+### `unit_status_log`
+Append-only: `id, tenant_id, unit_id, from_status, to_status, note, changed_by, changed_at`.
+
+### `preparation` (R1.0) · `biosecurity_log` (R1.0)
+`id, tenant_id, unit_id|farm_id, kind, checklist jsonb, done_on date, media_ids uuid[], notes`.
+
+### `lease` (R1.0)
+`id, tenant_id, unit_id, lessor_name, lessor_mobile, start_date, end_date, amount numeric(15,2), payment_schedule jsonb, status`.
+
+### `ownership` (R1.0)
+`id, tenant_id, farm_id NULL, unit_id NULL, partner_name, partner_mobile, share_pct numeric(5,2), capital numeric(15,2), terms text` — CHECK exactly one of farm_id/unit_id; sum = 100 enforced in service + deferred constraint trigger.
+
+---
+
+## 5. Catalog (platform, versioned)
+
+| Table | Key columns |
+|---|---|
+| `species` | id, code (BROILER…), category, name_bn, name_en |
+| `breed` | id, species_id, name, supplier_hint |
+| `batch_template` | id, species_id, breed_id NULL, name, active_version |
+| `batch_template_version` | id, template_id, version, status (DRAFT, SUBMITTED, APPROVED, RETIRED), effective_from, curves jsonb (weight/feed by age), schedule jsonb, thresholds jsonb, feed_phases jsonb, approved_by, approved_at |
+| `symptom` | id, species_category, code, name_bn, name_en, image_url, notifiable bool |
+| `mortality_cause` | id, code, name_bn, name_en |
+| `product` | id, type (VACCINE, MEDICINE…), name, generic, withdrawal_days int NULL, withdrawal_verified bool, verified_by, verified_at, restricted bool |
+| `restricted_substance` | id, name, regulation_ref, notes |
+| `unit_conversion` | from_unit, to_unit, factor numeric(18,8), region NULL |
+| `water_range` | species_id, parameter, min, max, unit |
+| `feed_table` | species_id, size_from_g, size_to_g, temp_from, temp_to, feeding_rate_pct |
+| `alert_rule_default` | type, species_category, params jsonb, severity, dedupe_hours |
+| `heat_threshold` | species_category, age_from_days, age_to_days, formula_id, bands jsonb |
+| `knowledge_article` (R1.0) | id, topic, species_category, title_bn, body_bn, title_en, body_en, media, status, reviewed_by |
+| `feature_flag` | key, enabled, rollout jsonb |
+
+Catalog changes bump `catalog_version` (row in `system_setting`) so mobile refetches.
+
+---
+
+## 6. Batches
+
+### `batch`
+| Column | Type | Notes |
+|---|---|---|
+| id, tenant_id, farm_id, unit_id | uuid | |
+| code | text | `BR-2612-01` unique per tenant |
+| species_id, breed_id | uuid | |
+| template_version_id | uuid | |
+| template_snapshot | jsonb | copied at creation (INV-10) |
+| status | batch_status | ACTIVE, CLOSED, CANCELLED |
+| culture_mode | text | SINGLE_CYCLE, ROLLING |
+| funding_type | text | CASH, DEALER_CREDIT, CONTRACT |
+| dealer_link_id, contract_id | uuid NULL | |
+| start_date | date | |
+| initial_qty | int CHECK > 0 | |
+| initial_avg_weight_kg | numeric(12,3) | |
+| unit_cost | numeric(15,2) | per DOC/fingerling |
+| source_supplier_id | uuid NULL | |
+| supplier_batch_ref | text | traceability |
+| closed_at | timestamptz NULL | |
+| close_grace_until | timestamptz NULL | FR-BAT-07 |
+| + standard | | |
+
+One active batch per unit (INV-03). A partial index cannot read `unit.allow_multiple_active_batches`, so `batch` carries `exclusive_unit_id uuid NULL`, set by `BatchesService` to `unit_id` when the unit is exclusive and `NULL` when it allows several batches:
+```sql
+CREATE UNIQUE INDEX batch_one_active_per_exclusive_unit
+  ON batch (exclusive_unit_id)
+  WHERE status = 'ACTIVE' AND deleted_at IS NULL AND exclusive_unit_id IS NOT NULL;
+```
+The service also checks the rule first so the user gets `UNIT_OCCUPIED` instead of a constraint error.
+
+### `stocking_line`
+`id, tenant_id, batch_id, species_id, count int, avg_weight_g numeric(10,3), size_grade, source_supplier_id, unit_cost, stocked_on date, kind (INITIAL|RESTOCK)` + standard.
+
+### `batch_kpi` (1 row per batch, refreshed by service)
+`batch_id PK, tenant_id, as_of date, age_days, stage, population, cum_mortality, cum_culls, sold_units, mortality_pct, livability_pct, cum_feed_kg, latest_avg_weight_kg, target_avg_weight_kg, fcr, fcr_target, epef, sgr, biomass_kg, feed_days_remaining, cost_to_date, projected_profit, withdrawal_blocked_until date, last_record_date, record_completeness_pct, sync_seq, updated_at`.
+
+### `batch_phase` (R1.0 layers) · `batch_transfer` (R1.0)
+
+---
+
+## 7. Daily Records
+
+### `daily_record_entry` (one per device/source entry; partitioned by `record_date` month)
+| Column | Type |
+|---|---|
+| id | uuid (client) |
+| tenant_id, batch_id | uuid |
+| record_date | date |
+| mortality, culls | int ≥ 0 |
+| feed | jsonb `[{itemId, qty, qtyUnit, kg, lotAllocations:[{lotId, kg, cost}]}]` |
+| feed_kg | numeric(14,3) |
+| water_l | numeric(12,3) NULL |
+| temp_c, humidity_pct | numeric(5,2) NULL |
+| tasks_done | text[] |
+| notes | text |
+| source | entry_source |
+| entered_by | uuid |
+| is_late | bool |
+| late_approval_status | text NULL (PENDING, APPROVED, REJECTED) |
+| confirmed_at, confirmed_by | for agent entries (BR-15) |
+| client_created_at | timestamptz |
+| + standard | |
+
+PK `(id, record_date)` (partitioned table requirement); unique `(id)` enforced via app + `sync_op_log`.
+
+### `daily_record` (aggregate per batch+date; partitioned by month)
+`batch_id, record_date (PK pair), tenant_id, mortality, culls, feed_kg, water_l, temp_c, humidity_pct, tasks_done, notes, entry_count, conflict_flag, has_unconfirmed_agent_entry, sync_seq, updated_at`.
+
+Recomputed in the same transaction as each entry write.
+
+### `mortality_detail`
+Append-only: `id, tenant_id, entry_id, batch_id, record_date, count, cause_id, media_ids uuid[]`.
+
+### `power_outage`
+`id, tenant_id, farm_id, start_at, end_at NULL, generator_minutes int, fuel_litres numeric(8,2), fuel_cost numeric(15,2)` + standard.
+
+### `late_entry_approval`
+`id, tenant_id, entry_id, requested_by, decided_by, status, note, decided_at`.
+
+---
+
+## 8. Sampling, Water, Eggs
+
+| Table | Columns |
+|---|---|
+| `sample` | id, tenant_id, batch_id, stocking_line_id NULL, sample_date, sample_count, total_weight_kg, individual_weights_kg numeric[] NULL, avg_weight_kg, cv_pct, notes + standard |
+| `water_reading` (R1.0; partitioned) | id, tenant_id, unit_id, batch_id NULL, read_at, temp_c, ph, do_mg_l, ammonia_mg_l, transparency_cm, alkalinity_mg_l, salinity_ppt, color_obs, smell_obs, method + standard |
+| `pond_treatment` (R1.0) | id, tenant_id, unit_id, kind (AERATOR, WATER_EXCHANGE, LIME, MINERAL, PROBIOTIC, CHEMICAL), started_at, minutes, item_id, qty, cost |
+| `egg_record` (R1.0) | id, tenant_id, batch_id, record_date, grade_counts jsonb, broken, double_yolk, total + standard |
+| `egg_movement` (R1.0, append-only) | id, tenant_id, farm_id, type, qty_pieces, ref_type, ref_id, moved_on |
+| `layer_event` (R1.0) | id, tenant_id, batch_id, kind (LIGHTING, MOLT, CULL), data jsonb, event_date |
+
+---
+
+## 9. Inventory
+
+| Table | Columns | Notes |
+|---|---|---|
+| `inventory_item` | id, tenant_id, name, category, base_unit (KG, L, PIECE, DOSE), pack_size_kg, product_id NULL, withdrawal_days NULL, shelf_life_days, restricted bool, reorder_days int | |
+| `supplier` | id, tenant_id, type (FEED, CHICK, FINGERLING, MEDICINE, OTHER), name, mobile, address, opening_balance | |
+| `purchase` | id, tenant_id, farm_id, supplier_id NULL, dealer_link_id NULL, purchase_date, discount, transport_cost, total, paid, due, due_date, payment_status + standard | APPEND-FIN |
+| `purchase_line` | id, tenant_id, purchase_id, item_id, qty, qty_unit, qty_base, unit_price, cash_unit_price NULL, line_total, batch_no, expiry_date | |
+| `stock_lot` | id, tenant_id, item_id, farm_id, purchase_line_id NULL, mix_id NULL, qty_in, qty_remaining, unit_cost (landed), expiry_date, received_on | `qty_remaining` maintained by service under row lock |
+| `stock_movement` | id, tenant_id, lot_id, item_id, farm_id, type, qty (signed), unit_cost, value, ref_type, ref_id, batch_id NULL, moved_on, reason NULL | Append-only |
+| `stock_balance` | item_id, farm_id PK, tenant_id, qty_on_hand, avg_cost, value | Maintained for WAVG + fast reads |
+| `stock_adjustment` | id, tenant_id, item_id, farm_id, qty, reason, note, status (PENDING, APPROVED, REJECTED), approved_by | |
+| `stock_transfer` (R1.0) | id, tenant_id, item_id, from_farm_id, to_farm_id, qty, moved_on | |
+| `feed_mix` (R1.0) | id, tenant_id, name, recipe jsonb [{itemId, proportionPct}], last_cost_per_kg | |
+| `feed_mix_run` (R1.0) | id, tenant_id, mix_id, farm_id, qty_kg, cost_per_kg, produced_on, lot_id | |
+
+Concurrency: consumption locks the relevant `stock_lot` rows `FOR UPDATE` (FIFO order) or the `stock_balance` row (WAVG).
+
+---
+
+## 10. Health
+
+| Table | Columns |
+|---|---|
+| `schedule_task` | id, tenant_id, batch_id, template_item_key, kind (VACCINATION, TREATMENT, SAMPLING, PREVENTIVE, TASK), title_bn, title_en, product_id NULL, due_date, status, done_at, done_by, health_event_id NULL, reschedule_reason, skip_reason + standard |
+| `health_event` | id, tenant_id, batch_id, type, event_date, product_id, item_id, lot_id, dose, dose_unit, route, qty, duration_days, withdrawal_until date NULL, withdrawal_verified bool, symptom_ids uuid[], media_ids uuid[], diagnosis text, notifiable_suspected bool, administered_by, cost, notes + standard |
+| `consultation` (R1.0) | id, tenant_id, batch_id, requester_id, consultant_user_id, status (OPEN, ANSWERED, CLOSED), snapshot jsonb |
+| `consultation_message` (R1.0) | id, tenant_id, consultation_id, author_id, body, media_ids, created_at |
+| `prescription` (R1.0) | id, tenant_id, consultation_id, lines jsonb, confirmed_at, confirmed_by |
+
+Index: `health_event (tenant_id, batch_id, withdrawal_until)` for preflight.
+
+---
+
+## 11. Sales and Payments
+
+| Table | Columns |
+|---|---|
+| `buyer` | id, tenant_id, type, name, mobile, address, opening_balance + standard |
+| `sale` | id, tenant_id, farm_id, batch_id, stocking_line_id NULL, sale_date, product_type, is_final, qty_units, farm_weight_kg, buyer_weight_kg, settlement_weight_kg, pricing_unit, unit_price, gross_amount, deduction_total, net_amount, paid, due, buyer_id, channel, dealer_link_id NULL, vehicle_no, withdrawal_override_reason NULL, withdrawal_override_by NULL, withdrawal_unverified_confirmed bool + standard (APPEND-FIN; corrections via `reversal_of`) |
+| `sale_deduction` | id, tenant_id, sale_id, type, amount |
+| `payment` | id, tenant_id, party_type, party_id, direction (IN, OUT), amount, method, reference, paid_on, reversal_of NULL + standard (APPEND-FIN) |
+| `payment_allocation` | id, tenant_id, payment_id, target_type (SALE, PURCHASE, EXPENSE, DEALER_ENTRY), target_id, amount |
+| `market_price_note` | id, tenant_id, product, district, market, price, unit, observed_on, share_anonymously bool |
+
+---
+
+## 12. Finance
+
+| Table | Columns |
+|---|---|
+| `expense` | id, tenant_id, farm_id, batch_id NULL, category, amount, expense_date, allocation_rule, payment_method, paid, notes, reversal_of NULL + standard |
+| `allocation_rule` | id, tenant_id, category, rule |
+| `expense_allocation` | id, tenant_id, expense_id, batch_id, amount, basis jsonb — recomputed by job when inputs change |
+| `budget` (R1.0) | id, tenant_id, batch_id, lines jsonb |
+| `loan` / `loan_installment` (R1.0) | lender, principal, rate, schedule; installment due/paid |
+| `worker` / `worker_txn` (R1.0) | wage_type, wage_rate; type (WAGE, ADVANCE, PAYMENT), amount, date |
+| `capital_txn` (R1.0) | type (WITHDRAWAL, INJECTION), amount, date |
+| `insurance_policy` (R1.0) | insurer, policy_no, scope jsonb, sum_insured, premium, start, end |
+
+---
+
+## 13. Contracts (R1.0)
+
+`contract (id, tenant_id, farm_id, company_name, company_tenant_id NULL, status)`, `contract_version (contract_id, version, terms jsonb, effective_from, approved_by_farmer, approved_by_company)`, `input_receipt`, `delivery`, `settlement (contract_id, batch_id, contract_version, lines jsonb, net_payable, status)`, `settlement_dispute (settlement_id, line_key, note, status)`.
+
+---
+
+## 14. Dealer
+
+| Table | Columns | Notes |
+|---|---|---|
+| `dealer_profile` | tenant_id PK, shop_name, district, upazila, geo, products text[] | |
+| `dealer_link` | id, dealer_tenant_id, farmer_tenant_id, consent_id, status (PENDING, ACTIVE, REVOKED), invited_mobile, credit_limit NULL, created_at | RLS: visible to both tenants |
+| `dealer_ledger_entry` | id, link_id, dealer_tenant_id, farmer_tenant_id, type, entry_date, batch_id NULL, amount, note, created_by, created_by_tenant_id, reversal_of NULL, dispute_status, sync_seq, created_at | **Append-only**; RLS: `app_tenant() IN (dealer_tenant_id, farmer_tenant_id)` |
+| `dealer_ledger_line` | id, entry_id, item_id NULL, item_name, qty, unit, credit_price, cash_price, line_total | Append-only |
+| `ledger_dispute` | id, entry_id, raised_by_tenant_id, note, status (OPEN, RESOLVED), resolution, resolved_at | |
+| `sponsored_seat` | id, owner_tenant_id (dealer/programme), plan_id, assigned_tenant_id NULL, valid_from, valid_to, status | |
+| `dealer_collection` | id, dealer_tenant_id, farmer_tenant_id, plan_id, batch_id, amount, method, collected_on, billing_payment_id | |
+| `dealer_broadcast` (R1.0) | id, dealer_tenant_id, title, body, channels, audience, sent_at, stats jsonb | |
+
+Note: dealer ledger tables use `dealer_tenant_id`/`farmer_tenant_id` instead of a single `tenant_id`; their RLS policy is the two-party policy above.
+
+---
+
+## 15. Programmes (R1.0)
+
+`programme (tenant_id PK, name, sponsor, start_date, end_date, licence_count)`, `programme_enrolment (id, programme_tenant_id, farmer_tenant_id, agent_user_id, consent_id, enrolled_at, status)`, `agent_visit (id, tenant_id = programme, agent_user_id, farmer_tenant_id, farm_id, visited_at, geo_lat, geo_lng, duration_min, notes, media_ids)`.
+
+---
+
+## 16. Prices, Weather, Risk
+
+| Table | Columns |
+|---|---|
+| `price_report` | id, reporter_tenant_id, reporter_type (FARMER, DEALER, PUBLIC, ADMIN), product, district, market, price, unit, observed_on, verified bool, status (ACCEPTED, OUTLIER, REJECTED) |
+| `market_price` | product, district, price_date (PK triple), price_median, price_min, price_max, report_count, has_verified_source, trend_7d_pct, published bool (BR-14) |
+| `price_source` | id, name, kind, config jsonb, active |
+| `weather_snapshot` | id, farm_id, tenant_id, fetched_at, hourly jsonb (72 h), max_thi, max_thi_at, band, warnings jsonb |
+| `loss_event` (R1.0) | id, tenant_id, farm_id, unit_id, batch_id, type, event_date, qty_lost, kg_lost, est_value, media_ids, witnesses jsonb, notes + standard |
+| `readiness_checklist` (R1.0) | id, tenant_id, farm_id, season, items jsonb |
+
+`price_report` and `market_price` are platform tables (no tenant RLS); reporter identity is never exposed (NFR-SEC-13).
+
+---
+
+## 17. Alerts and Notifications
+
+| Table | Columns |
+|---|---|
+| `alert` | id, tenant_id, farm_id, unit_id, batch_id, type, severity, status, title_key, params jsonb, dedupe_key, checklist jsonb, suggestions jsonb, disclaimer_key, first_seen_at, acknowledged_by/at, snoozed_until, resolved_by/at, resolution_note, escalated_at + standard |
+| `alert_threshold_override` | id, tenant_id, scope (TENANT, FARM, BATCH), scope_id, type, params jsonb |
+| `notification` | id, tenant_id, user_id, alert_id NULL, channel (PUSH, SMS, IN_APP, WHATSAPP), template_key, params, status (QUEUED, SENT, DELIVERED, FAILED), provider_id, sent_at, delivered_at, idempotency_key UNIQUE |
+| `notification_pref` | user_id, tenant_id, alert_type, channels text[], quiet_from time, quiet_to time |
+| `sms_usage` | tenant_id, month, segments_sent, quota |
+| `sms_inbound` | id, from_mobile, body, parsed jsonb, tenant_id NULL, status |
+
+Unique open alert: `CREATE UNIQUE INDEX alert_dedupe ON alert (tenant_id, dedupe_key) WHERE status IN ('OPEN','ACKNOWLEDGED','SNOOZED');`
+
+---
+
+## 18. Billing
+
+| Table | Columns |
+|---|---|
+| `plan` | id, code, type (FREE, PER_BATCH, MONTHLY, ANNUAL, SPONSORED), tenant_type, price numeric(15,2), vat_pct, limits jsonb {farms, units, activeBatches, users, smsPerMonth}, features text[], active |
+| `subscription` | id, tenant_id, plan_id, state, current_period_start/end, grace_until, auto_renew bool |
+| `batch_charge` | id, tenant_id, batch_id, plan_id, amount, status (PENDING_PAYMENT, PAID, SPONSORED, WAIVED), payment_id |
+| `billing_payment` | id, tenant_id, provider, provider_txn_id UNIQUE, amount, status, raw jsonb, paid_at, collected_by_tenant_id NULL |
+| `invoice` | id, tenant_id, number (sequential per FY), bin, lines jsonb, subtotal, vat, total, issued_at, pdf_media_id |
+| `partner_code` | id, code UNIQUE, owner_tenant_id, commission_pct, active |
+| `partner_commission` | id, partner_code_id, billing_payment_id, amount, status |
+
+---
+
+## 19. Sync, Media, Audit, Ops
+
+| Table | Columns | Notes |
+|---|---|---|
+| `sync_op_log` | op_id PK, tenant_id, device_id, entity, record_id, status, result jsonb, created_at | TTL 30 days (cron delete) |
+| `conflict_log` | id, tenant_id, entity, record_id, field, prev_value, new_value, device_id, resolved_by, created_at | |
+| `revocation_marker` | id, grantee_tenant_id, grantor_tenant_id, sync_seq, created_at | For `revokedScopes` in pull |
+| `idempotency_key` | key, user_id, route, request_hash, response jsonb, status_code, created_at | TTL 24 h; kept in Postgres (Redis has no persistence in the prototype) |
+| `job_outbox` | id, queue, job_id UNIQUE, payload jsonb, created_at, sent_at | |
+| `media` | id, tenant_id, purpose, mime, size_bytes, sha256, storage_key, thumb_key, status (UPLOADING, READY, REJECTED), uploaded_by | |
+| `media_upload` | id, media_id, chunk_size, total_chunks, received bitmap/ int[], expires_at | |
+| `audit_log` (partitioned monthly at launch) | id, tenant_id, user_id, device_id, action, entity, entity_id, before jsonb, after jsonb, ip, request_id, ts | Append-only; FR-AUD-01/02 |
+| `support_ticket` | id, tenant_id, user_id, channel, subject, body, screen, status, assignee, created_at, resolved_at | |
+| `support_session` | id, tenant_id, agent_user_id, consent_id, started_at, ends_at | |
+| `survey` / `survey_response` (R1.0) | | |
+| `analytics.analytics_event` (separate schema; partitioned at launch; prototype keeps 90 days) | id, tenant_id, user_id, event, props jsonb, ts, app_version, platform | No money values (FR-OPS-03) |
+| `import_job` / `import_row_error` (R1.0) | | |
+| `report_job` / `export_file` | id, tenant_id, user_id, code, filters, format, status, progress, media_id, error | |
+| `cron_run` | job, slot (timestamptz), started_at, finished_at, status, error; PK `(job, slot)` | Makes each cron slot run once across the in-process timer and the external tick; catch-up after downtime; TTL 30 days |
+| `trace_code` (R1.0) | id, tenant_id, sale_id, code UNIQUE, shared_fields text[], views int, created_at | |
+
+---
+
+## 20. Partitioning (launch only)
+
+The prototype uses plain tables: at pilot volume (a few hundred farms) they stay far below the size where partitioning helps, and `pg_partman` isn't something to depend on in Supabase Free. Keep the partition key (`record_date` / `ts`) in primary indexes so the conversion is a migration later. Target design:
+
+```sql
+-- daily_record_entry, daily_record, audit_log, water_reading, analytics.analytics_event
+CREATE TABLE daily_record_entry ( … ) PARTITION BY RANGE (record_date);
+SELECT partman.create_parent('public.daily_record_entry', 'record_date', 'native', 'monthly', p_premake := 3);
+```
+`pg_partman` maintenance runs daily (cron). Old audit partitions are detached and archived after the retention period (default 7 years for financial-related audit; configurable).
+
+---
+
+## 21. Key Indexes (beyond PK/FK)
+
+| Table | Index |
+|---|---|
+| all syncable | `(tenant_id, sync_seq)` |
+| `batch` | `(tenant_id, farm_id, status)`; `(tenant_id, unit_id) WHERE status='ACTIVE'` |
+| `daily_record` | `(tenant_id, batch_id, record_date DESC)` |
+| `daily_record_entry` | `(tenant_id, batch_id, record_date)`; `(late_approval_status) WHERE late_approval_status='PENDING'` |
+| `stock_lot` | `(tenant_id, farm_id, item_id, received_on) WHERE qty_remaining > 0` |
+| `stock_movement` | `(tenant_id, item_id, farm_id, moved_on)` |
+| `health_event` | `(tenant_id, batch_id, withdrawal_until)` |
+| `schedule_task` | `(tenant_id, due_date, status)` |
+| `sale` | `(tenant_id, batch_id, sale_date)`; `(tenant_id, buyer_id)` |
+| `dealer_ledger_entry` | `(link_id, entry_date)`; `(dealer_tenant_id, sync_seq)`; `(farmer_tenant_id, sync_seq)` |
+| `alert` | `(tenant_id, status, severity, created_at DESC)` |
+| `market_price` | `(district, product, price_date DESC)` |
+| `farm` | GiST on `(geo_lat, geo_lng)` not needed in MVP; `(district)` |
+| `app_user` | unique `(mobile)` |
+
+---
+
+## 22. Migration Rules
+
+1. One migration per feature PR; name `YYYYMMDDHHMMSS_<module>_<change>`.
+2. New tenant table checklist: `tenant_id` NOT NULL + FK, standard columns, `ENABLE`/`FORCE` RLS, policy, `sync_bump` trigger (if syncable), `(tenant_id, sync_seq)` index, append-only trigger if applicable, GRANTs to `khamar_app`.
+3. Never edit a migration that has been merged to `develop` (other machines, and later the hosted database, may have run it). Write a new one.
+4. Backfills run as separate scripts/jobs, not inside schema migrations, when > 100k rows.
+5. Destructive changes are two-step (expand → migrate → contract) across releases; mobile clients in the field may still send old fields.
+6. The local check run (`GitWorkflow.md` A4) runs `prisma migrate deploy` on an empty throwaway database (`test/helpers/test-database.ts`) and on the developer's seeded local database, then the RLS test suite. (When a hosted database exists, also on a schema-only dump of it, `../FreeTierDeployment.md` §9.)
+7. Migrations must stay runnable on Supabase (for later hosting): no superuser-only statements (`CREATE EXTENSION` only for extensions Supabase allows, no `ALTER SYSTEM`, no `BYPASSRLS` roles).
+
+---
+
+## 23. SRS v1.0 Schema Expansion
+
+The following names are logical model names; Prisma naming may follow repository conventions. Reuse existing cattle tables through an additive compatibility migration where safe. Never duplicate an existing cattle animal when introducing the common livestock engine.
+
+### 23.1 Farm activities and livestock identity
+
+- `farm_activity`: farm, species/domain, production purpose, enabled/disabled dates, profile version, entitlement and status.
+- `livestock_animal`: permanent UUID v7, tenant/farm, species/breed/cross, sex, birth estimate, acquisition, independent status fields, current assignment summaries and opening carrying value.
+- `livestock_identifier`: animal, type/value, issued/retired dates, reason and primary flag; tenant-wide historical reuse protection.
+- `animal_parentage`: animal, dam/sire or external parent, source/confidence, verification and effective/superseded dates.
+- `livestock_group` and `livestock_group_membership`: species-aware herd/flock/group and effective-dated members.
+- `animal_movement`, `animal_weight`, `animal_valuation`, `animal_disposition`: append-only lifecycle facts with reversal links.
+
+Compatibility rule: existing cattle IDs remain permanent IDs. A mapping/backfill introduces `livestock_animal` without changing public IDs, tag history, sync IDs, audit or foreign-key meaning.
+
+### 23.2 Reproduction and offspring
+
+- `heat_observation`, `breeding_service`, `pregnancy_check`, `pregnancy` generalized by `animal_id` and species profile.
+- `birth_event`: dam, pregnancy, type, actual time, assistance, difficulty, complications, professional, location, cost and operation key.
+- `birth_offspring`: birth, outcome, sex, weight, live animal ID when applicable, parentage source, initial valuation and logical offspring key.
+- `newborn_care`, `weaning_record`: colostrum/nursing/orphan/feeding/health and effective feeding transition.
+- Constraints prevent overlapping active pregnancies, self-parentage, ancestry cycles, duplicate live offspring and birth/population mismatches.
+
+### 23.3 Grazing, wool and shared products
+
+- `pasture`, `pasture_rotation`, `grazing_record` with measured/estimated intake basis and group/animal links.
+- `shearing_record`, `wool_lot`, `wool_movement`, `wool_quality_test` for enabled sheep-wool activities.
+- Generalized product-lot/movement dimensions support milk, eggs, harvested fish, wool, manure and compost while retaining product-specific validation and lineage.
+
+### 23.4 Procurement, workforce and assets
+
+- `purchase_request`, `purchase_order`, `purchase_order_line`, `goods_receipt`, `goods_receipt_line`, `purchase_invoice`, `purchase_return`.
+- `customer`, `sales_order`, `sales_invoice`, `delivery`, `sales_return` linked to stock/animal lifecycle and receivables.
+- `employee`, `attendance`, `leave`, `farm_task`, `payroll`, `payroll_line`, `employee_advance`.
+- `farm_asset`, `asset_assignment`, `maintenance_record`, `depreciation_run`.
+
+### 23.5 Accounting
+
+- `account`, `accounting_period`, `journal_entry`, `journal_entry_line`, `posting_source`, `cost_allocation`, `budget`, `loan` and `loan_schedule`.
+- Posted journals are immutable and balanced. `(tenant_id, source_type, source_id, posting_purpose)` is unique.
+- Operational transactions post within the same database transaction or transactional outbox boundary. Retried sources return the existing posting.
+- Internal transfers carry cost and never post external revenue/profit. Market valuation stays separate from cost-basis accounting.
+
+### 23.6 Subscription and support access
+
+- `subscription_plan`, `plan_version`, `feature_entitlement`, `subscription`, `subscription_invoice`, `subscription_payment`, `entitlement_snapshot`.
+- `support_access_request`, `support_access_grant`, and `support_access_event` record tenant, platform actor, purpose, scope, approver, start, expiry, revocation and every privileged access.
+- Expiry/downgrade never cascades to operational data. Platform tables never create an RLS bypass to tenant-private tables.
+
+### 23.7 Required indexes and migration gates
+
+- Tenant plus species/status/date indexes on animal, reproduction, movement, product, procurement, journal, workforce and asset tables.
+- Partial unique indexes for active identifiers, exclusive assignments, active pregnancy and stable posting-source IDs.
+- RLS and cross-tenant tests for every tenant table, including job payloads, exports and support access.
+- Migration fixtures must contain existing poultry, fish and cattle histories. CI verifies identity counts, tags, parentage, stock, milk, ledger and audit before/after migration.

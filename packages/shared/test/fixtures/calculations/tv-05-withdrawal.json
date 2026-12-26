@@ -1,0 +1,16 @@
+{
+  "id": "TV-05",
+  "title": "Withdrawal (AC-06)",
+  "source": "DomainModelAndBusinessRules.md §7",
+  "input": {
+    "treatmentDate": "2026-12-10",
+    "durationDays": 0,
+    "withdrawalDays": 7,
+    "verified": true,
+    "saleDate": "2026-12-15"
+  },
+  "expected": {
+    "withdrawalUntil": "2026-12-17",
+    "blocked": true
+  }
+}
