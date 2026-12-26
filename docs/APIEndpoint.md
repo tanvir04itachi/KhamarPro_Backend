@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | API v1 / Doc 1.5 (26 Dec 2026) — §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE)) |
+| Version | API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE))) |
 | Base URL | Now (local): `http://localhost:3000/api/v1` (Android emulator `http://10.0.2.2:3000/api/v1`, phone on the same Wi-Fi `http://<LAN IP>:3000/api/v1`) and `/api/v1` on the web origin (browser, proxied by the Next.js rewrite). Hosted prototype (deferred): `https://<api>.onrender.com/api/v1`. Launch: `https://api.khamarpro.com/api/v1` |
 | Style | REST, JSON, OpenAPI 3.1 generated from NestJS decorators (NFR-MNT-05) |
 | Consumers | React Native (Expo) mobile app, Next.js web portal, SMS gateway webhooks, payment gateway webhooks |
@@ -206,9 +206,9 @@ The release column records implementation sequencing only. Every retained SRS v1
 | `NOT_IMPLEMENTED` | 501 | Later-release stub | |
 | `SERVICE_UNAVAILABLE` | 503 | `/health` or `/ready` when the database or Redis check fails; `details` names the failed check — (Doc 1.2) | |
 | `PDF_RENDERER_DISABLED` | 501 | Prototype: use the `.html` twin of this document | §1.9 |
-| `PROTOTYPE_TESTERS_ONLY` | 403 | Prototype: number is not an invited tester | §3.1a |
-| `TESTER_CODE_LOCKED` | 423 | Prototype: 5 wrong tester-code attempts; retry after 15 min | §3.1a |
-| `SMS_DISABLED` | 503 | Prototype: SMS features are off | §1.9 |
+| `PROTOTYPE_TESTERS_ONLY` | 403 | Prototype: number is not an invited tester. Deferred with hosting; not in the code | §3.1a |
+| `TESTER_CODE_LOCKED` | 423 | Prototype: 5 wrong tester-code attempts; retry after 15 min. Deferred with hosting; not in the code | §3.1a |
+| `SMS_DISABLED` | 503 | Prototype: SMS features are off. Deferred with hosting; not in the code | §1.9 |
 
 **Warnings.** Some successful writes carry non-blocking warnings:
 ```json

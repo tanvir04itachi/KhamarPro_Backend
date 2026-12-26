@@ -4,6 +4,11 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Removed — prototype-only error codes (26 Dec 2026)
+
+- `@khamarpro/shared` 0.2.0: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` left the error catalogue; they belong to the hosted prototype mode, which is deferred with hosting (APIEndpoint §2, Doc 1.6).
+- `src/config/index.ts`, a re-export file nothing imported.
+
 ### Added — B09 OTP login and sessions (26 Dec 2026)
 
 - `POST /api/v1/auth/otp/request`, `/auth/otp/verify`, `/auth/signup` and `/auth/refresh` (APIEndpoint §3.1–§3.4).

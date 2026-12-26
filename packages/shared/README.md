@@ -17,7 +17,7 @@ Money and weights are never JS floats: pass decimal strings or `Decimal`, and ro
 
 ```jsonc
 "dependencies": {
-  "@khamarpro/shared": "git+https://github.com/<you>/khamarpro-backend.git#shared-v0.1.0"
+  "@khamarpro/shared": "git+https://github.com/<you>/khamarpro-backend.git#shared-v0.2.0"
 }
 ```
 

@@ -13,6 +13,6 @@ labels: bug
 1.
 2.
 
-**Environment**: local / prototype · app version (from `/api/v1/health`) · request ID (`X-Request-Id`)
+**Environment**: local · app version (from `/api/v1/health`) · request ID (`X-Request-Id`)
 
 <!-- Never paste OTPs, tokens, passwords, full mobile numbers or real farmer data. -->

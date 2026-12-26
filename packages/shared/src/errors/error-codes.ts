@@ -164,21 +164,6 @@ export const ERROR_CATALOGUE = define({
     bn: 'এখানে PDF তৈরি হয় না। প্রিন্টের সংস্করণ (HTML) ব্যবহার করুন।',
     en: 'PDF is not available here. Use the print (HTML) version.',
   },
-  PROTOTYPE_TESTERS_ONLY: {
-    httpStatus: 403,
-    bn: 'এই পরীক্ষামূলক সংস্করণ শুধু আমন্ত্রিত ব্যবহারকারীদের জন্য',
-    en: 'This prototype is only for invited testers.',
-  },
-  TESTER_CODE_LOCKED: {
-    httpStatus: 423,
-    bn: 'বারবার ভুল কোড দেওয়া হয়েছে। ১৫ মিনিট পরে আবার চেষ্টা করুন।',
-    en: 'Too many wrong codes. Please try again after 15 minutes.',
-  },
-  SMS_DISABLED: {
-    httpStatus: 503,
-    bn: 'পরীক্ষামূলক সংস্করণে SMS বন্ধ আছে।',
-    en: 'SMS is turned off in the prototype.',
-  },
 });
 
 export type ErrorCode = keyof typeof ERROR_CATALOGUE;
