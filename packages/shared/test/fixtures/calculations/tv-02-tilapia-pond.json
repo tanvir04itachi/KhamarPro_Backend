@@ -1,0 +1,25 @@
+{
+  "id": "TV-02",
+  "title": "Tilapia pond (SRS §8.4)",
+  "source": "DomainModelAndBusinessRules.md §7",
+  "input": {
+    "stocked": 8000,
+    "initialAvgWeightKg": "0.005",
+    "finalCount": 6800,
+    "finalAvgWeightKg": "0.500",
+    "feedKg": "4760.000",
+    "areaDecimals": "50",
+    "totalCost": "560000.00",
+    "pricePerKg": "190.00"
+  },
+  "expected": {
+    "initialBiomassKg": "40.000",
+    "harvestKg": "3400.000",
+    "survivalPct": "85.00",
+    "fcr": "1.42",
+    "stockingDensity": "160.00",
+    "revenue": "646000.00",
+    "profit": "86000.00",
+    "costPerKg": "164.71"
+  }
+}

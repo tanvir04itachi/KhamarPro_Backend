@@ -1,0 +1,6 @@
+# Default reviewer for everything in this repository.
+* @tanvir04itachi
+
+# Formulas used by backend, web and Android: changes need a careful review (SharedPackage.md).
+/packages/shared/ @tanvir04itachi
+/prisma/migrations/ @tanvir04itachi

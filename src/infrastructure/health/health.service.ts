@@ -20,13 +20,12 @@ export interface HealthReport {
   readonly version: string;
   readonly env: string;
   readonly pdfRenderer: string;
-  readonly otpMode: string;
   readonly checks: Readonly<Record<string, CheckStatus>>;
 }
 
 const CHECK_TIMEOUT_MS = 3_000;
 
-/** `SELECT 1` keeps the Supabase project from pausing when UptimeRobot pings /health (FreeTierDeployment §8). */
+/** `SELECT 1` proves the database answers. */
 export function databaseCheck(prisma: PrismaService): HealthCheck {
   return { name: 'database', check: async () => void (await prisma.$queryRaw`SELECT 1`) };
 }
@@ -69,7 +68,6 @@ export class HealthService {
       version: this.config.version,
       env: this.config.appEnv,
       pdfRenderer: this.config.pdfRenderer,
-      otpMode: this.config.otpMode,
       checks: Object.fromEntries(results),
     };
   }

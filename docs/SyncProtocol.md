@@ -1,0 +1,329 @@
+# KhamarPro — Offline Sync Protocol
+
+<!-- SRS-BASELINE:START -->
+> **Authoritative baseline:** KhamarPro SRS v1.0 (`Poultry_Fish_Farm_SRS.md`) dated 15 December 2026. The unified Release 1.0 scope includes poultry, fish, cattle, goats, sheep, mixed farms, the common livestock engine, ERP operations, subscriptions, and platform administration. Supported clients are responsive Web and Android only; iOS is out of scope. Any legacy MVP or earlier release/document-version label in this file is an implementation-sequencing note and cannot defer or remove an SRS v1.0 requirement.
+<!-- SRS-BASELINE:END -->
+
+| Field | Value |
+|---|---|
+| Version | Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026) |
+| Source | SRS FR-SYN-01–08, §10.3, NFR-PRF-03, NFR-PRF-07, NFR-PRF-09, NFR-SEC-10 |
+| Implemented by | Backend `sync` module; Mobile `core/sync` |
+
+---
+
+## 1. Goals
+
+1. Every daily workflow works fully offline for ≥ 14 days (field agent: 300 farms).
+2. Sync is **idempotent**: retrying a push never duplicates a record (AC-03).
+3. Concurrent offline edits merge predictably (AC-04).
+4. 200 pending records sync in ≤ 20 s on 3G (NFR-PRF-03).
+5. Revoked consent removes data from devices on next pull (NFR-SEC-10).
+6. Server is the source of truth for derived values (population, FCR, stock, profit).
+
+---
+
+## 2. Model
+
+```
+ Mobile                                       Backend
+┌───────────────────────────┐               ┌───────────────────────────────┐
+│ UI ──write──▶ Local DB    │               │                               │
+│              (SQLCipher)  │  POST /push   │  SyncService.applyOps()       │
+│              + Outbox ────┼──────────────▶│   ├─ idempotency (op_id)      │
+│                           │◀──results─────┤   ├─ entity handler (rules)   │
+│ Pull worker ◀─────────────┼── GET /pull ──┤   └─ bumps sync_seq           │
+│   applies changes         │   (token)     │  ChangeFeed (sync_seq > token)│
+└───────────────────────────┘               └───────────────────────────────┘
+```
+
+- **Local-first writes:** UI writes the row to the local DB **and** an outbox op in the same local transaction.
+- **Client IDs:** every syncable row has a UUID v7 primary key generated on the device. The server uses the same ID. This makes inserts idempotent (FR-SYN-03).
+- **Change feed:** every syncable server row has `sync_seq BIGINT` set from a global sequence on each insert/update/soft-delete. The pull token is the last `sync_seq` the device has applied.
+
+---
+
+## 3. Syncable Entities
+
+| Entity key | Direction | Merge class | Notes |
+|---|---|---|---|
+| `farm`, `unit` | ↕ | LWW-FIELD | Mostly created online by owner; editable offline |
+| `batch` | ↕ | LWW-FIELD | Creation offline allowed; server assigns `code` |
+| `stocking_line` | ↕ | APPEND | |
+| `daily_record` | ↕ | DAILY-MERGE | See §6.2 |
+| `mortality_detail` | ↕ | APPEND | |
+| `sample` | ↕ | APPEND | |
+| `water_reading` | ↕ | APPEND | R1.0 |
+| `egg_record` | ↕ | DAILY-MERGE | R1.0 |
+| `health_event` | ↕ | APPEND | |
+| `schedule_task` | ↕ | STATE | Status transitions only |
+| `inventory_item` | ↕ | LWW-FIELD | |
+| `stock_lot` | ↓ | SERVER | Server creates from purchases; device mirrors |
+| `stock_movement` | ↕ | APPEND-FIN | Never overwritten |
+| `purchase` | ↕ | APPEND-FIN | |
+| `sale` | ↕ | APPEND-FIN | |
+| `payment` | ↕ | APPEND-FIN | |
+| `expense` | ↕ | APPEND-FIN | Edits = new version row server-side |
+| `supplier`, `buyer` | ↕ | LWW-FIELD | |
+| `power_outage` | ↕ | LWW-FIELD | |
+| `loss_event` | ↕ | APPEND | R1.0 |
+| `agent_visit` | ↑ | APPEND | R1.0 |
+| `dealer_ledger_entry` | ↕ | APPEND-FIN | Immutable (BR-11) |
+| `alert` | ↓ (+ ack ↑) | STATE | Created by server; device may ack/snooze |
+| `consent`, `dealer_link` | ↓ | SERVER | |
+| `market_price` | ↓ | SERVER | Last 7 days for user's district(s) |
+| `weather_snapshot` | ↓ | SERVER | Latest per farm |
+| `template_snapshot`, catalogs | ↓ | SERVER | Via catalog version, not the change feed |
+| `media` | ↑ (separate) | — | Resumable upload, §9 |
+
+---
+
+## 4. Push
+
+### 4.1 Request
+
+`POST /api/v1/sync/push` — body ≤ 2 MB, ≤ 500 ops.
+
+```json
+{
+  "deviceId": "0193…dev",
+  "protocolVersion": 1,
+  "clientTime": "2026-12-18T09:20:00Z",
+  "ops": [
+    {
+      "opId": "0193…op1",
+      "entity": "daily_record",
+      "op": "UPSERT",
+      "id": "0193…rec",
+      "tenantId": "0193…ten",
+      "baseVersion": null,
+      "changedFields": ["mortality", "feed", "tempC"],
+      "payload": { "batchId": "…", "recordDate": "2026-12-18", "mortality": 3, "culls": 0,
+                   "feed": [{ "itemId": "…", "qty": "2.5", "qtyUnit": "BAG" }],
+                   "tempC": "33.0", "humidityPct": "78", "source": "WORKER_APP",
+                   "enteredBy": "0193…usr", "clientCreatedAt": "2026-12-18T04:02:11Z" }
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `opId` | Unique per op (UUID v7). Server stores processed op IDs for 30 days → duplicate ops return `DUPLICATE` |
+| `op` | `INSERT`, `UPSERT`, `UPDATE`, `DELETE` (soft), `ACTION` (e.g. `{"action":"ACK"}` on alert) |
+| `baseVersion` | Server version the device last saw (null for new). Used for LWW-FIELD conflict detection |
+| `changedFields` | For UPDATE/UPSERT: only these fields are applied |
+
+### 4.2 Ordering
+
+- The device sends ops **in outbox order**. The server applies them **sequentially** within the request.
+- Dependencies (e.g. `batch` before its `daily_record`) are satisfied by outbox order. If a parent is missing, the op returns `REJECTED / PARENT_MISSING` and the device retries it after the parent succeeds.
+- Each op is applied in its own DB transaction (one failure doesn't roll back others).
+
+### 4.3 Response
+
+```json
+{
+  "data": {
+    "results": [
+      { "opId": "0193…op1", "status": "MERGED", "id": "0193…rec", "serverVersion": 3,
+        "warnings": [{ "code": "CONFLICT_FLAGGED" }], "serverRow": { "…": "…" } }
+    ],
+    "serverToken": "s_000000000004f2a1",
+    "serverTime": "2026-12-18T09:20:01Z"
+  }
+}
+```
+
+| status | Device action |
+|---|---|
+| `APPLIED` | Remove op from outbox; store `serverVersion` |
+| `DUPLICATE` | Remove op (already applied earlier) |
+| `MERGED` | Remove op; replace local row with `serverRow` |
+| `CONFLICT_FLAGGED` | Remove op; replace local row with `serverRow`; show conflict chip to manager |
+| `REJECTED` | Keep row, mark `syncError` with `error.code`; show in Sync Status (M-23). Retry only for retryable codes |
+
+Retryable rejections: `PARENT_MISSING`, `TEMPORARY_UNAVAILABLE`, `RATE_LIMITED`. Non-retryable: `POPULATION_EXCEEDED`, `FORBIDDEN_*`, `CONSENT_REVOKED`, `BATCH_CLOSED`, `VALIDATION_FAILED` → user must fix or discard (with confirmation).
+
+---
+
+## 5. Pull
+
+`GET /api/v1/sync/pull?since=<token>&limit=500`
+
+- `since` omitted or `0` = bootstrap (full scoped snapshot, paginated).
+- Server returns changes with `sync_seq > since`, ordered by `sync_seq`, limited to:
+  - the user's tenant(s) and assigned farms/units (FR-SYN-04),
+  - plus consented farmer tenants for dealers/agents, filtered by scope,
+  - plus reference data (prices for the user's districts, weather for their farms).
+- `hasMore: true` → call again with `nextToken` immediately.
+- Closed batches older than 180 days are excluded from bootstrap for workers and agents (storage, NFR-PRF-08); owners get them on demand via online screens.
+
+```json
+{
+  "data": {
+    "changes": [
+      { "entity": "batch", "id": "…", "op": "UPSERT", "version": 4, "seq": 4f2a2, "row": { "…": "…" } },
+      { "entity": "daily_record", "id": "…", "op": "DELETE", "seq": 4f2a3 }
+    ],
+    "nextToken": "s_000000000004f3c0",
+    "hasMore": false,
+    "revokedScopes": [ { "tenantId": "…", "reason": "CONSENT_REVOKED" } ],
+    "catalogVersion": "2026-12-10.3",
+    "minAppVersion": "1.0.0"
+  }
+}
+```
+
+Device applies changes in one local transaction per page and stores `nextToken` only after commit.
+
+**Local rows with pending outbox ops are not overwritten by pull** (the pending op will be reconciled by the push result).
+
+`revokedScopes` → device deletes all local rows for that tenant (and its media cache) immediately.
+
+---
+
+## 6. Conflict Rules (FR-SYN-05)
+
+### 6.1 Merge classes
+
+| Class | Rule |
+|---|---|
+| `APPEND` | Insert-only. Same ID twice = duplicate. Different IDs = both kept |
+| `APPEND-FIN` | Like APPEND; additionally never overwritten. Corrections are reversing entries (stock, money, ledger) |
+| `LWW-FIELD` | Per-field last-write-wins using server receive order. If `baseVersion < serverVersion` and the same field was changed since `baseVersion` → apply, set `conflictFlag=true`, keep previous value in `conflict_log` |
+| `DAILY-MERGE` | See 6.2 |
+| `STATE` | Allowed transitions only (e.g. task `PENDING → DONE`); illegal transitions rejected |
+| `SERVER` | Device cannot write |
+
+### 6.2 Daily record merge
+
+A daily record is keyed by `(batchId, recordDate)` **per source entry** (`id`).
+
+When a second device pushes a different `id` for the same `(batchId, recordDate)`:
+
+| Field | Rule |
+|---|---|
+| `mortality`, `culls`, `mortalityDetails` | **Added** together (each entry is a separate event) — AC-04 |
+| `feed` lines | **Added** together (each worker reports feed they gave) |
+| `tempC`, `humidityPct`, `waterL` | **Last write wins**, `conflictFlag=true` |
+| `notes` | Concatenated with author prefix |
+| `tasksDone` | Union |
+
+The server keeps both source entries (`daily_record_entry` rows) and a computed `daily_record` aggregate. The pull returns the aggregate plus entries. Population validation (BR-01) runs on the **aggregate**; if the second entry would make population negative, it is `REJECTED / POPULATION_EXCEEDED`.
+
+### 6.3 Financial and stock
+
+Never merged or overwritten. A device-side edit of a sale, purchase, payment, expense, or stock adjustment becomes a **reversal + new entry** pair, generated by the device as two ops.
+
+---
+
+## 7. Derived Values
+
+Device recomputes population, mortality %, FCR, feed days, and batch cost to date locally after each write using the shared formulas (`DomainModelAndBusinessRules.md`). After pull, server values in `batch_kpi` replace local ones. If they differ by more than rounding, the device logs `kpi_mismatch` (analytics, no money values) for investigation.
+
+---
+
+## 8. Scheduling and Battery
+
+| Trigger | Action |
+|---|---|
+| Write while online | Push within 5 s (debounced) |
+| Connectivity regained | Push then pull |
+| App foreground | Pull if last pull > 5 min |
+| Periodic background (`expo-background-task`, Android WorkManager underneath) | Every 30 min when network available; constraint `batteryNotLow` |
+| Manual "Sync now" (M-23) | Push + pull, ignores battery constraint |
+| Battery < 15% | Pause background sync unless forced (NFR-PRF-09) |
+
+Backoff on failure: 5 s, 15 s, 60 s, 5 min, 15 min (cap), with jitter.
+
+**Server wake-up.** The API may be slow to answer: restarting or out of Wi-Fi range on the local stack now, or asleep on a free host later (`FreeTierDeployment.md` §8). Before a sync run that follows more than 10 minutes without a successful call, the client calls `GET /api/v1/health` with a 60 s timeout and shows "সার্ভার চালু হচ্ছে…" ("Server is starting…"). A 502/503/504 or timeout during wake-up is retryable and does not count as a sync error shown to the user unless it persists past the third backoff step. Local data is never blocked: the outbox simply waits.
+
+Warnings (FR-SYN-07): show banner when last successful sync > 7 days; red banner > 12 days; "local storage nearly full" when DB > 120 MB.
+
+---
+
+## 9. Media
+
+Media is uploaded separately from records (FR-SYN-06):
+
+1. Device compresses image (≤ 1600 px, JPEG q≈70, strip EXIF except GPS/time for loss events).
+2. Record payload references `photoMediaIds[]` (client UUIDs).
+3. Media queue uploads via `POST /media/uploads` → chunks → `complete` (resumable, 256 KB chunks).
+4. Setting "media on Wi-Fi only" defers step 3.
+5. After upload success, the local file is evicted after 7 days (NFR-PRF-08); a thumbnail is kept.
+6. Server accepts records whose media is not yet uploaded; media shows as "pending" until complete.
+
+---
+
+## 10. Security
+
+- Push/pull require a valid access token; device ID must match the refresh-token binding.
+- Server re-validates **every** op against RBAC, farm assignment, and consent scope; the client is never trusted.
+- Local DB encrypted with SQLCipher; key in Android Keystore via `expo-secure-store`; one DB file per account on shared devices (FR-USR-07, NFR-SEC-12).
+- Logout: outbox must be empty or the user confirms data loss (FR-SYN-08).
+
+---
+
+## 11. Versioning
+
+`protocolVersion` in push. The server supports the current and previous version. Breaking protocol changes require a forced app update via `minAppVersion`.
+
+---
+
+## 12. Test Scenarios (both sides)
+
+| # | Scenario | Expected |
+|---|---|---|
+| S1 | 20 records offline, push interrupted after 12, retry | Server has exactly 20 (AC-03) |
+| S2 | Two devices record mortality 3 and 2 for same shed/day | Aggregate 5, conflict flag (AC-04) |
+| S3 | Device B mortality would exceed population after A synced | B's op REJECTED POPULATION_EXCEEDED; user sees fix prompt |
+| S4 | Consent revoked while dealer device offline | Next pull returns `revokedScopes`; local data purged |
+| S5 | 200 ops on throttled 3G (750 kbps, 300 ms RTT) | ≤ 20 s (NFR-PRF-03) |
+| S6 | Batch closed on web while worker offline adds a record | Op REJECTED BATCH_CLOSED; shown in sync errors |
+| S7 | Same op sent twice (network timeout after server commit) | Second returns DUPLICATE |
+| S8 | Device clock wrong by 2 days | Server uses `recordDate` from payload but flags `clientTimeSkew` > 1 day |
+| S9 | 14 days offline, then sync | All ops apply; warning banners shown during offline period |
+| S10 | Logout with pending ops | Blocked with confirmation dialog |
+
+---
+
+## 13. SRS v1.0 Sync Expansion
+
+### 13.1 Additional syncable domains
+
+The Android local database and push/pull protocol include livestock animals/identifiers/groups/movements/weights, goat and sheep reproduction, pregnancy, birth/offspring, newborn care, weaning, grazing, fattening, enabled dairy/wool, procurement drafts/receipts, workforce attendance/tasks/payroll drafts, assets/maintenance, and authorized accounting source documents.
+
+### 13.2 Merge classes
+
+- `LWW-FIELD`: eligible descriptive animal, employee, asset and draft fields with conflict history.
+- `APPEND`: weights, observations, health, grazing, maintenance and non-financial evidence.
+- `UNIQUE-BUSINESS`: active identifier, pregnancy outcome, birth event/offspring, logical milk/shearing session and exclusive group assignment; conflicts are quarantined for review.
+- `APPEND-FIN`: product movements, goods receipts, invoices, payments, payroll postings, animal cost/disposition, wool/milk sales and journals; correction is reversal only.
+- `STATE`: lifecycle, task, purchase order, payroll and accounting period transitions with server-validated transition tables.
+- `SERVER`: payment verification, subscription activation, entitlement decisions, platform administration, posted-period changes and support-grant approval.
+
+### 13.3 Dependency ordering
+
+Parent entities precede children: animal before identifier/group membership; pregnancy before birth; birth before offspring/newborn care; product lot before movement/sale; order before receipt/invoice; payroll before posting. Missing dependencies return `PARENT_MISSING` and remain retryable. A batch may contain independent operations; one failure does not roll back unrelated operations.
+
+### 13.4 Added invariants
+
+- A retried birth creates no duplicate calf, kid or lamb.
+- Conflicting birth, parentage, active pregnancy or exclusive assignment is never silently last-write-wins.
+- Product, payroll, procurement and journal sources use stable source keys and post once.
+- Entitlement and verified-payment results are pulled from the server; clients show pending while offline.
+- Revoked support or cross-tenant scope is purged on the next pull using `revokedScopes`.
+
+### 13.5 Added scenarios
+
+| ID | Scenario | Expected |
+|---|---|---|
+| S11 | Goat kidding with three live offspring is retried after timeout | One birth and three permanent offspring; retry `DUPLICATE` |
+| S12 | Two devices record competing lambing events | One accepted or both quarantined per review policy; never summed |
+| S13 | Group movement conflicts with an exclusive location | `GROUP_ASSIGNMENT_OVERLAP`; user reconciles |
+| S14 | Wool sale retries after server commit | One movement, invoice and journal source |
+| S15 | Goods receipt arrives before purchase order pull | `PARENT_MISSING`, dependency retry after pull |
+| S16 | Payroll approval created offline | Remains draft/pending; server authorization required to post |
+| S17 | Subscription payment attempted offline | No activation; pending until server verification |
+| S18 | Platform support grant expires while cached | Next request denied; next pull purges scope |

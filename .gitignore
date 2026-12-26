@@ -1,3 +1,7 @@
+# The full source is tracked (GitWorkflow A0): code, tests, docs, scripts and tooling configs.
+# Only dependencies, build output, secrets and local data stay out. Machine-local tool files are
+# excluded through .git/info/exclude.
+
 # Dependencies and build output
 node_modules/
 dist/
@@ -16,7 +20,6 @@ keys/
 *.p12
 *.key
 service-account*.json
-render.yaml.local
 
 # Local data
 .storage/
@@ -31,31 +34,3 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 npm-debug.log*
-
-# Local only: development, test and docs files (not needed for deployment)
-/docs/
-/docker/
-docker-compose.yml
-/scripts/
-/test/
-/src/cli/
-*.spec.ts
-*.int-spec.ts
-*.e2e-spec.ts
-jest.config.ts
-packages/shared/test/
-packages/shared/vitest.config.mts
-packages/shared/README.md
-.husky/
-commitlint.config.cjs
-eslint.config.mjs
-.prettierrc
-.prettierignore
-.editorconfig
-.gitleaksignore
-CHANGELOG.md
-.env.example
-.github/*
-!.github/workflows/
-.github/workflows/*
-!.github/workflows/deploy-prototype.yml

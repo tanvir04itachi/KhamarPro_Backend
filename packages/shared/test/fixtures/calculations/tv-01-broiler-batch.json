@@ -1,0 +1,33 @@
+{
+  "id": "TV-01",
+  "title": "Broiler batch (AC-01, AC-02)",
+  "source": "DomainModelAndBusinessRules.md §7",
+  "input": {
+    "initialQty": 1000,
+    "docUnitCost": "40.00",
+    "cumMortality": 38,
+    "cumCulls": 2,
+    "unitsSold": 960,
+    "liveWeightSoldKg": "1920.000",
+    "ageDays": 35,
+    "cumFeedKg": "2880.000",
+    "feedCost": "158400.00",
+    "medicineCost": "8000.00",
+    "labourCost": "10000.00",
+    "otherCost": "7000.00",
+    "salePricePerKg": "135.00"
+  },
+  "expected": {
+    "population": 0,
+    "mortalityPct": "4.00",
+    "livabilityPct": "96.00",
+    "fcr": "1.50",
+    "avgWeightKg": "2.000",
+    "epef": "365.7",
+    "totalCost": "223400.00",
+    "revenue": "259200.00",
+    "profit": "35800.00",
+    "costPerKg": "116.35",
+    "breakEvenPricePerKg": "116.35"
+  }
+}

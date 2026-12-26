@@ -1,0 +1,12 @@
+{
+  "id": "TV-07",
+  "title": "THI (illustrative)",
+  "source": "DomainModelAndBusinessRules.md §7",
+  "input": {
+    "tempC": "34.0",
+    "rhPct": "75"
+  },
+  "expected": {
+    "thi": "88.30"
+  }
+}

@@ -1,0 +1,244 @@
+# KhamarPro Backend — Background Jobs and Integrations
+
+<!-- SRS-BASELINE:START -->
+> **Authoritative baseline:** KhamarPro SRS v1.0 (`Poultry_Fish_Farm_SRS.md`) dated 15 December 2026. The unified Release 1.0 scope includes poultry, fish, cattle, goats, sheep, mixed farms, the common livestock engine, ERP operations, subscriptions, and platform administration. Supported clients are responsive Web and Android only; iOS is out of scope. Any legacy MVP or earlier release/document-version label in this file is an implementation-sequencing note and cannot defer or remove an SRS v1.0 requirement.
+<!-- SRS-BASELINE:END -->
+
+| Field | Value |
+|---|---|
+| Version | 1.2 (26 Dec 2026) — no Docker: Redis is the local Memurai (1.1, 26 Dec 2026: local build, no hosting: the free-tier settings apply to the local process; the external cron tick is deferred; 1.0, 12 Dec 2026) |
+| Source | SRS §4.14, 4.18, 4.19, 4.25, FR-ADV-04/06, §10.1, §10.4, §10.6, NFR-AVL-05 |
+| Related | `KhamarProBackendArchitecture.md` §6, §10, §11 |
+
+---
+
+## 1. Queues
+
+All queues use BullMQ on Redis. Defaults: `attempts: 5`, exponential backoff starting at 10 s, `removeOnComplete: 1000`, `removeOnFail: 5000`. Every job has a **deterministic `jobId`** so duplicates are dropped (NFR-AVL-05).
+
+**Free-tier settings (used now on the local stack, and later on the hosted prototype)** — see `../FreeTierDeployment.md` §3:
+- Workers run inside the single local process (later the single Render process; `PROCESS_ROLES` includes `worker`). Concurrency is capped at **2 per queue** (the numbers below are launch values).
+- Treat Redis as small and non-persistent (the local Memurai now; Render Key Value Free, 25 MB, when hosted). Use `removeOnComplete: 100`, `removeOnFail: 500`; job payloads carry IDs only. After a restart the outbox relay re-enqueues every unsent `job_outbox` row, so no work is lost.
+- `notify-sms` is disabled (`SMS_ALERTS_ENABLED=false`); `report`/`pdf` produce HTML or XLSX/CSV only (`PDF_RENDERER=client`); `partition-maintenance` is not registered.
+
+| Queue | Producer | Job ID pattern | Concurrency / worker | Priority | SLO |
+|---|---|---|---|---|---|
+| `outbox-relay` | DB `job_outbox` | — | 1 | — | ≤ 2 s lag |
+| `alert-eval` | `daily_record.saved`, `sample.saved`, `water_reading.saved`, crons | `alert:{type}:{batchId\|farmId}:{bucket}` | 20 | 1 (highest) | p95 ≤ 30 s (AC-08: ≤ 2 min end-to-end) |
+| `notify-push` | alerts, reminders, digests | `push:{notificationId}` | 50 | 1–5 by severity | ≤ 30 s |
+| `notify-sms` | alerts, OTP*, reminders, digests | `sms:{notificationId}` | 20 (provider TPS-limited) | 1–5 | Critical ≤ 60 s |
+| `kpi-refresh` | daily/sample/sale/health events | `kpi:{batchId}` (debounced 10 s) | 20 | 3 | ≤ 30 s |
+| `schedule-gen` | `batch.created`, template accept | `sched:{batchId}:{templateVersion}` | 5 | 3 | ≤ 1 min |
+| `report` / `pdf` / `export` | user requests | `report:{jobId}` | 4 (Chromium memory); prototype 1 | 4 | ≤ 5 s JSON, ≤ 60 s PDF |
+| `weather-fetch` | cron | `wx:{gridCell}:{hourBucket}` | 5 | 3 | — |
+| `heat-risk` | after weather fetch | `heat:{farmId}:{date}` | 10 | 2 | Alert ≥ 12 h before peak (AC-19) |
+| `price-aggregate` | price report saved, cron | `price:{district}:{product}:{date}` | 5 | 3 | ≤ 5 min |
+| `billing-renewal` | cron | `renew:{subscriptionId}:{dueDate}:{offset}` | 5 | 4 | — |
+| `analytics-ingest` | `/analytics/events` | batch | 5 | 5 | — |
+| `churn-flags` | cron | `churn:{date}` | 1 | 5 | — |
+| `media-process` | upload complete | `media:{mediaId}` | 5 | 4 | — |
+| `partition-maintenance` (launch only) | cron | `partman:{date}` | 1 | 5 | — |
+| `cleanup` | cron | `cleanup:{kind}:{date}` | 1 | 5 | — |
+
+\* OTP SMS are sent **synchronously** from the auth request with a 5 s timeout and queued only on retry, so users aren't waiting on queue latency.
+
+---
+
+## 2. Scheduled Jobs (scheduler role, Asia/Dhaka)
+
+`CronRunner` owns the table below. Each job has a cron expression; `tick()` computes the latest slot that is due, inserts `cron_run (job, slot)` (unique), and enqueues the job only if the insert succeeded. This makes the schedule safe to trigger from several places:
+- **In-process timer** every 60 s while the scheduler role is running (now: the local process; later: the Render process).
+- **External tick** `POST /api/v1/internal/cron/tick` (header `X-Cron-Secret`). The endpoint is built now and can be called by hand; the hourly GitHub Actions `cron-tick.yml` that calls it is deferred until hosting.
+- **Catch-up:** if the service was down, the next tick runs each missed job once for its latest missed slot (not once per missed slot). Jobs with a time-of-day promise (`MISSING_ENTRY` at 20:00, digest at 21:00) skip a slot that is more than 3 h late rather than notify at night.
+
+| Cron (Dhaka) | Job | Purpose | SRS |
+|---|---|---|---|
+| `*/1 * * * *` | `outbox-relay` sweep | Safety net if LISTEN/NOTIFY missed | |
+| `*/15 * * * *` | `alert-eval: ESCALATION` | Critical unacknowledged > 2 h → escalate | FR-ALT-05 |
+| `0 */3 * * *` | `weather-fetch` | 72 h forecasts per grid cell with active farms | FR-ADV-04 |
+| `30 */3 * * *` | `heat-risk` | Compute forecast THI per farm → alerts | FR-RSK-01 |
+| `0 7 * * *` | `alert-eval: VACCINATION_DUE / OVERDUE / SAMPLING_DUE` | Due within 2 days / today / overdue | FR-HLT-03, FR-SMP-07 |
+| `0 8 * * *` | `alert-eval: LOW_STOCK, EXPIRY` | | FR-INV-05 |
+| `0 9 * * *` | `alert-eval: DEALER_CREDIT_DUE, PAYMENT_DUE, RENEWALS` | | §8.7 |
+| `0 20 * * *` (tenant-configurable cutoff) | `alert-eval: MISSING_ENTRY` | No daily record today | FR-DLY-06 |
+| `0 21 * * *` | Daily owner digest (push / SMS-only users) | | FR-ALT-06, FR-NOT-06 |
+| `0 9 * * 5` | Weekly summary | | FR-ALT-06 |
+| `*/10 * * * *` | `price-aggregate` | Recompute today's market prices | FR-ADV-06 |
+| `0 10 * * *` | `alert-eval: PRICE_MOVE` | > 10% vs 7-day avg | §8.7 |
+| `0 10 * * *` | `billing-renewal` | Reminders at 7/3/1 days; grace → read-only | FR-BIL-03 |
+| `0 2 * * *` | `churn-flags` | No record 3 days on active batch; no new batch 21 days after close | FR-OPS-06 |
+| `0 2 * * 1` | Weekly churn-risk list to dealers/agents/support | | §16.5 |
+| `0 3 * * *` | `partition-maintenance` (launch only) | pg_partman | §6.6 |
+| `30 3 * * *` | `cleanup` | Expire `sync_op_log` > 30 d, idempotency keys > 24 h, abandoned uploads > 24 h, OTP > 1 d, `cron_run` > 30 d; prototype also `analytics_event` > 90 d, `notification` > 90 d, `exports/` files > 7 d (free-limit budget) | |
+| `0 4 * * *` | Expense allocation recompute for active batches | | FR-FIN-02 |
+| `0 5 1 * *` | SMS usage rollover | | FR-NOT-03 |
+
+At launch the scheduler runs as a single replica; the `cron_run` unique key (not a Redis lock) prevents double-firing, so it survives Redis restarts. Jobs are idempotent anyway.
+
+---
+
+## 3. Alert Pipeline
+
+```
+event / cron
+   │
+   ▼
+alert-eval job { type, tenantId, batchId|farmId, triggerRef }
+   │  load effective thresholds (batch → farm → tenant → template → platform)
+   │  run evaluator(type) → Signal | null
+   ▼
+AlertService.raise(signal)
+   │  dedupe_key = type + scope + bucket ; upsert open alert
+   │  attach checklist / suggestions / disclaimer (from catalog)
+   ▼
+alert.created → NotificationRouter
+   │  recipients: users with farm access & role relevant to type
+   │  channels: prefs ∩ severity policy ; quiet hours (critical bypass) ; SMS quota
+   ▼
+notify-push / notify-sms jobs (one per recipient-channel, idempotency_key = alertId+userId+channel)
+```
+
+**Severity → channel policy (default):**
+
+| Severity | Push | SMS | In-app |
+|---|---|---|---|
+| CRITICAL | ✔ | ✔ (even in quiet hours) — prototype: ✖ | ✔ |
+| WARNING | ✔ | Only if user has no push token in 7 days or is SMS-only | ✔ |
+| INFO | ✔ (respect quiet hours) | ✖ (digest only) | ✔ |
+
+**Auto-resolve:** evaluators can resolve alerts when the condition clears (e.g. water back in range, stock replenished).
+
+---
+
+## 4. Notifications
+
+| Channel | Implementation | Notes |
+|---|---|---|
+| Push | Firebase Admin SDK, data + notification payload, `android.priority=high` for critical, collapse key per alert | Invalid tokens removed on `registration-token-not-registered` |
+| SMS | `SmsPort` adapter; masked sender `KhamarPro`; UCS-2 for Bangla | Track segments for quota; DLR webhook updates status. **Prototype: `SMS_PROVIDER=log`** — messages are written to the log, nothing is sent |
+| In-app | `notification` rows; pulled by apps; also via sync for mobile | |
+| WhatsApp (R1.0) | Approved BSP provider adapter, template messages only | FR-NOT-05 |
+| Email | Reports/invoices for accountants | Prototype: `EMAIL_PROVIDER=log` |
+
+Templates: `S-01` admin-managed SMS templates (`sms_template` table: key, lang, body, segment_count, version). Rendered with ICU messageformat; numerals per recipient preference.
+
+**Inbound SMS (R1.0, S-02, S-06, S-08; disabled in the prototype — feature flag `inbound_sms`):**
+
+| Pattern | Action |
+|---|---|
+| `DAM` / `দাম` | Reply with district prices (BR-14) |
+| `<int> <decimal>` e.g. `3 2.5` | Create daily-record **draft** for the sender's single active batch (or ask which) → owner confirms in app (FR-NOT-07) |
+| `NA` / `না` reply to agent-entry SMS | Mark agent entry disputed (S-08) |
+| `STOP` | Opt out of promotional/dealer broadcasts |
+
+---
+
+## 5. Weather and Heat Stress
+
+1. Group active farms into ~0.1° grid cells to limit provider calls.
+2. Fetch hourly temperature, RH, precipitation, cloud cover for 72 h; store `weather_snapshot` per farm (copy from cell).
+3. Compute THI per hour with the configured formula (`heat_threshold.formula_id`), find max and time.
+4. Resolve band by species and batch age; if band ≥ ALERT and an active poultry batch exists → `HEAT_STRESS` alert with checklist (fans, water, feeding time, stocking, generator readiness).
+5. Deliver at least 12 h before forecast peak (AC-19): the 3-hourly fetch + 30 min compute satisfies this for 72 h forecasts.
+6. Recorded shed temperature/humidity in daily records also trigger evaluation (measured heat).
+7. Low-oxygen risk for ponds (R1.0, FR-WTR-07): cloudy + warm + calm forecasts + high stocking density.
+8. Extreme weather (R1.0): ingest official warnings feed per district where available; manual admin entry otherwise.
+
+Provider adapter must tolerate outages: keep last snapshot; mark weather card "updated X hours ago".
+
+Prototype provider: Open-Meteo (free, no API key; non-commercial terms — switch to a paid plan or another provider before charging customers). Grid-cell batching keeps calls far below its daily limit.
+
+---
+
+## 6. Market Prices (FR-ADV-06/07, BR-14)
+
+```
+price_report (farmer sale opt-in, farmer note, dealer report, public source, admin)
+   │ validate (unit normalisation to per kg / per 100 eggs / per piece)
+   │ outlier check: |price − rolling median| > 3 × MAD → status OUTLIER (held for SA-16 moderation)
+   ▼
+price-aggregate (district, product, date)
+   │ independent reports = distinct reporter tenants
+   │ publish if count ≥ 3 OR has verified dealer/public source
+   │ median, min, max, trend vs 7-day avg
+   ▼
+market_price → GET /prices, sync pull (7 days, user's districts), SMS "DAM"
+```
+
+Farmer sales contribute only if the tenant opted in; contribution stores no tenant identity in `market_price`.
+
+---
+
+## 7. Billing
+
+| Flow | Steps |
+|---|---|
+| Checkout | `POST /billing/checkout` → create `billing_payment(PENDING)` → provider adapter returns redirect URL (bKash/Nagad/SSLCommerz) or bank instructions. Prototype (`PAYMENTS_MODE=sandbox`): bKash/SSLCommerz sandboxes if configured, otherwise the `fake` adapter's page with "Simulate success / failure"; Nagad hidden |
+| Callback | Webhook → verify with provider API → mark PAID → activate subscription / batch charge → issue VAT invoice (PDF job) → partner commission row |
+| Per-batch | `batch.created` → `batch_charge(PENDING_PAYMENT)` unless sponsored seat or active monthly plan covers it; batch usable during a configurable grace (e.g. 3 days) then write-locked (read allowed) |
+| Renewal | Reminders 7/3/1 days with one-tap SMS payment link; on expiry → `GRACE` (7 days) → `READ_ONLY` (423 on writes); never delete data |
+| Dealer collection | Dealer records cash collected → creates `billing_payment(method=DEALER_COLLECTED)` → dealer settles with KhamarPro monthly |
+| Sponsored seats | Dealer/programme buys N seats → assigns to linked farmer tenants → entitlement service treats as active plan |
+
+**Entitlement service** (`billing/entitlements.service.ts`) answers `can(tenantId, feature)` and `limit(tenantId, key)` from plan + seats + overrides; cached 60 s; invalidated on payment.
+
+---
+
+## 8. Reports and PDFs
+
+- Report runners registered by code (`reports/runners/<code>.runner.ts`) with `filtersSchema`, `requiredCapability`, `requiredFeature`, `run(filters, ctx) → rows`.
+- JSON format runs inline (on the read replica at launch, on the primary in the prototype) when estimated rows < 5,000; otherwise `202` + job.
+- Documents: runner output → Handlebars template → **HTML** (A4 print CSS, Noto Sans Bengali `@font-face` served from `/static/fonts/`, footer "Generated by KhamarPro on …").
+  - `PDF_RENDERER=client` (prototype): the HTML is the deliverable. Endpoints ending in `.pdf` have an `.html` twin; `.pdf` returns `501 PDF_RENDERER_DISABLED`; `format: PDF` report jobs store `.html`. Web prints it (browser "Save as PDF"); mobile converts it with `expo-print` (`printToFileAsync`).
+  - `PDF_RENDERER=chromium` (launch): Playwright `page.pdf()` on the same HTML in the worker.
+- XLSX via `exceljs` (streaming writer); CSV via `fast-csv`.
+- Output stored via `StoragePort` (`./.storage/exports` locally, Supabase bucket `exports` when hosted; deleted after 7 days by `cleanup`); `report_job.media_id` → signed URL.
+- Launch only: one Chromium browser per worker, new context per job, 60 s timeout, max 4 concurrent.
+
+---
+
+## 9. Integration Adapter Contract
+
+```ts
+// src/integrations/sms/sms.port.ts
+export interface SmsPort {
+  send(msg: { to: string; text: string; unicode: boolean; priority: 'otp' | 'critical' | 'normal'; ref: string })
+    : Promise<{ providerMessageId: string; segments: number }>;
+  parseDeliveryReport(body: unknown): { providerMessageId: string; status: 'DELIVERED' | 'FAILED'; at: Date };
+}
+export const SMS_PORT = Symbol('SMS_PORT');
+```
+
+Rules for every adapter:
+1. Timeouts (5 s default), retries only for idempotent calls.
+2. Circuit breaker; when open, jobs are delayed, not dropped.
+3. Map provider errors to `IntegrationError { provider, code, retryable }`.
+4. Log request/response metadata, never secrets or full mobiles.
+5. A `fake` adapter that records calls for tests and local dev (`SMS_PROVIDER=fake` prints to console), and a `log` adapter for the prototype that logs a masked summary and sends nothing.
+6. Contract test per adapter against the provider sandbox, run nightly (not on every PR).
+
+---
+
+## 10. Observability for Jobs
+
+The thresholds below are launch alerting rules. In the prototype there is no metrics stack: `GET /admin/system/usage` shows queue depths, failed jobs, last `cron_run` per job, outbox lag, DB and storage size; failures go to Sentry.
+
+| Metric | Alert threshold |
+|---|---|
+| `queue_waiting{queue}` | alert-eval > 500 for 5 min |
+| `job_duration_seconds{queue}` p95 | alert-eval > 30 s |
+| `job_failed_total{queue}` rate | > 5% over 15 min |
+| `sms_delivery_failure_ratio` | > 10% over 1 h |
+| `outbox_lag_seconds` | > 30 s |
+| `weather_fetch_age_hours` | > 6 h |
+| `price_publish_age_minutes` | > 60 min during 06:00–20:00 |
+
+Bull Board UI mounted at `/admin/queues` (super admin + MFA) in prototype, staging and production.
+
+## 11. SRS v1.0 Added Jobs and Integration Rules
+
+- Species-aware reproduction reminders: heat/service/check, expected calving/kidding/lambing, postpartum, newborn and weaning.
+- Grazing/pasture rotation, shearing/wool, feed/weight, payroll, loan, asset-maintenance and subscription reminders with duplicate suppression.
+- Accounting posting/reconciliation and entitlement-expiry jobs use stable time-slot/source keys and transactional outbox records.
+- Payment callbacks verify signatures and never activate a subscription from an unverified or fake production result.
+- Platform health/job/backup views redact tenant payloads. Queue UI access does not grant tenant-data access; exceptional inspection requires a support grant and audit.

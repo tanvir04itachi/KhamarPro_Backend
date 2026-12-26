@@ -36,7 +36,7 @@ export function configureHttpApp(app: NestExpressApplication, config: AppConfig)
   app.setGlobalPrefix(API_PREFIX, { exclude: [{ path: 'docs', method: RequestMethod.GET }] });
   app.useGlobalPipes(createValidationPipe());
   app.disable('x-powered-by');
-  // Render and Vercel sit in front of the API: read the client IP from X-Forwarded-For.
+  // Behind a reverse proxy (none while the project runs locally): read the client IP from X-Forwarded-For.
   if (config.trustProxy) app.set('trust proxy', 1);
   if (config.corsOrigins.length > 0) {
     app.enableCors({ origin: [...config.corsOrigins], credentials: false, exposedHeaders: ['X-Request-Id'] });

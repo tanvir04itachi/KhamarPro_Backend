@@ -1,0 +1,5 @@
+npx lint-staged
+# Secret scan of staged changes when gitleaks is installed (CI always runs it: security.yml).
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner
+fi
