@@ -33,6 +33,8 @@ export async function insertRow(
     ...columns.map((c) => {
       const v = values[c];
       if (v instanceof Date) return v.toISOString();
+      // uuid[] and other array columns: a Postgres array literal of plain values.
+      if (Array.isArray(v) && typeOf.get(c)?.endsWith('[]')) return `{${v.map(String).join(',')}}`;
       if (v !== null && typeof v === 'object') return JSON.stringify(v);
       return v;
     }),
