@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE))) |
+| Version | API v1 / Doc 1.7 (27 Dec 2026) — §1.1 header rules as built in B10: missing or non-member `X-Tenant-Id`, `X-Device-Id` mismatch, ended sessions; §2 `TOKEN_EXPIRED`, `FORBIDDEN_ROLE`, `FORBIDDEN_FARM` notes (API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE)))) |
 | Base URL | Now (local): `http://localhost:3000/api/v1` (Android emulator `http://10.0.2.2:3000/api/v1`, phone on the same Wi-Fi `http://<LAN IP>:3000/api/v1`) and `/api/v1` on the web origin (browser, proxied by the Next.js rewrite). Hosted prototype (deferred): `https://<api>.onrender.com/api/v1`. Launch: `https://api.khamarpro.com/api/v1` |
 | Style | REST, JSON, OpenAPI 3.1 generated from NestJS decorators (NFR-MNT-05) |
 | Consumers | React Native (Expo) mobile app, Next.js web portal, SMS gateway webhooks, payment gateway webhooks |
@@ -63,9 +63,9 @@
 
 | Header | Required | Notes |
 |---|---|---|
-| `Authorization: Bearer <accessToken>` | All except public/auth | JWT, 15 min lifetime (NFR-SEC-03) |
-| `X-Tenant-Id: <uuid>` | All tenant-scoped calls | The active tenant. A user can belong to several tenants (e.g. their own farm and a dealer shop). Must be one of `GET /me/tenants`. |
-| `X-Device-Id: <uuid>` | Mobile: always; web: optional | Generated once per install; bound to the refresh token |
+| `Authorization: Bearer <accessToken>` | All except public/auth | JWT, 15 min lifetime (NFR-SEC-03). Missing or invalid → `401 UNAUTHENTICATED`; expired → `401 TOKEN_EXPIRED` (refresh, §3.4). A token whose session ended (user deactivated, device revoked, refresh family revoked after reuse) is refused at once: `401 UNAUTHENTICATED` with `details: [{ "issue": "sessionEnded" }]` |
+| `X-Tenant-Id: <uuid>` | All tenant-scoped calls | The active tenant. A user can belong to several tenants (e.g. their own farm and a dealer shop). Must be one of `GET /me/tenants`. Missing on a tenant-scoped call → `400 VALIDATION_FAILED` (`{ "field": "X-Tenant-Id", "issue": "required" }`); not an active membership of the caller, or a suspended/deleted tenant → `403 FORBIDDEN_ROLE` (`"issue": "notAMember"`) |
+| `X-Device-Id: <uuid>` | Mobile: always; web: optional | Generated once per install; bound to the refresh token and the access token (`did`). A different value than the token's device → `401 UNAUTHENTICATED` (`"issue": "deviceMismatch"`) |
 | `Idempotency-Key: <uuid>` | All `POST` that create money, stock, or population changes | Server stores key + response for 24 h. Replays return the stored response with `Idempotent-Replay: true`. Mobile uses the record's client UUID. |
 | `Accept-Language: bn` \| `en` | Optional | Selects `message` language in errors and server-rendered PDFs. Default `bn`. |
 | `X-App-Version: 1.0.3+45` | Mobile | Server can respond `426 UPGRADE_REQUIRED` |
@@ -179,8 +179,8 @@ The release column records implementation sequencing only. Every retained SRS v1
 | `REFRESH_REUSED` | 401 | Rotated refresh token reused → all device sessions revoked | NFR-SEC-03 |
 | `OTP_INVALID` / `OTP_EXPIRED` | 400 | | NFR-SEC-01 |
 | `ACCOUNT_LOCKED` | 423 | 5 failed logins → 15 min lock | FR-USR-04 |
-| `FORBIDDEN_ROLE` | 403 | Role lacks capability | FR-USR-02 |
-| `FORBIDDEN_FARM` | 403 | Farm/unit not assigned | FR-USR-02 |
+| `FORBIDDEN_ROLE` | 403 | Role lacks capability (`details: [{ "issue": "capability", "capability": "finance.view" }]`), or `X-Tenant-Id` is not the caller's tenant (`"issue": "notAMember"`) | FR-USR-02 |
+| `FORBIDDEN_FARM` | 403 | Unit not assigned inside a farm the member can see. An unassigned **farm** is `404 NOT_FOUND` (§1.4, SecurityAndAccessControl §3.5) | FR-USR-02 |
 | `CONSENT_REQUIRED` | 403 | Cross-tenant access with no active consent for this scope | BR-10 |
 | `CONSENT_REVOKED` | 410 | Consent was revoked | AC-17 |
 | `PLAN_LIMIT_REACHED` | 402 | Farms/units/batches/users limit | FR-TEN-05 |

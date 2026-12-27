@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.3 (26 Dec 2026) — no Docker: native PostgreSQL 18 and Memurai; tester-code login deferred with the hosted prototype (1.2, 26 Dec 2026: local build, no hosting: stack rows give the local setup first; hosting, CI/CD and IaC deferred (`GitWorkflow.md` A0); 1.1, 21 Dec 2026: Actions for deployment only; 1.0, SRS-aligned baseline, 15 Dec 2026) |
+| Version | 1.4 (27 Dec 2026) — §5: the tenant context is built by a guard (Nest runs guards before interceptors); the interceptor only puts it into AsyncLocalStorage (B10) (1.3 (26 Dec 2026) — no Docker: native PostgreSQL 18 and Memurai; tester-code login deferred with the hosted prototype (1.2, 26 Dec 2026: local build, no hosting: stack rows give the local setup first; hosting, CI/CD and IaC deferred (`GitWorkflow.md` A0); 1.1, 21 Dec 2026: Actions for deployment only; 1.0, SRS-aligned baseline, 15 Dec 2026)) |
 | Repo | `khamarpro-backend` |
 | Source | SRS v1.0 §5, §6, §7 and §10, including the consolidated ERP and SaaS scope |
 | Related | `DatabaseSchema.md`, `SecurityAndAccessControl.md`, `BackgroundJobsAndIntegrations.md`, `../APIEndpoint.md`, `../SyncProtocol.md` |
@@ -181,7 +181,7 @@ Formulas, money, dates, enums, error codes and sync schemas come from the **`@kh
 | 1 | `RequestIdMiddleware` | Assign/propagate `X-Request-Id` |
 | 2 | `nestjs-pino` | Structured logging with redaction (`mobile`, `otp`, tokens) |
 | 3 | `JwtAuthGuard` | Verify RS256 JWT; skip for `@Public()` |
-| 4 | `TenantContextInterceptor` | Read `X-Tenant-Id`, verify membership or consent, build `RequestContext { userId, tenantId, role, farmIds, consentScopes, deviceId }` in `AsyncLocalStorage` |
+| 4 | `TenantContextGuard` (+ `TenantContextInterceptor`) | Read `X-Tenant-Id`, verify membership or consent, build `RequestContext { userId, sessionId, deviceId, tenantId, tenantType, role, capabilities, farmAccess, lang }`. A guard, because Nest runs every guard before any interceptor and `RolesGuard` needs the context; the interceptor then runs the handler with it in `AsyncLocalStorage` |
 | 5 | `ThrottlerGuard` | Per-route limits |
 | 6 | `RolesGuard` + `@Capability('batch.close')` | RBAC (SecurityAndAccessControl §3) |
 | 7 | `FarmScopeGuard` | Verifies `farmId`/`unitId`/`batchId` in route is assigned/consented |

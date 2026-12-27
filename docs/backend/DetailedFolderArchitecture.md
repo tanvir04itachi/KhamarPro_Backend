@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`) |
+| Version | 1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`))) |
 | Repo | `khamarpro-backend` |
 | Related | `KhamarProBackendArchitecture.md`, `CodingStandards.md` |
 
@@ -136,12 +136,20 @@ common/
 ├── decorators/
 │   ├── public.decorator.ts            # @Public()
 │   ├── capability.decorator.ts        # @Capability('batch.close')
+│   ├── tenant.decorator.ts            # @RequireTenant(): X-Tenant-Id without a capability
 │   ├── feature.decorator.ts           # @Feature('profit_report') → entitlement
 │   ├── farm-scope.decorator.ts        # @FarmScope({ param: 'batchId', kind: 'batch' })
 │   ├── idempotent.decorator.ts        # @Idempotent()
 │   └── current-context.decorator.ts   # @Ctx() RequestContext
+├── auth/
+│   ├── auth.port.ts                   # AuthPort (token + membership), provided by the identity module
+│   ├── request.ts                     # AuthedRequest { principal, ctx }
+│   └── index.ts                       # what feature modules import
+├── finance/
+│   └── finance-field.ts               # @FinanceField() + stripFinanceFields (AC-12)
 ├── guards/
 │   ├── jwt-auth.guard.ts
+│   ├── tenant-context.guard.ts        # builds RequestContext (guards run before interceptors)
 │   ├── roles.guard.ts
 │   ├── farm-scope.guard.ts
 │   ├── consent.guard.ts
@@ -149,7 +157,7 @@ common/
 │   ├── admin-mfa.guard.ts
 │   └── webhook-signature.guard.ts
 ├── interceptors/
-│   ├── tenant-context.interceptor.ts  # builds RequestContext in AsyncLocalStorage
+│   ├── tenant-context.interceptor.ts  # runs the handler with RequestContext in AsyncLocalStorage
 │   ├── idempotency.interceptor.ts
 │   ├── audit.interceptor.ts
 │   ├── response-envelope.interceptor.ts
@@ -170,7 +178,7 @@ common/
 │   ├── is-bd-mobile.validator.ts      # +8801[3-9]XXXXXXXX
 │   └── is-local-date.validator.ts
 ├── context/
-│   ├── request-context.ts             # { userId, tenantId, tenantType, role, farmIds, unitIds, consent, deviceId, lang }
+│   ├── request-context.ts             # { userId, sessionId, deviceId, tenantId, tenantType, role, capabilities, farmAccess, lang }
 │   └── context.storage.ts             # AsyncLocalStorage
 └── i18n/
     ├── bn.json

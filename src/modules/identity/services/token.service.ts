@@ -99,6 +99,32 @@ export class TokenService {
     return `${SIGNUP_PREFIX}${jwt}`;
   }
 
+  /**
+   * Verifies an access token's signature, issuer, audience and expiry. Expired → 401 TOKEN_EXPIRED
+   * (the client refreshes); anything else → 401 UNAUTHENTICATED. Whether the session is still live is
+   * checked by AccessService.
+   */
+  verifyAccess(token: string): AccessTokenInput {
+    const keys = this.requireKeys();
+    try {
+      const claims = verifyJwt(token, keys.publicKey, {
+        kid: keys.kid,
+        issuer: ISSUER,
+        audience: ACCESS_AUDIENCE,
+        nowSec: this.nowSec(),
+      });
+      const sid = claims['sid'];
+      const did = claims['did'];
+      if (typeof sid !== 'string' || typeof did !== 'string') throw new JwtError('MALFORMED');
+      return { userId: claims.sub, sessionId: sid, deviceId: did };
+    } catch (error) {
+      if (error instanceof JwtError) {
+        throw new DomainError(error.reason === 'EXPIRED' ? 'TOKEN_EXPIRED' : 'UNAUTHENTICATED');
+      }
+      throw error;
+    }
+  }
+
   /** Any problem with the signup token is 401 UNAUTHENTICATED: the client restarts with a new OTP. */
   verifySignup(token: string): SignupClaims {
     const keys = this.requireKeys();

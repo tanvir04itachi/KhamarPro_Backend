@@ -1,3 +1,4 @@
+import { type DynamicModule, type Type } from '@nestjs/common';
 import { type NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 
@@ -22,6 +23,8 @@ export interface TestAppOptions {
   readonly healthChecks?: readonly HealthCheck[];
   /** Extra provider overrides, e.g. a FixedClock for CLOCK. */
   readonly overrides?: ReadonlyArray<{ readonly provide: unknown; readonly useValue: unknown }>;
+  /** Extra modules, e.g. a test-only controller that exercises the guards. */
+  readonly imports?: ReadonlyArray<Type | DynamicModule>;
 }
 
 /** Redis stand-in so e2e tests never open sockets. */
@@ -38,7 +41,9 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<{
   config: AppConfig;
 }> {
   const config = loadConfigOrExit({ ...TEST_ENV, ...options.env }, '0.0.0-test');
-  let builder = Test.createTestingModule({ imports: [AppModule.forRoot(config)] });
+  let builder = Test.createTestingModule({
+    imports: [AppModule.forRoot(config), ...(options.imports ?? [])],
+  });
   for (const o of options.overrides ?? []) builder = builder.overrideProvider(o.provide).useValue(o.useValue);
   const moduleRef = await builder
     .overrideProvider(RedisService)

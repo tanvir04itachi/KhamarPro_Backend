@@ -4,6 +4,15 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B10 request context, guards and RBAC (27 Dec 2026)
+
+- Every route needs a Bearer access token unless it is `@Public()` (auth, health). Expired → `401 TOKEN_EXPIRED`; a token whose session ended (user deactivated, device revoked, refresh family revoked) is refused at once.
+- `X-Tenant-Id` builds the `RequestContext` from the caller's active membership (`403 FORBIDDEN_ROLE` otherwise; `400` when a tenant route lacks it); the context also runs in AsyncLocalStorage.
+- `@khamarpro/shared` 0.3.0: capability names and the farm-role matrix (`capabilitiesFor`), shared with web and Android.
+- `@Capability(...)` + `RolesGuard`, `@FarmScope(...)` + `FarmScopeGuard` (unassigned farm → 404), `@RequireTenant()`, `@Ctx()`.
+- `@FinanceField()`: money fields are removed from responses without `finance.view` (AC-12).
+- Device binding: an `X-Device-Id` that differs from the token's device is `401`.
+
 ### Removed — prototype-only error codes (26 Dec 2026)
 
 - `@khamarpro/shared` 0.2.0: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` left the error catalogue; they belong to the hosted prototype mode, which is deferred with hosting (APIEndpoint §2, Doc 1.6).

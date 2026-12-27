@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting)) |
+| Version | 1.7 (27 Dec 2026) — B10 marked done; two commit headers start with "add" (commitlint refuses a capital letter) (1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting))) |
 | Repo | `khamarpro-backend` |
 | Companion files | `Frontend/GitWorkflow.md`, `MobileApp/GitWorkflow.md` (same conventions, different steps) |
 
@@ -319,7 +319,8 @@ At milestone M1 a tester can log in and set up a farm on the local stack.
 
 ### B10 — Request context, guards, RBAC
 - **Branch:** `feature/b10-rbac`
-- **Commits:** `feat(common): JwtAuthGuard and TenantContextInterceptor` · `feat(common): capability matrix and RolesGuard` · `feat(common): FarmScopeGuard and finance field stripping` · `test(common): worker cannot access finance (AC-12)`
+- **Commits:** `feat(common): add JwtAuthGuard and TenantContextInterceptor` · `feat(common): capability matrix and RolesGuard` · `feat(common): add FarmScopeGuard and finance field stripping` · `test(common): worker cannot access finance (AC-12)`
+- **Done 27 Dec 2026** (PROJECT_LOG Entry 32). Farm scope checks farms only; unit and batch scope follow with their tables (B12, B13). Access grants (B11) and consent-based access (consent module) extend `TenantContextGuard`.
 
 ### B11 — Users, invitations, lockout, recovery
 - **Branch:** `feature/b11-users-invitations`

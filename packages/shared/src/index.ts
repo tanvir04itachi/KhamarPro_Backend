@@ -162,3 +162,11 @@ export {
   type NumberFormatOptions,
   type MoneyFormatOptions,
 } from './format';
+export {
+  Capability,
+  CAPABILITIES,
+  FINANCE_CAPABILITY,
+  type CapabilityOptions,
+  capabilitiesFor,
+  isCapability,
+} from './entitlements';

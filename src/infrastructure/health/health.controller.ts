@@ -1,9 +1,11 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
+import { Public } from '../../common/auth';
 import { type HealthReport, HealthService } from './health.service';
 
 @ApiTags('ops')
+@Public()
 @Controller()
 export class HealthController {
   constructor(private readonly health: HealthService) {}

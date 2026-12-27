@@ -1,6 +1,13 @@
 import { type DynamicModule, Module } from '@nestjs/common';
-import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 
+import {
+  FarmScopeGuard,
+  JwtAuthGuard,
+  RolesGuard,
+  TenantContextGuard,
+  TenantContextInterceptor,
+} from './common/auth';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { ResponseEnvelopeInterceptor } from './common/interceptors/response-envelope.interceptor';
 import { ConfigModule } from './config/config.module';
@@ -32,8 +39,14 @@ export class AppModule {
         SmsModule,
         IdentityModule,
       ],
+      // Guards run in this order (KhamarProBackendArchitecture §5): token, tenant context, role, farm.
       providers: [
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
+        { provide: APP_GUARD, useClass: JwtAuthGuard },
+        { provide: APP_GUARD, useClass: TenantContextGuard },
+        { provide: APP_GUARD, useClass: RolesGuard },
+        { provide: APP_GUARD, useClass: FarmScopeGuard },
+        { provide: APP_INTERCEPTOR, useClass: TenantContextInterceptor },
         { provide: APP_INTERCEPTOR, useClass: ResponseEnvelopeInterceptor },
       ],
     };

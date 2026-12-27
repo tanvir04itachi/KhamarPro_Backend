@@ -2,6 +2,7 @@ import { Body, Controller, Headers, HttpCode, Post, Req, Res } from '@nestjs/com
 import { ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { type Request, type Response } from 'express';
 
+import { Public } from '../../../common/auth';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { LoginResponse, SignupPendingResponse, TokenPairResponse } from '../dto/auth.response';
 import { RefreshDto } from '../dto/refresh.dto';
@@ -32,6 +33,7 @@ function readCookie(req: Request, name: string): string | undefined {
  * the refresh token is moved into an HttpOnly, Secure, SameSite=Strict cookie on /api/v1/auth.
  */
 @ApiTags('auth')
+@Public()
 @ApiHeader({ name: 'X-Client', required: false, description: '"web" for the cookie-based refresh token' })
 @Controller('auth')
 export class AuthController {

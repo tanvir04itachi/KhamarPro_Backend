@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4 (26 Dec 2026) — §2.3 device binding names the `deviceId` body field used by login and refresh (B09) (1.3, 26 Dec 2026: prototype tester-code login (§2.1a) deferred with hosting; not in the code now (1.2, 26 Dec 2026: local build, no hosting: secrets exist only on the developer's machine; hosted-secret, hosting-region and Supabase-hardening rules apply when hosting starts (§12) (1.1, 21 Dec 2026: local-checks policy; 1.0, 12 Dec 2026)) |
+| Version | 1.5 (27 Dec 2026) — §3 as built in B10: capability names and matrix in `@khamarpro/shared`, view capabilities, guard order, farm-scope 404, live-session check (1.4 (26 Dec 2026) — §2.3 device binding names the `deviceId` body field used by login and refresh (B09) (1.3, 26 Dec 2026: prototype tester-code login (§2.1a) deferred with hosting; not in the code now (1.2, 26 Dec 2026: local build, no hosting: secrets exist only on the developer's machine; hosted-secret, hosting-region and Supabase-hardening rules apply when hosting starts (§12) (1.1, 21 Dec 2026: local-checks policy; 1.0, 12 Dec 2026)))) |
 | Source | SRS §3, §6.3, §6.7, §10.5; FR-USR-*, FR-TEN-02/08, BR-10 |
 | Related | `KhamarProBackendArchitecture.md` §5, `DatabaseSchema.md` §1.4 |
 
@@ -83,6 +83,14 @@ OWASP Top 10 is checked in code review and by pen test before each major release
 
 Controllers declare `@Capability('<resource>.<action>')`. `RolesGuard` resolves capabilities from role (+ `can_view_finance`) for the active tenant. Farm/unit scope is checked by `FarmScopeGuard`.
 
+As built (B10):
+- The capability names and the farm-tenant matrix live in `@khamarpro/shared` (`capabilitiesFor(role, { canViewFinance })`), so web and Android hide the same things the API refuses. Hiding is never authorisation.
+- An "R" cell is a `<resource>.view` capability (`farm.view`, `batch.view`, `daily.view`, `stock.view`, `health.view`, `disease.view`, `water.view`, `sample.view`, `sale.view`, `expense.view`, `supplier.view`, `billing.view`). A role that may write a resource may also read it. Workers also hold `farm.view` and `batch.view` for their assigned farms, to record against them. "No delete" cells are separate capabilities (`farm.delete`, `expense.delete`, `supplier.delete`); "settlement only" is `finance.view_settlement`.
+- Conditions inside a cell (own entries the same day, a reason for past days) are checked by the service, not by the capability.
+- Roles of other tenant types (§3.3) and platform roles hold no capability yet; theirs come with their modules.
+- Guards, in order: `JwtAuthGuard` (token + live session) → `TenantContextGuard` (X-Tenant-Id membership, builds the RequestContext) → `RolesGuard` → `FarmScopeGuard`. Routes opt out with `@Public()`; `@RequireTenant()` makes X-Tenant-Id mandatory without a capability.
+- Every authenticated request checks that the session is live: user `ACTIVE`, device not revoked, and the refresh family (`sid`) still holding an unrevoked, unexpired token. Deactivating a user or membership, revoking a device or reusing a refresh token therefore cuts access at once, not after the 15-minute access lifetime.
+
 ### 3.2 Capability matrix — farm tenant (SRS §3.2)
 
 Legend: ✔ allowed · Own = own entries same day · R = read · ✖ denied · Asg = assigned farms only
@@ -134,13 +142,13 @@ Response DTOs mark money fields with `@FinanceField()`. `ResponseEnvelopeInterce
 
 ### 3.5 Resource visibility rule
 
-If a resource exists but belongs to another tenant or an unassigned farm, return **404**, not 403. Return 403 only when the user can see the resource but cannot perform the action.
+If a resource exists but belongs to another tenant or an unassigned farm, return **404**, not 403. Return 403 only when the user can see the resource but cannot perform the action. `FarmScopeGuard` therefore answers 404 for an unassigned farm; `403 FORBIDDEN_FARM` is kept for a unit that is not assigned inside a farm the member can see (units arrive in B12).
 
 ---
 
 ## 4. Tenant Isolation
 
-1. `X-Tenant-Id` must match a `membership` of the user, an active `access_grant`, or (for dealer/programme/support) the user's own tenant. Otherwise 403.
+1. `X-Tenant-Id` must match a `membership` of the user, an active `access_grant`, or (for dealer/programme/support) the user's own tenant. Otherwise 403. Built in B10 for memberships (`ACTIVE` membership in an `ACTIVE` or `DELETION_PENDING` tenant); access grants follow in B11, consent-based access with the consent module.
 2. All queries go through `TenantPrismaService.run(ctx, fn)` which opens a transaction and sets `app.tenant_id`, `app.user_id`, `app.role`.
 3. RLS policies `FORCE`d on every tenant table; app role has `NOBYPASSRLS`.
 4. Integration test suite `test/integration/rls/*.int-spec.ts` runs for **every** tenant table: insert as tenant A, query as tenant B → 0 rows; update/delete as B → 0 rows affected (AC-11). CI fails if a table with `tenant_id` lacks a policy (script queries `pg_policies`).

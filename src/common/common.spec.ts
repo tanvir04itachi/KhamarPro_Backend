@@ -120,7 +120,7 @@ describe('resolveLanguage', () => {
 
 describe('ResponseEnvelopeInterceptor', () => {
   const interceptor = new ResponseEnvelopeInterceptor();
-  const httpContext = { getType: () => 'http' } as never;
+  const httpContext = { getType: () => 'http', switchToHttp: () => ({ getRequest: () => ({}) }) } as never;
   const run = (body: unknown, context = httpContext) =>
     lastValueFrom(interceptor.intercept(context, { handle: () => of(body) }));
 
