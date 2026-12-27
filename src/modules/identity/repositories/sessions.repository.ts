@@ -22,6 +22,16 @@ export interface NewRefreshToken {
   readonly createdAt: Date;
 }
 
+export interface DeviceRow {
+  readonly id: string;
+  readonly name: string | null;
+  readonly platform: string | null;
+  readonly appVersion: string | null;
+  readonly lastSeenAt: Date;
+  readonly revokedAt: Date | null;
+  readonly createdAt: Date;
+}
+
 export interface RefreshTokenRow {
   readonly id: string;
   readonly userId: string;
@@ -60,6 +70,38 @@ export class SessionsRepository {
         revokedAt: null,
       },
     });
+  }
+
+  /** The user's devices, newest use first. Works in the user's own context (own_device_select). */
+  async listDevices(db: TxClient, userId: string): Promise<DeviceRow[]> {
+    return db.device.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        name: true,
+        platform: true,
+        appVersion: true,
+        lastSeenAt: true,
+        revokedAt: true,
+        createdAt: true,
+      },
+      orderBy: [{ lastSeenAt: 'desc' }, { id: 'asc' }],
+    });
+  }
+
+  /**
+   * Ends a device (FR-USR-05): marks it revoked and revokes every refresh token on it, so the access
+   * check refuses its sessions at once. False when the device is not the user's. Auth service context.
+   */
+  async revokeDevice(db: TxClient, userId: string, deviceId: string, at: Date): Promise<boolean> {
+    const device = await db.device.findFirst({
+      where: { id: deviceId, userId },
+      select: { revokedAt: true },
+    });
+    if (!device) return false;
+    if (!device.revokedAt) await db.device.update({ where: { id: deviceId }, data: { revokedAt: at } });
+    await db.refreshToken.updateMany({ where: { deviceId, revokedAt: null }, data: { revokedAt: at } });
+    return true;
   }
 
   async touchDevice(db: TxClient, id: string, at: Date): Promise<void> {
