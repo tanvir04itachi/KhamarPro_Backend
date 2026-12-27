@@ -4,6 +4,17 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B11 users, invitations, lockout, recovery (27 Dec 2026)
+
+- `/me`: profile and display preferences, `/me/tenants` (memberships and consultant grants with farm scope), `/me/permissions`, `/me/devices` with revoke.
+- Team: `GET /users` (members and pending invitations), invitations by SMS link (7 days, 20 a day per tenant), accept while signed in or `POST /invitations/{token}/signup` for a new number, deactivate/reactivate without deleting history, revoke a member's device.
+- Account lockout: 5 failed logins in a row (wrong OTP or recovery code) → `423 ACCOUNT_LOCKED` for 15 minutes; reset on success.
+- Owner-issued recovery codes: `POST /users/{userId}/recovery-codes` and `POST /auth/recovery-code/redeem` (8 characters, 10 minutes, single use, 10 attempts per IP per 15 min). `VoiceOtpPort` with a fake adapter only (provider at launch).
+- Consultant access grants: `/access-grants` (VET, chosen farms, up to 90 days, revocable); `X-Tenant-Id` accepts an active grant.
+- Migration `20261227000000_users_access`: `access_grant`, `recovery_code`, `login_attempt` with RLS, and the B11 policies on the tenancy tables.
+- `@khamarpro/shared` 0.4.0: capability `user.view` (OWNER, MANAGER).
+- Request logs replace token path segments (`inv_…`) in the URL.
+
 ### Added — B10 request context, guards and RBAC (27 Dec 2026)
 
 - Every route needs a Bearer access token unless it is `@Public()` (auth, health). Expired → `401 TOKEN_EXPIRED`; a token whose session ended (user deactivated, device revoked, refresh family revoked) is refused at once.

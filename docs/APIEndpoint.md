@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | API v1 / Doc 1.7 (27 Dec 2026) — §1.1 header rules as built in B10: missing or non-member `X-Tenant-Id`, `X-Device-Id` mismatch, ended sessions; §2 `TOKEN_EXPIRED`, `FORBIDDEN_ROLE`, `FORBIDDEN_FARM` notes (API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE)))) |
+| Version | API v1 / Doc 1.8 (27 Dec 2026) — §3.5 recovery-code login and the account lockout as built in B11; §4 as built in B11, with `POST /invitations/{token}/signup` for invited numbers without an account; §1.1 `X-Tenant-Id` also accepts an active access grant (API v1 / Doc 1.7 (27 Dec 2026) — §1.1 header rules as built in B10: missing or non-member `X-Tenant-Id`, `X-Device-Id` mismatch, ended sessions; §2 `TOKEN_EXPIRED`, `FORBIDDEN_ROLE`, `FORBIDDEN_FARM` notes (API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE))))) |
 | Base URL | Now (local): `http://localhost:3000/api/v1` (Android emulator `http://10.0.2.2:3000/api/v1`, phone on the same Wi-Fi `http://<LAN IP>:3000/api/v1`) and `/api/v1` on the web origin (browser, proxied by the Next.js rewrite). Hosted prototype (deferred): `https://<api>.onrender.com/api/v1`. Launch: `https://api.khamarpro.com/api/v1` |
 | Style | REST, JSON, OpenAPI 3.1 generated from NestJS decorators (NFR-MNT-05) |
 | Consumers | React Native (Expo) mobile app, Next.js web portal, SMS gateway webhooks, payment gateway webhooks |
@@ -64,7 +64,7 @@
 | Header | Required | Notes |
 |---|---|---|
 | `Authorization: Bearer <accessToken>` | All except public/auth | JWT, 15 min lifetime (NFR-SEC-03). Missing or invalid → `401 UNAUTHENTICATED`; expired → `401 TOKEN_EXPIRED` (refresh, §3.4). A token whose session ended (user deactivated, device revoked, refresh family revoked after reuse) is refused at once: `401 UNAUTHENTICATED` with `details: [{ "issue": "sessionEnded" }]` |
-| `X-Tenant-Id: <uuid>` | All tenant-scoped calls | The active tenant. A user can belong to several tenants (e.g. their own farm and a dealer shop). Must be one of `GET /me/tenants`. Missing on a tenant-scoped call → `400 VALIDATION_FAILED` (`{ "field": "X-Tenant-Id", "issue": "required" }`); not an active membership of the caller, or a suspended/deleted tenant → `403 FORBIDDEN_ROLE` (`"issue": "notAMember"`) |
+| `X-Tenant-Id: <uuid>` | All tenant-scoped calls | The active tenant. A user can belong to several tenants (e.g. their own farm and a dealer shop). Must be one of `GET /me/tenants`. Missing on a tenant-scoped call → `400 VALIDATION_FAILED` (`{ "field": "X-Tenant-Id", "issue": "required" }`); not an active membership or access grant of the caller, or a suspended/deleted tenant → `403 FORBIDDEN_ROLE` (`"issue": "notAMember"`) |
 | `X-Device-Id: <uuid>` | Mobile: always; web: optional | Generated once per install; bound to the refresh token and the access token (`did`). A different value than the token's device → `401 UNAUTHENTICATED` (`"issue": "deviceMismatch"`) |
 | `Idempotency-Key: <uuid>` | All `POST` that create money, stock, or population changes | Server stores key + response for 24 h. Replays return the stored response with `Idempotent-Replay: true`. Mobile uses the record's client UUID. |
 | `Accept-Language: bn` \| `en` | Optional | Selects `message` language in errors and server-rendered PDFs. Default `bn`. |
@@ -298,6 +298,14 @@ Returns tokens as in 3.2 (`201`). `acceptedDataOwnershipVersion` is mandatory (F
 ```
 Returns a new pair. The old refresh token is invalid. Reuse of an old token revokes every session of that device (`REFRESH_REUSED`). A token presented with another `deviceId`, an expired or revoked token, or no token at all is `401 UNAUTHENTICATED` (and leaves the session intact). Web sends no `refreshToken`: the `kp_refresh` cookie is read instead and the new token is set the same way.
 
+### 3.5 `POST /auth/recovery-code/redeem`
+```json
+{ "mobile": "+8801712345678", "code": "K7QM-3XPA", "deviceId": "…", "deviceName": "Walton" }
+```
+Returns tokens as §3.2 (web: the `kp_refresh` cookie). The code is the one the owner issued with `POST /users/{userId}/recovery-codes` (§4): 8 characters (case, spaces and dashes are ignored), valid 10 minutes, single use; a newer code replaces the member's older unused ones. A wrong, used or expired code and an unknown number all answer `400 OTP_INVALID`. 10 attempts per IP per 15 min (`429 RATE_LIMITED`, `retryAfterSec`). As built in B11: owner-issued codes only; dealer/agent-assisted codes come with the consent module, and `/auth/otp/voice` with the voice provider at launch (the `VoiceOtpPort` interface and a fake adapter exist).
+
+**Account lockout (FR-USR-04), as built in B11.** Wrong OTP codes (§3.2) and wrong recovery codes for a registered number count together. The 5th failure in a row answers `423 ACCOUNT_LOCKED` with `details: [{ "issue": "lockedUntil", "until": "…" }]` and locks the account for 15 minutes; while locked, codes are refused without being checked or counted, and the OTP stays unused. A successful login resets the count. Password login (`/auth/login/password`, later) uses the same counter.
+
 ---
 
 ## 4. Me, Tenant, Users, Access Grants
@@ -319,6 +327,7 @@ Returns a new pair. The old refresh token is invalid. Reuse of an old token revo
 | GET | `/users` | Team members | OWNER, MANAGER | MVP | M-30, W-12 |
 | POST | `/users/invitations` | Invite by mobile `{ mobile, role, farmIds[], unitIds[], canViewFinance }` | OWNER | MVP | FR-USR-03 / M-14 |
 | POST | `/invitations/{token}/accept` | Accept invitation | Invitee | MVP | |
+| POST | `/invitations/{token}/signup` | Invited number without an account: `{ signupToken, name, language, numerals }` → create the user, join, tokens | `signupToken` | MVP | FR-USR-03 / W-12 |
 | PATCH | `/users/{userId}` | Change role / assignments | OWNER | MVP | |
 | POST | `/users/{userId}/deactivate` | Deactivate (history kept) | OWNER | MVP | FR-USR-05 |
 | POST | `/users/{userId}/reactivate` | | OWNER | MVP | |
@@ -327,6 +336,22 @@ Returns a new pair. The old refresh token is invalid. Reuse of an old token revo
 | GET | `/access-grants` | Time-limited consultant grants | OWNER | MVP | W-13 |
 | POST | `/access-grants` | `{ mobile, role: "VET", farmIds[], expiresAt }` | OWNER | MVP | FR-USR-06 / M-15 |
 | DELETE | `/access-grants/{id}` | Revoke | OWNER | MVP | |
+
+As built (B11):
+- **`/me`.** `GET` → `{ id, mobile, name, language, numerals, highContrast, quietHours }`. `PATCH` changes any of `name`, `language` (`bn`/`en`), `numerals` (`BN`/`LATN`), `highContrast`, `quietHours` (`{ start, end }`, `HH:mm` Asia/Dhaka; `null` turns them off).
+- **`GET /me/tenants`** → `[{ id, type, name, status, role, access, canViewFinance, farms, expiresAt }]`: memberships first (`access: "MEMBER"`), then live consultant grants (`"GRANT"`, with `expiresAt`). `farms` is `null` for every farm (OWNER), else `[{ farmId, unitIds }]` (`unitIds: null` = the whole farm).
+- **`GET /me/permissions`** needs `X-Tenant-Id` → `{ tenantId, role, capabilities[], farms }`.
+- **`/me/devices`.** `GET` → `[{ id, name, platform, appVersion, lastSeenAt, revokedAt, current }]`. `DELETE` revokes the device and every session on it at once (`204`; `404` if it is not the caller's).
+- **`GET /users`** (capability `user.view`: OWNER, MANAGER) → members, then pending invitations: `[{ userId, invitationId, name, mobile, role, canViewFinance, status, farms, joinedAt, expiresAt }]`, `status` `ACTIVE`, `DEACTIVATED` or `INVITED`. Not paginated (a team is small).
+- **`POST /users/invitations`.** Roles `MANAGER`, `WORKER`, `VET`, `ACCOUNTANT`, `CONTRACT_OFFICER` (never OWNER or a platform role). `canViewFinance` only for MANAGER (`managerOnly`). `unitIds` must be empty until units exist (B12); farm ids are checked from B12. `400 VALIDATION_FAILED` with `{ "field": "mobile", "issue": "alreadyMember" }` (active member) or `"alreadyInvited"` (pending invitation); `429 RATE_LIMITED` (`invitationsPerDay`, limit 20). The SMS (Bangla and English) carries `{WEB_APP_URL}/invite/{token}`, valid 7 days; the token is never in a response or a log.
+- **`POST /invitations/{token}/accept`** (signed in, no `X-Tenant-Id`) → `{ id, type, name, role }` of the tenant to switch to. The caller's number must be the invited one: an unknown token or another number's link is `404`; a used or expired link is `400` `{ "field": "token", "issue": "used" | "expired" }`. A deactivated member who is invited again comes back with the new role and farms.
+- **`POST /invitations/{token}/signup`** (public) for an invited number without an account: verify the OTP (§3.2) for the signup token, then this creates only the user (no tenant, no data-ownership statement) and the membership, and returns tokens as `/auth/signup`. Same errors as accept; nothing is created when it fails.
+- **Deactivate / reactivate** → the member row. Not yourself (`{ "field": "userId", "issue": "self" }`) and not an OWNER (`isOwner`). The member keeps their account, history and other tenants; access to this tenant ends on their next request.
+- **`DELETE /users/{userId}/devices/{deviceId}`** → `204`.
+- **`POST /users/{userId}/recovery-codes`** → `201 { code, expiresAt, expiresInSec: 600 }` for an active member other than yourself; the code is shown once (§3.5).
+- **`/access-grants`.** `GET` → `[{ id, granteeUserId, name, mobile, role, farmIds, expiresAt, revokedAt, status, createdAt }]`, `status` `ACTIVE`, `EXPIRING_SOON` (last 24 h), `EXPIRED` or `REVOKED`. `POST`: the consultant needs an account (`noAccount`) and must not be a member (`alreadyMember`); one live grant per person (`alreadyGranted`); `expiresAt` in the future and at most 90 days ahead (`notInFuture`, `tooLong`, `maxDays: 90`). `DELETE` → `204`. The grantee picks the tenant with `X-Tenant-Id` like a member; grants see whole farms and never money; revocation and expiry take effect on the next request.
+- A path id that is not a UUID is `404`, like an id of another tenant.
+- Not in B11: `PATCH /users/{userId}`, `POST /me/push-tokens` and the `/tenant` endpoints (later steps).
 
 ---
 

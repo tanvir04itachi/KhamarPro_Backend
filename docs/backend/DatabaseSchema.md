@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026)) |
+| Version | 1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026)))) |
 | Engine | PostgreSQL 18 installed natively on the developer's machine now (migrations stay compatible with 17); **Supabase Free** when hosting starts (same major version) (extensions: `pgcrypto`, `citext`, `pg_trgm`, `btree_gist`; `pg_partman` only at launch, §20) |
 | Source | SRS §7, §10.5; `../DomainModelAndBusinessRules.md` |
 | ORM | Prisma 6 (`prisma/schema.prisma`, `url = DATABASE_URL` (app role), `directUrl = DATABASE_MIGRATION_URL` (owner role); on Supabase later these are the transaction and session poolers); RLS and triggers in raw SQL inside migrations |
@@ -184,10 +184,21 @@ Platform tables without `tenant_id` (catalog, plans) are readable by `khamar_app
 | `membership` | Tenant isolation; a user also reads their own memberships in every tenant. |
 | `farm_access`, `invitation` | Tenant isolation. `farm_access` references `membership (tenant_id, id)`, so it cannot point into another tenant. `invitation.role` refuses `SUPER_ADMIN` and `EXPERT_REVIEWER` (CHECK). |
 
-**Auth service context.** OTP login, signup and lockout must find a user by mobile before any user id is known. Server code sets `app.role = 'AUTH'` for those transactions only (`AUTH_DB_ROLE` in `TenantPrismaService`); `AUTH` is not a member role, so it can never come from a token or a request. Invitation acceptance by token (B11) extends this context when it is built.
+**Auth service context.** OTP login, signup and lockout must find a user by mobile before any user id is known. Server code sets `app.role = 'AUTH'` for those transactions only (`AUTH_DB_ROLE` in `TenantPrismaService`); `AUTH` is not a member role, so it can never come from a token or a request. Invitation acceptance by token (B11) uses it too: the token is the proof, and only after it matches the caller's number does the transaction set `app.tenant_id` to the inviting tenant to create the membership.
 
 ### `access_grant` (consultant, time-limited — FR-USR-06)
-`id, tenant_id, grantee_user_id, role, farm_ids uuid[], expires_at, revoked_at`.
+`id, tenant_id, grantee_user_id, role, farm_ids uuid[], expires_at, revoked_at, created_by, created_at`. As built (B11): `role` is `VET` only (CHECK); `expires_at > created_at`; indexes `(tenant_id, grantee_user_id)` and `(grantee_user_id)`. One live grant per person and tenant is enforced by the service under an advisory lock.
+
+### RLS rules added in B11
+| Table | Who sees / changes rows |
+|---|---|
+| `access_grant` | Tenant isolation for select, insert and update (no delete: a grant ends by `revoked_at` or `expires_at`); the grantee reads their own grants in every tenant. |
+| `recovery_code` | Tenant isolation for select, insert and update (no delete); the auth service context selects and updates (redeem by mobile). |
+| `login_attempt` | Only the auth service context. |
+| `invitation` | Also the auth service context (select, update): acceptance by token. |
+| `farm_access` | Also the farm access of the caller's own memberships (`/me/tenants`). |
+| `tenant` | Also tenants with an unrevoked grant to the caller. |
+| `app_user` | Also the grantees of the current tenant (`GET /access-grants`). |
 
 ### `device`
 `id (client device UUID), user_id, name, platform, app_version, push_token, last_seen_at, revoked_at, created_at`. `platform` is `ANDROID` or `WEB` (CHECK). A new login on a revoked device clears `revoked_at`.
@@ -206,7 +217,10 @@ Platform tables without `tenant_id` (catalog, plans) are readable by `khamar_app
 | `refresh_token` | The auth service context (select, insert, update); a user reads their own sessions. No delete policy: tokens are revoked, never deleted. |
 
 ### `recovery_code` (FR-USR-08)
-`id, tenant_id, user_id, issued_by, code_hash, expires_at (10 min), used_at`.
+`id, tenant_id, user_id, issued_by, code_hash, expires_at (10 min), used_at, created_at`. As built (B11): `code_hash` is HMAC-SHA256 with `OTP_PEPPER` over the user id and the code; CHECKs `expires_at > created_at` and `user_id <> issued_by`; index `(user_id, created_at)`: redemption checks only the newest unused, unexpired code.
+
+### `login_attempt` (platform table, B11)
+`id, kind, ip, created_at`. One row per recovery-code redemption (`kind` `RECOVERY`, CHECK) for the per-IP limit (APIEndpoint §35); index `(kind, ip, created_at)`. Postgres instead of Redis, so the limit survives restarts.
 
 ### `prototype_tester` (deferred with hosting, platform table)
 Not in the schema now: it is added with the hosted prototype mode when hosting starts (`../FreeTierDeployment.md` §6).

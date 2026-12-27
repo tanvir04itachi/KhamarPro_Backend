@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.5 (27 Dec 2026) — §3 as built in B10: capability names and matrix in `@khamarpro/shared`, view capabilities, guard order, farm-scope 404, live-session check (1.4 (26 Dec 2026) — §2.3 device binding names the `deviceId` body field used by login and refresh (B09) (1.3, 26 Dec 2026: prototype tester-code login (§2.1a) deferred with hosting; not in the code now (1.2, 26 Dec 2026: local build, no hosting: secrets exist only on the developer's machine; hosted-secret, hosting-region and Supabase-hardening rules apply when hosting starts (§12) (1.1, 21 Dec 2026: local-checks policy; 1.0, 12 Dec 2026)))) |
+| Version | 1.6 (27 Dec 2026) — as built in B11: lockout for OTP and recovery codes (§2.2), owner-issued recovery codes (§2.4), `user.view` (§3.2), access grants in the tenant check (§4), invitation limit (§10), token path segments hidden in request logs (§7) (1.5 (27 Dec 2026) — §3 as built in B10: capability names and matrix in `@khamarpro/shared`, view capabilities, guard order, farm-scope 404, live-session check (1.4 (26 Dec 2026) — §2.3 device binding names the `deviceId` body field used by login and refresh (B09) (1.3, 26 Dec 2026: prototype tester-code login (§2.1a) deferred with hosting; not in the code now (1.2, 26 Dec 2026: local build, no hosting: secrets exist only on the developer's machine; hosted-secret, hosting-region and Supabase-hardening rules apply when hosting starts (§12) (1.1, 21 Dec 2026: local-checks policy; 1.0, 12 Dec 2026))))) |
 | Source | SRS §3, §6.3, §6.7, §10.5; FR-USR-*, FR-TEN-02/08, BR-10 |
 | Related | `KhamarProBackendArchitecture.md` §5, `DatabaseSchema.md` §1.4 |
 
@@ -49,6 +49,7 @@ OWASP Top 10 is checked in code review and by pen test before each major release
 - `argon2id` (memory 19 MiB, iterations 2, parallelism 1 — tune to ~250 ms on prod hardware).
 - Min 8 chars; check against top-10k breached list; no composition rules.
 - Lockout: 5 failed attempts → 15 min (FR-USR-04); counter reset on success.
+- As built (B11): the counter is on `app_user` (`failed_login_count`, `locked_until`) and also counts wrong OTP codes and wrong recovery codes of a registered number; the 5th failure in a row answers `423 ACCOUNT_LOCKED`. While locked, codes are refused without being checked. Password login will use the same counter.
 
 ### 2.3 Tokens (NFR-SEC-03)
 | Token | Format | Lifetime | Storage (client) |
@@ -66,6 +67,8 @@ OWASP Top 10 is checked in code review and by pen test before each major release
 | Voice OTP | As OTP |
 | Owner-issued code | OWNER generates a 8-char code for a team member; 10 min; single use; audited |
 | Dealer/agent-assisted | Dealer/agent with active consent requests a code for the farmer; code sent to farmer's number by SMS **or** read out by support after identity questions; audited with both parties |
+
+As built (B11): owner-issued codes (`POST /users/{userId}/recovery-codes`, `POST /auth/recovery-code/redeem`, APIEndpoint §3.5). 8 characters from an alphabet without 0/O/1/I/L; stored as an HMAC with `OTP_PEPPER` bound to the user id; 10 min; single use; a newer code replaces older unused ones; never for yourself. Redemption is limited to 10 per IP per 15 min, counted in `login_attempt` (Postgres, so the limit survives restarts and needs no Redis). The audit entry comes with the audit module (B41). Voice OTP: only the `VoiceOtpPort` interface and a fake adapter; the provider and `/auth/otp/voice` arrive at launch. Dealer/agent-assisted codes come with the consent module.
 
 ### 2.5 Mobile local security (coordinated with mobile)
 - Quick PIN / biometric unlock is **local** (unlocks the encrypted DB key); not a server credential.
@@ -116,6 +119,7 @@ Legend: ✔ allowed · Own = own entries same day · R = read · ✖ denied · A
 | `sale.override_withdrawal` | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
 | `expense.manage` / `supplier.manage` | ✔ | ✔ (no delete) | ✖ | ✖ | ✔ | R |
 | `finance.view` (profit, ledgers, costs) | ✔ | if `can_view_finance` | ✖ | ✖ | ✔ | settlement only |
+| `user.view` (team list) | ✔ | R | ✖ | ✖ | ✖ | ✖ |
 | `user.manage` | ✔ | ✖ | ✖ | ✖ | ✖ | ✖ |
 | `billing.manage` | ✔ | ✖ | ✖ | ✖ | R | ✖ |
 | `audit.view` | ✔ | ✔ | ✖ | ✖ | ✔ | ✖ |
@@ -148,7 +152,7 @@ If a resource exists but belongs to another tenant or an unassigned farm, return
 
 ## 4. Tenant Isolation
 
-1. `X-Tenant-Id` must match a `membership` of the user, an active `access_grant`, or (for dealer/programme/support) the user's own tenant. Otherwise 403. Built in B10 for memberships (`ACTIVE` membership in an `ACTIVE` or `DELETION_PENDING` tenant); access grants follow in B11, consent-based access with the consent module.
+1. `X-Tenant-Id` must match a `membership` of the user, an active `access_grant`, or (for dealer/programme/support) the user's own tenant. Otherwise 403. Built in B10 for memberships (`ACTIVE` membership in an `ACTIVE` or `DELETION_PENDING` tenant). B11 adds access grants: without a membership, an unrevoked, unexpired `access_grant` for the caller in an open tenant gives the grant's role (`VET`), its farms (whole farms) and no finance; revocation and expiry take effect on the next request. Consent-based access follows with the consent module.
 2. All queries go through `TenantPrismaService.run(ctx, fn)` which opens a transaction and sets `app.tenant_id`, `app.user_id`, `app.role`.
 3. RLS policies `FORCE`d on every tenant table; app role has `NOBYPASSRLS`.
 4. Integration test suite `test/integration/rls/*.int-spec.ts` runs for **every** tenant table: insert as tenant A, query as tenant B → 0 rows; update/delete as B → 0 rows affected (AC-11). CI fails if a table with `tenant_id` lacks a policy (script queries `pg_policies`).
@@ -198,7 +202,7 @@ The shared dealer ledger stays visible to both parties (AC-17) because it is the
 | Data sale | Prohibited; no code path exports tenant data to third parties without consent |
 | Analytics | Events contain no money values, no names, no mobile numbers; `tenant_id` and `user_id` only (FR-OPS-03) |
 | Price contributions | Aggregated; ≥ 3 reports per published figure; reporter identity never exposed (NFR-SEC-13) |
-| Logs | Pino redaction paths: `req.headers.authorization`, `*.otp`, `*.code`, `*.password`, `*.refreshToken`, `*.mobile` (masked `+88017*****678`) |
+| Logs | Pino redaction paths: `req.headers.authorization`, `*.otp`, `*.code`, `*.password`, `*.refreshToken`, `*.mobile` (masked `+88017*****678`). Request URLs are logged with token path segments (`inv_…`, `rt_…`, `st_…`) replaced (B11) |
 | Encryption in transit | TLS 1.2+ everywhere; HSTS on web |
 | Encryption at rest | Provider disk encryption (Supabase, Render); prototype backups encrypted with `age` before leaving the database |
 | Data export | Owner can export all tenant data (FR-TEN-06) |
@@ -237,7 +241,7 @@ All handlers: idempotent on provider transaction ID; amount and currency matched
 See `../APIEndpoint.md` §35. Additional:
 - Price report spam: max 10 reports per tenant per day; outliers (> 3 MAD from median) held for moderation.
 - Dealer broadcast: per-dealer daily cap; opt-out honoured.
-- Invitation spam: max 20 invitations per tenant per day.
+- Invitation spam: max 20 invitations per tenant per day (built in B11: `429 RATE_LIMITED`, `invitationsPerDay`).
 
 ---
 
