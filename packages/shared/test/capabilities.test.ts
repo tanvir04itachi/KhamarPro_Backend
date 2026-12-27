@@ -32,6 +32,7 @@ describe('capability matrix (SRS §3.2, SecurityAndAccessControl §3.2)', () => 
       'sale.create',
       'expense.view',
       'supplier.view',
+      'user.view',
       'user.manage',
       'billing.view',
       'audit.view',
@@ -56,6 +57,8 @@ describe('capability matrix (SRS §3.2, SecurityAndAccessControl §3.2)', () => 
     expect(caps('MANAGER').has('expense.delete')).toBe(false);
     expect(caps('ACCOUNTANT').has('expense.delete')).toBe(true);
     expect(caps('MANAGER').has('batch.adjust_closed')).toBe(false);
+    expect(caps('MANAGER').has('user.view')).toBe(true);
+    expect(caps('MANAGER').has('user.manage')).toBe(false);
     expect(caps('VET').has('health.prescribe')).toBe(true);
     expect(caps('VET').has('health.administer')).toBe(false);
     expect(caps('ACCOUNTANT').has('disease.view')).toBe(false);
