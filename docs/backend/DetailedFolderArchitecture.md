@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`)))) |
+| Version | 1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`))))) |
 | Repo | `khamarpro-backend` |
 | Related | `KhamarProBackendArchitecture.md`, `CodingStandards.md` |
 
@@ -144,6 +144,7 @@ common/
 ├── auth/
 │   ├── auth.port.ts                   # AuthPort (token + membership), provided by the identity module
 │   ├── request.ts                     # AuthedRequest { principal, ctx }
+│   ├── farm-scope.port.ts             # FarmScopePort (unit → farm), provided by the farms module (B12)
 │   └── index.ts                       # what feature modules import
 ├── finance/
 │   └── finance-field.ts               # @FinanceField() + stripFinanceFields (AC-12)
@@ -156,6 +157,9 @@ common/
 │   ├── entitlement.guard.ts
 │   ├── admin-mfa.guard.ts
 │   └── webhook-signature.guard.ts
+├── http/
+│   ├── envelope.ts                    # Envelope: data + meta
+│   └── if-match.ts                    # expectedVersion(): If-Match or body version (B12)
 ├── interceptors/
 │   ├── tenant-context.interceptor.ts  # runs the handler with RequestContext in AsyncLocalStorage
 │   ├── idempotency.interceptor.ts
@@ -174,10 +178,11 @@ common/
 │   ├── pagination.dto.ts              # limit, cursor
 │   ├── date-range.dto.ts
 │   └── money.dto.ts                   # @IsDecimalString({ scale: 2 })
-├── validators/
-│   ├── is-decimal-string.validator.ts
-│   ├── is-bd-mobile.validator.ts      # +8801[3-9]XXXXXXXX
-│   └── is-local-date.validator.ts
+├── validation/
+│   ├── is-decimal-string.ts           # decimal strings with scale and range (B12)
+│   ├── is-bd-mobile.ts                # +8801[3-9]XXXXXXXX
+│   ├── is-local-date.ts               # YYYY-MM-DD (B12)
+│   └── is-optional-not-null.ts        # may be left out, but not null (B12)
 ├── context/
 │   ├── request-context.ts             # { userId, sessionId, deviceId, tenantId, tenantType, role, capabilities, farmAccess, lang }
 │   └── context.storage.ts             # AsyncLocalStorage
@@ -354,7 +359,7 @@ modules/
 ├── identity/          # auth controllers, otp, tokens, devices, recovery codes, lockout; AccountsService for tenancy ([deferred] prototype tester codes, with hosting)
 ├── tenancy/           # tenant, me, users, invitations, access grants, permissions (B11: me, team, invitations, grants)
 ├── consents/          # consent requests, scopes, revoke, support access
-├── farms/             # farms, units, status, preparations, biosecurity, leases, ownership, unit links
+├── farms/             # farms, units, status, preparations, biosecurity, leases, ownership, unit links (B12: farms, units, status)
 ├── catalog/           # species, breeds, templates (+versions), symptoms, products, units, defaults (read API)
 ├── batches/
 ├── daily-records/     # daily records, entries (merge), mortality details, power outages, late approvals
