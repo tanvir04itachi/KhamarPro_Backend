@@ -47,6 +47,18 @@ export function canSeeFarm(access: FarmAccess, farmId: string): boolean {
   return access.all || access.farms.has(farmId.toLowerCase());
 }
 
+/** The units of a farm the member is limited to; null = no limit (the whole farm). */
+export function unitLimit(access: FarmAccess, farmId: string): ReadonlySet<string> | null {
+  if (access.all) return null;
+  const units = access.farms.get(farmId.toLowerCase());
+  if (units === 'ALL') return null;
+  return units ?? new Set();
+}
+
+export function canSeeUnit(access: FarmAccess, farmId: string, unitId: string): boolean {
+  return unitLimit(access, farmId)?.has(unitId.toLowerCase()) ?? true;
+}
+
 /** The RLS session settings for this request (set_config app.tenant_id / app.user_id / app.role). */
 export function toDbContext(ctx: RequestContext): DbContext {
   return { tenantId: ctx.tenantId, userId: ctx.userId, role: ctx.role };

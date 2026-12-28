@@ -5,14 +5,17 @@ import { REQUIRES_TENANT } from './tenant.decorator';
 export const FARM_SCOPE_KEY = 'khamarpro:farmScope';
 
 /**
- * Which route parameter names the farm the request touches. Units and batches resolve to their farm
- * once those tables exist (B12, B13); until then only `kind: 'farm'` is known.
+ * Which route parameter names the farm or unit the request touches. Batches resolve to their unit once
+ * that table exists (B14).
  */
 export interface FarmScopeOptions {
   readonly param: string;
-  readonly kind: 'farm';
+  readonly kind: 'farm' | 'unit';
 }
 
-/** Only farms assigned to the member (FR-USR-02); any other farm is 404 NOT_FOUND (§3.5). */
+/**
+ * Only farms and units assigned to the member (FR-USR-02). Another farm is 404 NOT_FOUND; an
+ * unassigned unit of a farm the member sees is 403 FORBIDDEN_FARM (SecurityAndAccessControl §3.5).
+ */
 export const FarmScope = (options: FarmScopeOptions): MethodDecorator & ClassDecorator =>
   applyDecorators(SetMetadata(FARM_SCOPE_KEY, options), SetMetadata(REQUIRES_TENANT, true));
