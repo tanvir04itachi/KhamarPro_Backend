@@ -1,0 +1,43 @@
+import { Injectable } from '@nestjs/common';
+
+import { type FarmScopePort, type RequestContext, toDbContext } from '../../../common/auth';
+import { TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
+import { FarmsRepository } from '../repositories/farms.repository';
+import { UnitsRepository } from '../repositories/units.repository';
+
+/** Where a unit stands; a deleted unit still names its farm, so its limit never widens. */
+export interface UnitPlace {
+  readonly farmId: string;
+  readonly deleted: boolean;
+}
+
+/** Which farms and units exist, for the farm scope guard and for the modules that assign them. */
+@Injectable()
+export class FarmDirectoryService implements FarmScopePort {
+  constructor(
+    private readonly db: TenantPrismaService,
+    private readonly farms: FarmsRepository,
+    private readonly units: UnitsRepository,
+  ) {}
+
+  async farmOfUnit(ctx: RequestContext, unitId: string): Promise<string | null> {
+    const tenantId = ctx.tenantId;
+    if (!tenantId) return null;
+    const unit = await this.db.run(toDbContext(ctx), (tx) => this.units.find(tx, tenantId, unitId));
+    return unit?.farmId ?? null;
+  }
+
+  /** Which of these farms exist in the tenant and are not deleted. */
+  async liveFarmIds(tx: TxClient, tenantId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+    return new Set(ids.length > 0 ? await this.farms.liveIds(tx, tenantId, ids) : []);
+  }
+
+  async unitPlaces(
+    tx: TxClient,
+    tenantId: string,
+    ids: readonly string[],
+  ): Promise<ReadonlyMap<string, UnitPlace>> {
+    const rows = ids.length > 0 ? await this.units.places(tx, tenantId, ids) : [];
+    return new Map(rows.map((u) => [u.id, { farmId: u.farmId, deleted: u.deleted }]));
+  }
+}

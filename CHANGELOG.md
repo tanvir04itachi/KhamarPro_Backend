@@ -4,6 +4,17 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B12 farms and units (28 Dec 2026)
+
+- `/farms` and `/farms/{farmId}`: create and delete by the owner, edit by the owner and managers; delete is soft, takes the units with it and is refused while a unit is active.
+- `/farms/{farmId}/units`, `/units/{unitId}`: sheds, ponds and ghers with the area normalised to m² (`areaSqm`); bigha size from the tenant settings.
+- `POST /units/{unitId}/status`: empty → preparing → active → cleaning → resting, with an append-only log and the end date of the last cycle.
+- Client-generated ids create once (`409 DUPLICATE_CLIENT_ID` for other content); edits need `If-Match` or `version` (`409 VERSION_CONFLICT`).
+- Unit-level access: `403 FORBIDDEN_FARM` for an unassigned unit in a farm the member sees, 404 otherwise.
+- Invitations accept `unitIds`; invitations and access grants check that the farms exist.
+- Migration `20261228000000_farms`: `farm`, `unit`, `unit_status_log` with RLS, and foreign keys from `farm_access`. It stops if `farm_access` holds ids of farms that do not exist.
+- `@khamarpro/shared` 0.5.0: `areaToSqm`, `DEFAULT_BIGHA_DECIMALS`, capability `farm.create` (OWNER).
+
 ### Added — B11 users, invitations, lockout, recovery (27 Dec 2026)
 
 - `/me`: profile and display preferences, `/me/tenants` (memberships and consultant grants with farm scope), `/me/permissions`, `/me/devices` with revoke.

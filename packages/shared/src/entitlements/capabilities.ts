@@ -9,6 +9,7 @@ import { type Role } from '../enums/domain';
  */
 const names = [
   'farm.view',
+  'farm.create',
   'farm.manage',
   'farm.delete',
   'batch.view',

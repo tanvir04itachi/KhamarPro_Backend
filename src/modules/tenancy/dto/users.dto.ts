@@ -23,11 +23,13 @@ export class CreateInvitationDto {
 
   @ApiPropertyOptional({
     type: [String],
-    description: 'Unit limits arrive with units (B12); must be empty until then',
+    format: 'uuid',
+    description: 'Limits a farm of farmIds to these units; a farm without any opens whole',
   })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(0)
+  @ArrayMaxSize(200)
+  @IsUUID('all', { each: true })
   readonly unitIds?: string[];
 
   @ApiPropertyOptional({ default: false, description: 'MANAGER only (SRS §3.2)' })

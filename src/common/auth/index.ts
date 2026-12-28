@@ -1,5 +1,6 @@
 /** Request context, guards and decorators for feature modules (B10). */
 export { AUTH_PORT, type AuthPort } from './auth.port';
+export { FARM_SCOPE_PORT, type FarmScopePort } from './farm-scope.port';
 export { type AuthedRequest } from './request';
 export {
   type Principal,
@@ -8,6 +9,8 @@ export {
   type RequestContext,
   NO_FARMS,
   canSeeFarm,
+  canSeeUnit,
+  unitLimit,
   toDbContext,
 } from '../context/request-context';
 export { RequestContextStorage } from '../context/context.storage';

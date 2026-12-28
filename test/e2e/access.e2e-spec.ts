@@ -210,6 +210,14 @@ describe('Request context, RBAC and finance stripping (B10) over HTTP', () => {
     worker = await signUp();
     manager = await signUp();
     outsider = await signUp();
+    for (const id of [FARM_A, FARM_B]) {
+      await admin.$executeRawUnsafe(
+        `INSERT INTO farm (id, tenant_id, name, type, district, upazila)
+         VALUES ($1::uuid, $2::uuid, 'Farm', 'POULTRY', 'Gazipur', 'Sreepur')`,
+        id,
+        owner.tenantId,
+      );
+    }
     await addMember(worker, 'WORKER', { farms: [FARM_A] });
     await addMember(manager, 'MANAGER', { farms: [FARM_A, FARM_B] });
   });

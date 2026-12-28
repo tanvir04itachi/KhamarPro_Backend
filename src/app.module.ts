@@ -18,6 +18,7 @@ import { LoggingModule } from './infrastructure/logging/logging.module';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { SmsModule } from './integrations/sms/sms.module';
+import { FarmsModule } from './modules/farms';
 import { IdentityModule } from './modules/identity/identity.module';
 import { TenancyModule } from './modules/tenancy';
 
@@ -39,6 +40,7 @@ export class AppModule {
         HealthModule,
         SmsModule,
         IdentityModule,
+        FarmsModule,
         TenancyModule,
       ],
       // Guards run in this order (KhamarProBackendArchitecture §5): token, tenant context, role, farm.

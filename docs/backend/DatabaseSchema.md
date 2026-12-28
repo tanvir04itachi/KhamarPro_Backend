@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026)))) |
+| Version | 1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026))))) |
 | Engine | PostgreSQL 18 installed natively on the developer's machine now (migrations stay compatible with 17); **Supabase Free** when hosting starts (same major version) (extensions: `pgcrypto`, `citext`, `pg_trgm`, `btree_gist`; `pg_partman` only at launch, §20) |
 | Source | SRS §7, §10.5; `../DomainModelAndBusinessRules.md` |
 | ORM | Prisma 6 (`prisma/schema.prisma`, `url = DATABASE_URL` (app role), `directUrl = DATABASE_MIGRATION_URL` (owner role); on Supabase later these are the transaction and session poolers); RLS and triggers in raw SQL inside migrations |
@@ -263,6 +263,13 @@ Grantee needs to read consents granted to it → policy `USING (tenant_id = app_
 
 ### `unit_status_log`
 Append-only: `id, tenant_id, unit_id, from_status, to_status, note, changed_by, changed_at`.
+
+### As built (B12)
+- `farm` and `unit` are syncable (`version`, `sync_seq`, `deleted_at`, `created_by`; trigger `sync_bump`; index `(tenant_id, sync_seq)`). Enums `farm_type`, `unit_type`, `unit_status`, `area_unit`.
+- `farm`: `district` and `upazila` are NOT NULL; `status` is `ACTIVE` only for now (CHECK); `geo_lat` and `geo_lng` come together and in range (CHECK).
+- `unit`: `area_value`, `area_unit` and `area_sqm` are NOT NULL and above 0; `capacity` is above 0 and required for a `SHED`; `last_cycle_end` is set when the unit leaves `ACTIVE`.
+- Foreign keys carry the tenant: `unit (tenant_id, farm_id)` → `farm`, `unit_status_log (tenant_id, unit_id)` → `unit`, `farm_access (tenant_id, farm_id)` → `farm` and `farm_access (tenant_id, farm_id, unit_id)` → `unit`. No row can point into another tenant, and a unit limit always belongs to the farm of its row. `invitation` and `access_grant` hold id arrays, which the services check.
+- RLS: `farm` and `unit` have select, insert and update policies and no delete policy (soft delete, SRS §7.3); `unit_status_log` has select and insert only, and `deny_update` refuses the rest for every role.
 
 ### `preparation` (R1.0) · `biosecurity_log` (R1.0)
 `id, tenant_id, unit_id|farm_id, kind, checklist jsonb, done_on date, media_ids uuid[], notes`.

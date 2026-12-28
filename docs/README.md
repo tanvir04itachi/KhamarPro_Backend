@@ -6,7 +6,7 @@
 
 This folder holds every Markdown document the team needs to build **KhamarPro**, the offline-first integrated farm, livestock, ERP, and SaaS platform for Bangladesh.
 
-**Status: Final** — document set 1.0 is aligned to SRS v1.0 and is the baseline for development (15 Dec 2026); current set version 1.8. Changes are recorded in `../PROJECT_LOG.md`.
+**Status: Final** — document set 1.0 is aligned to SRS v1.0 and is the baseline for development (15 Dec 2026); current set version 1.9. Changes are recorded in `../PROJECT_LOG.md`.
 
 > **Current delivery mode (since 26 Dec 2026): local build, no hosting.** The whole project (backend, web portal, Android app) is built, run and tested on the developer's machine. Nothing is deployed: no Render, Supabase, Vercel, UptimeRobot, Firebase App Distribution or Google Play. GitHub only stores the code: each repository holds the full source (code, tests, docs, scripts and tooling files; never secrets or machine-local tool files) and runs no GitHub Actions. Hosting (`FreeTierDeployment.md`) is deferred until the owner decides to deploy; where a document still describes hosting, that part is marked deferred.
 
@@ -136,6 +136,7 @@ Build order: backend B01–B02, then SH01–SH05 in the backend repo (one to two
 | 1.6 | 26 Dec 2026 | **B09 OTP login built.** `APIEndpoint.md` §3.1–§3.4, `Backend/DatabaseSchema.md` §2 session tables, `Backend/SecurityAndAccessControl.md` §2.3 and `Backend/GitWorkflow.md` B09 describe the code as built. No requirement changed. |
 | 1.7 | 27 Dec 2026 | **B10 access control built.** `APIEndpoint.md` §1.1 and §2, `Backend/SecurityAndAccessControl.md` §3–§4, `Backend/KhamarProBackendArchitecture.md` §5, `Backend/DetailedFolderArchitecture.md` §3, `SharedPackage.md` and `Backend/GitWorkflow.md` B10 describe the code as built. Also: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED`, `SMS_DISABLED` marked not in the code (`APIEndpoint.md` Doc 1.6). No requirement changed. |
 | 1.8 | 27 Dec 2026 | **B11 users and access built.** `APIEndpoint.md` §1.1, §3.5 and §4, `Backend/SecurityAndAccessControl.md` §2.2, §2.4, §3.2, §4, §7, §10, `Backend/DatabaseSchema.md` §2, `Backend/DetailedFolderArchitecture.md` §3, §6 and module list, `SharedPackage.md` and `Backend/GitWorkflow.md` B11 describe the code as built: invitations (with `POST /invitations/{token}/signup` for new numbers), team management, account lockout, owner-issued recovery codes, consultant access grants. |
+| 1.9 | 28 Dec 2026 | **B12 farms and units built.** `APIEndpoint.md` §4 and §6.2, `Backend/DatabaseSchema.md` §4, `Backend/SecurityAndAccessControl.md` §3.2 and §3.5, `Backend/DetailedFolderArchitecture.md` §3 and module list, `SharedPackage.md` and `Backend/GitWorkflow.md` B12 describe the code as built: farm and unit CRUD with area normalisation, the unit status cycle, unit-level access and farm checks in invitations and grants. Plan limits, livestock unit types and farm activities follow in later steps. |
 
 ### SRS v1.0 synchronization rule
 

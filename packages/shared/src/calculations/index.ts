@@ -1,3 +1,4 @@
+export { areaToSqm, DEFAULT_BIGHA_DECIMALS } from './area';
 export {
   population,
   mortalityPct,

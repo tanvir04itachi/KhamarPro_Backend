@@ -54,6 +54,8 @@ describe('capability matrix (SRS §3.2, SecurityAndAccessControl §3.2)', () => 
 
   it('follows the matrix cells that differ between roles', () => {
     expect(caps('MANAGER').has('farm.delete')).toBe(false);
+    expect(caps('OWNER').has('farm.create')).toBe(true);
+    expect(caps('MANAGER').has('farm.create')).toBe(false);
     expect(caps('MANAGER').has('expense.delete')).toBe(false);
     expect(caps('ACCOUNTANT').has('expense.delete')).toBe(true);
     expect(caps('MANAGER').has('batch.adjust_closed')).toBe(false);

@@ -41,10 +41,45 @@ const newMembership = async (ctx: RlsFactoryContext): Promise<string> =>
     role: 'WORKER',
   });
 
+const farmRow = (): Record<string, unknown> => ({
+  id: uuid7(),
+  name: 'Farm',
+  type: 'POULTRY',
+  district: 'Gazipur',
+  upazila: 'Sreepur',
+});
+
+const newFarm = (ctx: RlsFactoryContext): Promise<string> =>
+  ctx.insert('farm', { tenant_id: ctx.tenantId, ...farmRow() });
+
+const unitRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => ({
+  id: uuid7(),
+  farm_id: await newFarm(ctx),
+  name: 'Shed 1',
+  type: 'SHED',
+  capacity: 1000,
+  area_value: '1200',
+  area_unit: 'SQFT',
+  area_sqm: '111.484',
+});
+
 /** Table name → factory. */
 export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
   membership: async (ctx) => ({ id: uuid7(), user_id: await newUser(ctx), role: 'WORKER' }),
-  farm_access: async (ctx) => ({ id: uuid7(), membership_id: await newMembership(ctx), farm_id: uuid7() }),
+  farm_access: async (ctx) => ({
+    id: uuid7(),
+    membership_id: await newMembership(ctx),
+    farm_id: await newFarm(ctx),
+  }),
+  farm: () => Promise.resolve(farmRow()),
+  unit: unitRow,
+  unit_status_log: async (ctx) => ({
+    id: uuid7(),
+    unit_id: await ctx.insert('unit', { tenant_id: ctx.tenantId, ...(await unitRow(ctx)) }),
+    from_status: 'EMPTY',
+    to_status: 'PREPARING',
+    changed_at: new Date(),
+  }),
   invitation: () =>
     Promise.resolve({
       id: uuid7(),
