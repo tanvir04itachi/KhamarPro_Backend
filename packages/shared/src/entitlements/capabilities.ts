@@ -16,6 +16,7 @@ const names = [
   'batch.create',
   'batch.update',
   'batch.close',
+  'batch.correct_placement',
   'batch.adjust_closed',
   'daily.view',
   'daily.create',

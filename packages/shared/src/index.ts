@@ -153,6 +153,11 @@ export {
   type AdditiveMerge,
   areaToSqm,
   DEFAULT_BIGHA_DECIMALS,
+  batchStageAt,
+  curveTargetAt,
+  placementCost,
+  type CurveTarget,
+  type FeedPhaseRange,
 } from './calculations';
 export {
   toBnDigits,
