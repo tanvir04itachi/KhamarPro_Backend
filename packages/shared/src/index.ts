@@ -147,6 +147,8 @@ export {
   mergeDailyMortality,
   type AdditiveEntry,
   type AdditiveMerge,
+  areaToSqm,
+  DEFAULT_BIGHA_DECIMALS,
 } from './calculations';
 export {
   toBnDigits,
