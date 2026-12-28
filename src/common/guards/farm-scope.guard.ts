@@ -2,10 +2,11 @@ import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@ne
 import { Reflector } from '@nestjs/core';
 
 import { DomainError } from '../../shared/errors/domain-error';
+import { assertCanSeePlace } from '../auth/assert-place';
 import { BATCH_SCOPE_PORT, type BatchPlace, type BatchScopePort } from '../auth/batch-scope.port';
 import { FARM_SCOPE_PORT, type FarmScopePort } from '../auth/farm-scope.port';
 import { type AuthedRequest } from '../auth/request';
-import { canSeeFarm, canSeeUnit, type RequestContext } from '../context/request-context';
+import { type RequestContext } from '../context/request-context';
 import { FARM_SCOPE_KEY, type FarmScopeOptions } from '../decorators/farm-scope.decorator';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,11 +37,7 @@ export class FarmScopeGuard implements CanActivate {
     const id = req.params[scope.param];
     if (!ctx || typeof id !== 'string' || !UUID.test(id)) throw new DomainError('NOT_FOUND');
 
-    const place = await this.placeOf(ctx, scope.kind, id);
-    if (place === null || !canSeeFarm(ctx.farmAccess, place.farmId)) throw new DomainError('NOT_FOUND');
-    if (place.unitId !== null && !canSeeUnit(ctx.farmAccess, place.farmId, place.unitId)) {
-      throw new DomainError('FORBIDDEN_FARM');
-    }
+    assertCanSeePlace(ctx.farmAccess, await this.placeOf(ctx, scope.kind, id));
     return true;
   }
 

@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | API v1 / Doc 1.11 (28 Dec 2026) — §8.3 batches as built in B14; §6.2 `ACTIVE` belongs to batches (API v1 / Doc 1.10 (28 Dec 2026) — §7.1 catalog as built in B13 (API v1 / Doc 1.9 (28 Dec 2026) — §6.2 farms and units as built in B12; §4 invitations check farms and take `unitIds` (API v1 / Doc 1.8 (27 Dec 2026) — §3.5 recovery-code login and the account lockout as built in B11; §4 as built in B11, with `POST /invitations/{token}/signup` for invited numbers without an account; §1.1 `X-Tenant-Id` also accepts an active access grant (API v1 / Doc 1.7 (27 Dec 2026) — §1.1 header rules as built in B10: missing or non-member `X-Tenant-Id`, `X-Device-Id` mismatch, ended sessions; §2 `TOKEN_EXPIRED`, `FORBIDDEN_ROLE`, `FORBIDDEN_FARM` notes (API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE)))))))) |
+| Version | API v1 / Doc 1.12 (28 Dec 2026) — §9 daily records and late approvals as built in B15; §8.3 the start date stays on or before the first record (API v1 / Doc 1.11 (28 Dec 2026) — §8.3 batches as built in B14; §6.2 `ACTIVE` belongs to batches (API v1 / Doc 1.10 (28 Dec 2026) — §7.1 catalog as built in B13 (API v1 / Doc 1.9 (28 Dec 2026) — §6.2 farms and units as built in B12; §4 invitations check farms and take `unitIds` (API v1 / Doc 1.8 (27 Dec 2026) — §3.5 recovery-code login and the account lockout as built in B11; §4 as built in B11, with `POST /invitations/{token}/signup` for invited numbers without an account; §1.1 `X-Tenant-Id` also accepts an active access grant (API v1 / Doc 1.7 (27 Dec 2026) — §1.1 header rules as built in B10: missing or non-member `X-Tenant-Id`, `X-Device-Id` mismatch, ended sessions; §2 `TOKEN_EXPIRED`, `FORBIDDEN_ROLE`, `FORBIDDEN_FARM` notes (API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE))))))))) |
 | Base URL | Now (local): `http://localhost:3000/api/v1` (Android emulator `http://10.0.2.2:3000/api/v1`, phone on the same Wi-Fi `http://<LAN IP>:3000/api/v1`) and `/api/v1` on the web origin (browser, proxied by the Next.js rewrite). Hosted prototype (deferred): `https://<api>.onrender.com/api/v1`. Launch: `https://api.khamarpro.com/api/v1` |
 | Style | REST, JSON, OpenAPI 3.1 generated from NestJS decorators (NFR-MNT-05) |
 | Consumers | React Native (Expo) mobile app, Next.js web portal, SMS gateway webhooks, payment gateway webhooks |
@@ -543,6 +543,7 @@ Errors: `UNIT_OCCUPIED`, `PLAN_LIMIT_REACHED`.
 - **List** uses `limit` and `cursor`, oldest first, with `farmId`, `status` and `species` (a species id). It holds only batches of the member's farms and units; another farm in `farmId` is `404` (an owner of another tenant gets an empty list).
 - **`PATCH`** `{ name, breedId, supplierBatchRef, notes }` by OWNER and MANAGER. `startDate`, `initialQty`, `initialAvgWeightKg`, `unitCost` and `extraCosts` need `batch.correct_placement` (OWNER) and a `reason` (M-34); the old and new values are logged. The template copy and the code stay (BR-06).
 - **`GET …/kpis`** also has `lostUnits` and `biomassKg`. What is not known yet is `null`, never zero: `latestAvgWeightKg`, `fcr` and `biomassKg` before the first weight, `epef` before a poultry batch is closed with sales, `feedDaysRemaining`, `projectedProfit` and `breakEvenPricePerKg` until stock, sales and expenses exist. `costToDate` is the placement cost so far. Targets lie on a straight line between the template's days and are never extrapolated. After closing, `asOf` stays the closing day.
+- **Start date and records (B15):** `startDate` cannot move past the first recorded day: `400` `afterFirstRecord`.
 - **`POST …/close`** `{ culls?, lost?, reason? }` → `200`. `culls` + `lost` must equal the population: fewer is `422 BATCH_HAS_POPULATION` with `remaining`, more is `422 POPULATION_EXCEEDED`; a remainder needs a `reason`. `closeGraceUntil` is the closing time plus `tenant.settings.closeGraceDays` (0–30, default 0). Closing or editing a closed batch is `410 BATCH_CLOSED`.
 - **`POST …/adjustments`** `{ id?, mortality?, culls?, lost?, feedKg?, reason }` → `201`, for a closed batch only (`400` `notClosed`). The numbers are signed changes. The batch must stay empty, so the counts add up to zero, and no total may fall below zero. Adjustments cannot be changed or deleted; they are the audit record until B41.
 - Not in B14: `timeline` and `template-update` (they need the records and the template editor), `scheduleTaskCount` (health schedule), `planCharge` and `PLAN_LIMIT_REACHED` (billing), `sourceSupplierId`, `DEALER_CREDIT` with `dealerLinkId`, `CONTRACT`, `ROLLING`, and the R1.0 rows of the table above. A field that is not supported yet is `400`, not ignored.
@@ -553,17 +554,17 @@ Errors: `UNIT_OCCUPIED`, `PLAN_LIMIT_REACHED`.
 
 | Method | Path | Purpose | Roles | Release | SRS / Frame |
 |---|---|---|---|---|---|
-| GET | `/batches/{batchId}/daily-records?from=&to=` | List | Assigned | MVP | W-21 |
-| GET | `/batches/{batchId}/daily-records/prefill?date=` | Yesterday's values + target for age | Assigned | MVP | FR-DLY-04 |
-| POST | `/batches/{batchId}/daily-records` | Create (one per batch/date/source entry; merges per FR-SYN-05) | Farm roles, WORKER, FIELD_AGENT* | MVP | FR-DLY-01–03,08 / M-40 |
-| GET | `/daily-records/{id}` | Detail incl. mortality details | Assigned | MVP | M-44 |
-| PATCH | `/daily-records/{id}` | Edit (worker: own, same day; past days: farm roles with reason) | see SRS §3.2 | MVP | M-44 |
-| POST | `/daily-records/{id}/mortality-details` | `{ count, causeId, photoMediaId }` | Farm roles, WORKER | MVP | FR-DLY-02 / M-42 |
-| POST | `/daily-records/{id}/confirm` | Owner confirms agent/dealer entry | OWNER, MANAGER | MVP | FR-DLY-14, BR-15 |
-| GET | `/approvals/late-entries` | Queue of back-dated entries beyond window | OWNER, MANAGER | MVP | W-22 |
-| POST | `/approvals/late-entries/{id}/approve` · `/reject` | `{ note }` | OWNER, MANAGER | MVP | BR-05 |
-| GET/POST | `/farms/{farmId}/power-outages` | Outages + generator use | Farm roles, WORKER | MVP | FR-DLY-13 / M-123, W-70 |
-| PATCH | `/power-outages/{id}` | Set end time | Farm roles, WORKER | MVP | |
+| GET | `/batches/{batchId}/daily-records?from=&to=&limit=&cursor=` | The merged days, newest first, each with its entries | Assigned | MVP (B15) | W-21 |
+| GET | `/batches/{batchId}/daily-records/prefill?date=` | Yesterday's values + target for age | Assigned | MVP (B15) | FR-DLY-04 |
+| POST | `/batches/{batchId}/daily-records` | Create an entry; several of one day are merged (FR-SYN-05) | Farm roles, WORKER, FIELD_AGENT* | MVP (B15) | FR-DLY-01–03,08 / M-40 |
+| GET | `/daily-records/{id}` | One entry with its causes and its edits | Assigned | MVP (B15) | M-44 |
+| PATCH | `/daily-records/{id}` | Edit (worker: own, same day; past days: farm roles with reason) | see SRS §3.2 | MVP (B15) | M-44 |
+| POST | `/daily-records/{id}/mortality-details` | `{ id?, count, causeId }`; photos with media (B17) | Farm roles, WORKER | MVP (B15) | FR-DLY-02 / M-42 |
+| POST | `/daily-records/{id}/confirm` | Owner confirms agent/dealer entry (not built: comes with agents) | OWNER, MANAGER | MVP | FR-DLY-14, BR-15 |
+| GET | `/approvals/late-entries?status=&limit=&cursor=` | Entries beyond the back-date window, oldest first; default `PENDING` | OWNER, MANAGER | MVP (B15) | W-22 |
+| POST | `/approvals/late-entries/{id}/approve` · `/reject` | `{ note }`; required to reject | OWNER, MANAGER | MVP (B15) | BR-05 |
+| GET/POST | `/farms/{farmId}/power-outages` | Outages + generator use | Farm roles, WORKER | MVP (B16) | FR-DLY-13 / M-123, W-70 |
+| PATCH | `/power-outages/{id}` | Set end time | Farm roles, WORKER | MVP (B16) | |
 
 *FIELD_AGENT requires consent scope `RECORD_ON_BEHALF` (R1.0).
 
@@ -574,26 +575,45 @@ Errors: `UNIT_OCCUPIED`, `PLAN_LIMIT_REACHED`.
   "recordDate": "2026-12-18",
   "mortality": 3,
   "culls": 0,
-  "mortalityDetails": [ { "count": 3, "causeId": "RESPIRATORY", "photoMediaIds": ["…"] } ],
-  "feed": [ { "itemId": "…", "qty": "2.5", "qtyUnit": "BAG", "lotId": null } ],
+  "mortalityDetails": [ { "count": 3, "causeId": "0193d000-…" } ],
+  "feed": [ { "feedName": "স্টার্টার", "qty": "2.5", "qtyUnit": "BAG", "kgPerUnit": "25" } ],
   "waterL": null,
   "tempC": "33.0",
   "humidityPct": "78",
   "tasksDone": ["LITTER_TURNING"],
   "notes": "",
-  "source": "WORKER_APP",                // OWNER_APP | WORKER_APP | WEB | AGENT | DEALER | SMS | IMPORT
-  "clientCreatedAt": "2026-12-18T04:02:11Z"
+  "source": "WORKER_APP",                // OWNER_APP | WORKER_APP | WEB (default)
+  "clientCreatedAt": "2026-12-18T04:02:11Z",
+  "lateReason": "…"                      // only beyond the back-date window
 }
 ```
-Server actions in one transaction: validate population (BR-01), convert bags → kg, consume feed stock (FR-INV-03, FIFO/WAVG), write record, emit `daily_record.created` → alert evaluation (mortality spike, feed deviation, heat stress).
+In one transaction, with the batch locked: check the population (BR-01), convert feed to kg, write the entry, rebuild the merged day, store the batch KPIs.
 
 `201`:
 ```json
 {
-  "data": { "id": "0193c1…", "feedKg": "62.500", "populationAfter": 953, "isLate": false, "conflictFlag": false },
-  "warnings": [ { "code": "MORTALITY_HIGH", "message": "…" } ]
+  "data": { "id": "0193c1…", "feedKg": "62.500", "populationAfter": 953, "isLate": false, "lateApprovalStatus": null, "conflictFlag": false, "version": 1, "…": "the whole entry" },
+  "warnings": [ { "code": "CONFLICT_FLAGGED", "message": "…" } ]
 }
 ```
+
+As built in B15:
+
+- **Day.** `recordDate` runs from the start date to today in Dhaka, or to the closing day: `400` `beforePlacement` or `tooLate`. A closed batch answers `410 BATCH_CLOSED`, except in its grace period (§8.3), where the birds must stay accounted for (`422 BATCH_HAS_POPULATION`).
+- **Population.** More deaths and culls than living units is `422 POPULATION_EXCEEDED` with `exceededBy`.
+- **Same id again** returns the saved entry; other content is `409 DUPLICATE_CLIENT_ID`.
+- **Feed.** `qtyUnit` is `KG`, `G`, `BAG` or `SCOOP`. `kgPerUnit` is required for `BAG` and `SCOOP` and refused for the others. `itemId` and `lotId` are refused until inventory exists; feed is not yet taken from stock.
+- **Causes** are catalog ids (`GET /catalog/mortality-causes`), each once. They may explain fewer deaths than `mortality`, never more (`moreThanMortality`).
+- **Merging.** Deaths, culls and feed add up; the last reading of water, temperature and humidity wins; tasks are united; several notes are joined with the author's name. Entries from two devices set `conflictFlag` and the warning `CONFLICT_FLAGGED`.
+- **Late** (`isLate`) means written after its day. The day of writing is that of `clientCreatedAt` when this lies in the last 14 days, so entries sent after days offline are not late; otherwise it is the time on the server.
+- **Beyond the window** (`tenant.settings.backdateWindowDays`, default 3): `lateReason` is required (`422 BACKDATE_WINDOW_EXCEEDED`). The entry of a worker is `PENDING`, comes with the warning `LATE_ENTRY` and does not count. The entry of an owner or manager is approved at once and stays in the queue's history.
+- **Not yet:** the warnings `MORTALITY_HIGH` and feed deviation and the event `daily_record.created` (alerts step); sources `AGENT`, `DEALER`, `SMS`, `IMPORT`; photos (B17).
+
+### 9.2 Prefill, edit and approval (as built in B15)
+
+- **`GET …/prefill`** → `recordDate`, `ageDays`, `population`, `entryCount` of the day, `isLate`, `needsApproval`, `yesterday` (counts, feed lines, water, climate; null without a counted entry) and `target` (`feedGPerUnit`, `feedKg` for the current population, `avgWeightKg`; null without a curve).
+- **`PATCH /daily-records/{id}`** needs `If-Match` or `version`. Left out keeps a field, `null` clears an optional one; `feed` and `mortalityDetails` replace the whole list. A worker gets `403 FORBIDDEN_ROLE` for an entry of somebody else (`notOwnEntry`) or of a past day (`pastDay`). Owners and managers need a `reason` for a past day. A rejected entry cannot be edited. `GET` lists every edit with the values before and after.
+- **`approve`** checks the population again and then counts the entry; **`reject`** keeps it visible without counting. Repeating a decision is safe; the opposite decision is `400` `alreadyDecided`. In a closed batch only `reject` works.
 
 ---
 

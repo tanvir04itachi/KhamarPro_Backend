@@ -158,6 +158,10 @@ export {
   placementCost,
   type CurveTarget,
   type FeedPhaseRange,
+  DEFAULT_BACKDATE_WINDOW_DAYS,
+  feedLineKg,
+  lateEntry,
+  type FeedUnit,
 } from './calculations';
 export {
   toBnDigits,

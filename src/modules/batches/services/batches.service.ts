@@ -1,13 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import {
-  canSeeFarm,
-  canSeeUnit,
-  type FarmAccess,
-  type RequestContext,
-  toDbContext,
-  unitLimit,
-} from '../../../common/auth';
+import { canSeeFarm, canSeeUnit, type RequestContext, toDbContext } from '../../../common/auth';
 import { createOnce, sameContent, TenantPrismaService } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { uuid7 } from '../../../shared/ids/uuid7';
@@ -27,12 +20,8 @@ import {
 } from '../dto/batch.dto';
 import { BatchDetailResponse, BatchResponse } from '../dto/batch.response';
 import { BatchKpiRepository } from '../repositories/batch-kpi.repository';
-import {
-  type BatchData,
-  type BatchRow,
-  type BatchScope,
-  BatchesRepository,
-} from '../repositories/batches.repository';
+import { type BatchData, type BatchRow, BatchesRepository } from '../repositories/batches.repository';
+import { batchScopeOf } from '../domain/batch-scope';
 import { BatchKpiService } from './batch-kpi.service';
 
 /** What was placed: changing it rewrites every figure, so only an OWNER may, with a reason (M-34). */
@@ -58,16 +47,6 @@ function withDetails(base: BatchData, dto: BatchDetailsDto): BatchData {
         }
       : {}),
   };
-}
-
-function scopeOf(access: FarmAccess, farmId: string | undefined): BatchScope {
-  if (farmId !== undefined) {
-    if (!canSeeFarm(access, farmId)) throw new DomainError('NOT_FOUND');
-    const units = unitLimit(access, farmId);
-    return [{ farmId, units: units && [...units] }];
-  }
-  if (access.all) return null;
-  return [...access.farms].map(([id, units]) => ({ farmId: id, units: units === 'ALL' ? null : [...units] }));
 }
 
 function fieldsOf(b: BatchRow, kpis: BatchKpis): BatchResponse {
@@ -122,7 +101,7 @@ export class BatchesService {
     const after = query.cursor ? decodeCursor(query.cursor) : null;
     const where = {
       tenantId,
-      scope: scopeOf(ctx.farmAccess, query.farmId?.toLowerCase()),
+      scope: batchScopeOf(ctx.farmAccess, query.farmId?.toLowerCase()),
       status: query.status,
       speciesId: query.species,
     };
@@ -275,7 +254,14 @@ export class BatchesService {
       const changed = PLACEMENT.filter((k) => !sameContent({ v: old[k] }, { v: data[k] }));
       if (changed.length > 0) {
         const reason = this.placementReason(ctx, changed, dto.reason);
-        assertPlacedBy(LocalDate.parse(data.startDate), dhakaDate(now));
+        const startDate = LocalDate.parse(data.startDate);
+        assertPlacedBy(startDate, dhakaDate(now));
+        const firstRecord = await this.adjustments.firstRecordDate(tx, tenantId, batchId);
+        if (firstRecord && startDate.isAfter(LocalDate.parse(firstRecord))) {
+          throw new DomainError('VALIDATION_FAILED', [
+            { field: 'startDate', issue: 'afterFirstRecord', firstRecord },
+          ]);
+        }
         await this.adjustments.addAdjustment(tx, {
           id: uuid7(now.getTime()),
           tenantId,

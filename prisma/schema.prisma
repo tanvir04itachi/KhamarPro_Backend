@@ -70,18 +70,23 @@ model Tenant {
   createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  memberships      Membership[]
-  farmAccess       FarmAccess[]
-  invitations      Invitation[]
-  accessGrants     AccessGrant[]
-  recoveryCodes    RecoveryCode[]
-  farms            Farm[]
-  units            Unit[]
-  unitStatusLog    UnitStatusLog[]
-  batches          Batch[]
-  stockingLines    StockingLine[]
-  batchKpis        BatchKpi[]
-  batchAdjustments BatchAdjustment[]
+  memberships          Membership[]
+  farmAccess           FarmAccess[]
+  invitations          Invitation[]
+  accessGrants         AccessGrant[]
+  recoveryCodes        RecoveryCode[]
+  farms                Farm[]
+  units                Unit[]
+  unitStatusLog        UnitStatusLog[]
+  batches              Batch[]
+  stockingLines        StockingLine[]
+  batchKpis            BatchKpi[]
+  batchAdjustments     BatchAdjustment[]
+  dailyRecordEntries   DailyRecordEntry[]
+  dailyRecords         DailyRecord[]
+  mortalityDetails     MortalityDetail[]
+  dailyRecordRevisions DailyRecordRevision[]
+  lateEntryApprovals   LateEntryApproval[]
 
   @@map("tenant")
 }
@@ -123,6 +128,11 @@ model AppUser {
   batchesCreated          Batch[]
   stockingLinesCreated    StockingLine[]
   batchAdjustmentsCreated BatchAdjustment[]
+  dailyEntries            DailyRecordEntry[]
+  mortalityDetailsCreated MortalityDetail[]
+  dailyRevisions          DailyRecordRevision[]
+  lateRequests            LateEntryApproval[]    @relation("LateRequestedBy")
+  lateDecisions           LateEntryApproval[]    @relation("LateDecidedBy")
 
   @@map("app_user")
 }
@@ -671,6 +681,8 @@ model MortalityCause {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
+  details MortalityDetail[]
+
   @@map("mortality_cause")
 }
 
@@ -794,15 +806,19 @@ model Batch {
   updatedAt          DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt          DateTime?   @map("deleted_at") @db.Timestamptz
 
-  tenant          Tenant                @relation(fields: [tenantId], references: [id])
-  unit            Unit                  @relation(fields: [tenantId, farmId, unitId], references: [tenantId, farmId, id], onDelete: Restrict)
-  species         Species               @relation(fields: [speciesId], references: [id], onDelete: Restrict)
-  breed           Breed?                @relation(fields: [speciesId, breedId], references: [speciesId, id], onDelete: Restrict)
-  templateVersion BatchTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
-  creator         AppUser?              @relation(fields: [createdBy], references: [id])
-  stockingLines   StockingLine[]
-  adjustments     BatchAdjustment[]
-  kpi             BatchKpi?
+  tenant           Tenant                @relation(fields: [tenantId], references: [id])
+  unit             Unit                  @relation(fields: [tenantId, farmId, unitId], references: [tenantId, farmId, id], onDelete: Restrict)
+  species          Species               @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+  breed            Breed?                @relation(fields: [speciesId, breedId], references: [speciesId, id], onDelete: Restrict)
+  templateVersion  BatchTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  creator          AppUser?              @relation(fields: [createdBy], references: [id])
+  stockingLines    StockingLine[]
+  adjustments      BatchAdjustment[]
+  dailyEntries     DailyRecordEntry[]
+  dailyRecords     DailyRecord[]
+  mortalityDetails MortalityDetail[]
+  lateApprovals    LateEntryApproval[]
+  kpi              BatchKpi?
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -905,4 +921,171 @@ model BatchAdjustment {
 
   @@index([tenantId, batchId, createdAt])
   @@map("batch_adjustment")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Daily records (DatabaseSchema §7, B15). Plain tables; the date is in every index, ready for monthly
+// partitions at launch.
+// ---------------------------------------------------------------------------------------------------
+
+enum EntrySource {
+  OWNER_APP
+  WORKER_APP
+  WEB
+  AGENT
+  DEALER
+  SMS
+  IMPORT
+
+  @@map("entry_source")
+}
+
+enum LateApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("late_approval_status")
+}
+
+/// What one person entered for a batch and day; several entries of a day add up (FR-SYN-05).
+model DailyRecordEntry {
+  id                 String              @id @db.Uuid
+  tenantId           String              @map("tenant_id") @db.Uuid
+  batchId            String              @map("batch_id") @db.Uuid
+  recordDate         DateTime            @map("record_date") @db.Date
+  mortality          Int                 @default(0)
+  culls              Int                 @default(0)
+  /// [{ feedName, qty, qtyUnit, kgPerUnit, kg }]
+  feed               Json                @default("[]")
+  feedKg             Decimal             @default(0) @map("feed_kg") @db.Decimal(14, 3)
+  waterL             Decimal?            @map("water_l") @db.Decimal(12, 3)
+  tempC              Decimal?            @map("temp_c") @db.Decimal(5, 2)
+  humidityPct        Decimal?            @map("humidity_pct") @db.Decimal(5, 2)
+  tasksDone          String[]            @default([]) @map("tasks_done")
+  notes              String?
+  source             EntrySource
+  /// The signed-in device; two devices on one day flag the day for review.
+  deviceId           String              @map("device_id") @db.Uuid
+  enteredBy          String              @map("entered_by") @db.Uuid
+  isLate             Boolean             @map("is_late")
+  lateReason         String?             @map("late_reason")
+  /// NULL: no approval needed. Only NULL and APPROVED entries count.
+  lateApprovalStatus LateApprovalStatus? @map("late_approval_status")
+  clientCreatedAt    DateTime?           @map("client_created_at") @db.Timestamptz
+  version            Int                 @default(1)
+  syncSeq            BigInt              @default(0) @map("sync_seq")
+  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant    Tenant                @relation(fields: [tenantId], references: [id])
+  batch     Batch                 @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  author    AppUser               @relation(fields: [enteredBy], references: [id], onDelete: Restrict)
+  details   MortalityDetail[]
+  revisions DailyRecordRevision[]
+  approval  LateEntryApproval?
+
+  /// Target of the child tables: a child names the batch and day of its entry.
+  @@unique([tenantId, batchId, recordDate, id])
+  @@unique([tenantId, id])
+  @@index([tenantId, syncSeq])
+  @@map("daily_record_entry")
+}
+
+/// One day of a batch: its counted entries merged. Rewritten with every entry write.
+model DailyRecord {
+  batchId      String   @map("batch_id") @db.Uuid
+  recordDate   DateTime @map("record_date") @db.Date
+  tenantId     String   @map("tenant_id") @db.Uuid
+  mortality    Int
+  culls        Int
+  feedKg       Decimal  @map("feed_kg") @db.Decimal(14, 3)
+  waterL       Decimal? @map("water_l") @db.Decimal(12, 3)
+  tempC        Decimal? @map("temp_c") @db.Decimal(5, 2)
+  humidityPct  Decimal? @map("humidity_pct") @db.Decimal(5, 2)
+  tasksDone    String[] @map("tasks_done")
+  notes        String?
+  /// Counted entries; 0 while every entry waits for approval or was rejected.
+  entryCount   Int      @map("entry_count")
+  conflictFlag Boolean  @map("conflict_flag")
+  version      Int      @default(1)
+  syncSeq      BigInt   @default(0) @map("sync_seq")
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  batch  Batch  @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([batchId, recordDate])
+  @@index([tenantId, syncSeq])
+  @@map("daily_record")
+}
+
+/// Deaths by cause (FR-DLY-02). Append-only: a correction is a row with a negative count.
+model MortalityDetail {
+  id         String   @id @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  batchId    String   @map("batch_id") @db.Uuid
+  recordDate DateTime @map("record_date") @db.Date
+  entryId    String   @map("entry_id") @db.Uuid
+  causeId    String   @map("cause_id") @db.Uuid
+  count      Int
+  createdBy  String   @map("created_by") @db.Uuid
+  createdAt  DateTime @map("created_at") @db.Timestamptz
+
+  tenant  Tenant           @relation(fields: [tenantId], references: [id])
+  batch   Batch            @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  entry   DailyRecordEntry @relation(fields: [tenantId, batchId, recordDate, entryId], references: [tenantId, batchId, recordDate, id], onDelete: Restrict)
+  cause   MortalityCause   @relation(fields: [causeId], references: [id], onDelete: Restrict)
+  creator AppUser          @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, batchId, recordDate, entryId])
+  @@map("mortality_detail")
+}
+
+/// Every edit of an entry with the values before and after (FR-AUD-01, W-21). Append-only.
+model DailyRecordRevision {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  entryId   String   @map("entry_id") @db.Uuid
+  /// { field: { from, to } }
+  changes   Json
+  /// Required for past days (service).
+  reason    String?
+  changedBy String   @map("changed_by") @db.Uuid
+  changedAt DateTime @map("changed_at") @db.Timestamptz
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id])
+  entry  DailyRecordEntry @relation(fields: [tenantId, entryId], references: [tenantId, id], onDelete: Restrict)
+  editor AppUser          @relation(fields: [changedBy], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, entryId, changedAt])
+  @@map("daily_record_revision")
+}
+
+/// The approval of an entry written after the back-date window (BR-05, W-22).
+model LateEntryApproval {
+  id          String             @id @db.Uuid
+  tenantId    String             @map("tenant_id") @db.Uuid
+  entryId     String             @map("entry_id") @db.Uuid
+  batchId     String             @map("batch_id") @db.Uuid
+  status      LateApprovalStatus
+  requestedBy String             @map("requested_by") @db.Uuid
+  decidedBy   String?            @map("decided_by") @db.Uuid
+  decidedAt   DateTime?          @map("decided_at") @db.Timestamptz
+  note        String?
+  version     Int                @default(1)
+  syncSeq     BigInt             @default(0) @map("sync_seq")
+  createdAt   DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant    Tenant           @relation(fields: [tenantId], references: [id])
+  batch     Batch            @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  entry     DailyRecordEntry @relation(fields: [tenantId, entryId], references: [tenantId, id], onDelete: Restrict)
+  requester AppUser          @relation("LateRequestedBy", fields: [requestedBy], references: [id], onDelete: Restrict)
+  decider   AppUser?         @relation("LateDecidedBy", fields: [decidedBy], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, entryId])
+  @@index([tenantId, status, createdAt, id])
+  @@index([tenantId, syncSeq])
+  @@map("late_entry_approval")
 }

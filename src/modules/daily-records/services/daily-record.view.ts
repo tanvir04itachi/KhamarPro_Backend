@@ -1,0 +1,26 @@
+import { type DailyEntryResponse, type PersonResponse } from '../dto/daily-record.response';
+import { type EntryRow } from '../repositories/daily-records.repository';
+
+export type Names = ReadonlyMap<string, string | null>;
+
+export const person = (id: string, names: Names): PersonResponse => ({ id, name: names.get(id) ?? null });
+
+export function entryView(e: EntryRow, names: Names): DailyEntryResponse {
+  return {
+    id: e.id,
+    batchId: e.batchId,
+    recordDate: e.recordDate,
+    ...e.data,
+    mortalityDetails: e.details,
+    feedKg: e.feedKg,
+    source: e.source,
+    enteredBy: person(e.enteredBy, names),
+    isLate: e.isLate,
+    lateReason: e.lateReason,
+    lateApprovalStatus: e.lateApprovalStatus,
+    clientCreatedAt: e.clientCreatedAt?.toISOString() ?? null,
+    version: e.version,
+    createdAt: e.createdAt.toISOString(),
+    updatedAt: e.updatedAt.toISOString(),
+  };
+}

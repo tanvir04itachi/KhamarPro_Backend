@@ -7,7 +7,13 @@ import { uuid7 } from '../../../shared/ids/uuid7';
 import { toDecimal, toFixedString } from '../../../shared/money';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { UnitCycleService } from '../../farms';
-import { assertAllAccountedFor, assertOpen, assertTotals, closeGraceDays } from '../domain/batch.rules';
+import {
+  assertAllAccountedFor,
+  assertOpen,
+  assertTotals,
+  closeGraceDays,
+  unitsLeft,
+} from '../domain/batch.rules';
 import { type BatchDetailResponse } from '../dto/batch.response';
 import {
   type AdjustmentResponse,
@@ -124,7 +130,7 @@ export class BatchClosingService {
           sold: before?.sold ?? 0,
           feedKg: toFixedString(toDecimal(before?.feedKg ?? '0').plus(change.feedKg), 3),
         };
-        const left = batch.data.initialQty - totals.mortality - totals.culls - totals.lost - totals.sold;
+        const left = unitsLeft(batch.data.initialQty, totals);
         assertTotals(totals, left);
         // A closed batch stays empty (BR-02).
         assertAllAccountedFor(left, 0);

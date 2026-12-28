@@ -4,6 +4,7 @@ import {
   AreaUnit as DbAreaUnit,
   BatchStatus as DbBatchStatus,
   CultureMode as DbCultureMode,
+  EntrySource as DbEntrySource,
   FarmType as DbFarmType,
   FundingType as DbFundingType,
   ItemCategory as DbItemCategory,
@@ -21,6 +22,7 @@ import {
   AreaUnit,
   BatchStatus,
   CultureMode,
+  EntrySource,
   FarmType,
   FundingType,
   ItemCategory,
@@ -59,7 +61,8 @@ describe('database enums', () => {
     ['BatchStatus', DbBatchStatus, BatchStatus],
     ['CultureMode', DbCultureMode, CultureMode],
     ['FundingType', DbFundingType, FundingType],
-  ])('match the enum %s (B13, B14)', (_name, db, shared) => {
+    ['EntrySource', DbEntrySource, EntrySource],
+  ])('match the enum %s (B13–B15)', (_name, db, shared) => {
     expect(Object.values(db).sort()).toEqual(Object.values(shared).sort());
   });
 

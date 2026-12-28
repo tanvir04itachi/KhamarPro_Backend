@@ -1,0 +1,202 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { EntrySource } from '@prisma/client';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsIn,
+  IsInt,
+  IsISO8601,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+import { PaginationQuery } from '../../../common/dto/pagination.dto';
+import { IsDecimalString } from '../../../common/validation/is-decimal-string';
+import { IsLocalDate } from '../../../common/validation/is-local-date';
+import { IsOptionalNotNull } from '../../../common/validation/is-optional-not-null';
+
+const MAX_COUNT = 10_000_000;
+const FEED_UNITS = ['KG', 'G', 'BAG', 'SCOOP'] as const;
+/** Members send from these; agents, dealers, SMS and imports come with their own steps. */
+const MEMBER_SOURCES = [EntrySource.OWNER_APP, EntrySource.WORKER_APP, EntrySource.WEB] as const;
+
+export class FeedLineDto {
+  @ApiPropertyOptional({ nullable: true, example: 'স্টার্টার', description: 'Free text until inventory' })
+  @IsOptional()
+  @IsString()
+  @Length(1, 100)
+  readonly feedName?: string | null;
+
+  @ApiProperty({ example: '2.5' })
+  @IsDecimalString({ scale: 3, min: '0', exclusiveMin: true, max: '999999.999' })
+  readonly qty!: string;
+
+  @ApiProperty({ enum: FEED_UNITS, example: 'BAG' })
+  @IsIn(FEED_UNITS)
+  readonly qtyUnit!: (typeof FEED_UNITS)[number];
+
+  @ApiPropertyOptional({
+    nullable: true,
+    example: '25',
+    description: 'Weight of one BAG or SCOOP; required there',
+  })
+  @IsOptional()
+  @IsDecimalString({ scale: 3, min: '0', exclusiveMin: true, max: '1000' })
+  readonly kgPerUnit?: string | null;
+}
+
+export class CauseCountDto {
+  @ApiProperty({ format: 'uuid', description: 'From GET /catalog/mortality-causes' })
+  @IsUUID()
+  readonly causeId!: string;
+
+  @ApiProperty({ example: 3 })
+  @IsInt()
+  @Min(1)
+  @Max(MAX_COUNT)
+  readonly count!: number;
+}
+
+/** What is entered for a day. In a PATCH, a field left out stays and null clears an optional one. */
+export class EntryFieldsDto {
+  @ApiPropertyOptional({ default: 0, example: 3 })
+  @IsOptionalNotNull()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_COUNT)
+  readonly mortality?: number;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptionalNotNull()
+  @IsInt()
+  @Min(0)
+  @Max(MAX_COUNT)
+  readonly culls?: number;
+
+  @ApiPropertyOptional({ type: [CauseCountDto], description: 'Causes of the deaths; may cover only some' })
+  @IsOptionalNotNull()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ArrayUnique((d: CauseCountDto) => d?.causeId)
+  @ValidateNested({ each: true })
+  @Type(() => CauseCountDto)
+  readonly mortalityDetails?: CauseCountDto[];
+
+  @ApiPropertyOptional({ type: [FeedLineDto] })
+  @IsOptionalNotNull()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => FeedLineDto)
+  readonly feed?: FeedLineDto[];
+
+  @ApiPropertyOptional({ nullable: true, example: '180' })
+  @IsOptional()
+  @IsDecimalString({ scale: 3, min: '0', max: '999999999' })
+  readonly waterL?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: '33.0' })
+  @IsOptional()
+  @IsDecimalString({ scale: 2, min: '-10', max: '60' })
+  readonly tempC?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: '78' })
+  @IsOptional()
+  @IsDecimalString({ scale: 2, min: '0', max: '100' })
+  readonly humidityPct?: string | null;
+
+  @ApiPropertyOptional({ type: [String], example: ['LITTER_TURNING'] })
+  @IsOptionalNotNull()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ArrayUnique()
+  @Matches(/^[A-Z][A-Z_]{1,39}$/, { each: true })
+  readonly tasksDone?: string[];
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @Length(0, 1000)
+  readonly notes?: string | null;
+}
+
+export class CreateDailyRecordDto extends EntryFieldsDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'Client id: sending the same entry again is safe' })
+  @IsOptionalNotNull()
+  @IsUUID('all')
+  readonly id?: string;
+
+  @ApiProperty({ example: '2026-12-18', description: 'From the day of placement to today' })
+  @IsLocalDate()
+  readonly recordDate!: string;
+
+  @ApiPropertyOptional({ enum: MEMBER_SOURCES, default: EntrySource.WEB })
+  @IsOptionalNotNull()
+  @IsIn(MEMBER_SOURCES)
+  readonly source?: EntrySource;
+
+  @ApiPropertyOptional({
+    example: '2026-12-18T04:02:11Z',
+    description: 'When the entry was written on the device; decides whether it is late',
+  })
+  @IsOptionalNotNull()
+  @IsISO8601({ strict: true })
+  @Matches(/T.*(Z|[+-]\d{2}:\d{2})$/)
+  readonly clientCreatedAt?: string;
+
+  @ApiPropertyOptional({ example: 'কর্মী ছুটিতে ছিলেন', description: 'Required beyond the back-date window' })
+  @IsOptionalNotNull()
+  @IsString()
+  @Length(1, 1000)
+  @Matches(/\S/)
+  readonly lateReason?: string;
+}
+
+export class UpdateDailyRecordDto extends EntryFieldsDto {
+  @ApiPropertyOptional({ example: 1, description: 'Or If-Match (APIEndpoint §1.6)' })
+  @IsOptionalNotNull()
+  @IsInt()
+  @Min(1)
+  readonly version?: number;
+
+  @ApiPropertyOptional({ example: 'ভুল সংখ্যা সংশোধন', description: 'Required for a past day' })
+  @IsOptionalNotNull()
+  @IsString()
+  @Length(1, 1000)
+  @Matches(/\S/)
+  readonly reason?: string;
+}
+
+export class AddMortalityDetailDto extends CauseCountDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'Client id: sending the same one again is safe' })
+  @IsOptionalNotNull()
+  @IsUUID('all')
+  readonly id?: string;
+}
+
+export class ListDailyRecordsQuery extends PaginationQuery {
+  @ApiPropertyOptional({ example: '2026-12-01' })
+  @IsOptionalNotNull()
+  @IsLocalDate()
+  readonly from?: string;
+
+  @ApiPropertyOptional({ example: '2026-12-18' })
+  @IsOptionalNotNull()
+  @IsLocalDate()
+  readonly to?: string;
+}
+
+export class PrefillQuery {
+  @ApiPropertyOptional({ example: '2026-12-18', description: 'Default: today' })
+  @IsOptionalNotNull()
+  @IsLocalDate()
+  readonly date?: string;
+}

@@ -29,6 +29,15 @@ export function assertOpen(batch: { readonly status: string }): void {
   if (batch.status !== 'ACTIVE') throw new DomainError('BATCH_CLOSED');
 }
 
+/** Records may still be written while the batch runs, and in its grace period after closing (FR-BAT-07). */
+export function assertRecordable(
+  batch: { readonly status: string; readonly closeGraceUntil: Date | null },
+  now: Date,
+): void {
+  const inGrace = batch.status === 'CLOSED' && batch.closeGraceUntil !== null && now < batch.closeGraceUntil;
+  if (batch.status !== 'ACTIVE' && !inGrace) throw new DomainError('BATCH_CLOSED');
+}
+
 export function assertPlacedBy(startDate: LocalDate, today: LocalDate): void {
   if (startDate.isAfter(today)) {
     throw new DomainError('VALIDATION_FAILED', [{ field: 'startDate', issue: 'inFuture' }]);
@@ -47,6 +56,10 @@ export function assertAllAccountedFor(population: number, removed: number): void
     ]);
   }
 }
+
+/** Living units: placed, minus everything that left. Negative when the records are wrong. */
+export const unitsLeft = (initialQty: number, t: BatchTotals): number =>
+  initialQty - t.mortality - t.culls - t.lost - t.sold;
 
 /** Corrections may move birds between causes, but no total may fall below zero (AC-13, INV-01). */
 export function assertTotals(totals: BatchTotals, population: number): void {

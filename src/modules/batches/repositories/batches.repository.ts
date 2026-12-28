@@ -10,6 +10,7 @@ import {
 import { afterPosition, type TxClient } from '../../../infrastructure/prisma';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
 import { type TemplateSnapshot } from '../../catalog';
+import { type BatchScope, inBatchScope } from '../domain/batch-scope';
 
 export interface ExtraCost {
   readonly category: string;
@@ -48,10 +49,6 @@ export interface BatchRow {
   readonly updatedAt: Date;
   readonly deletedAt: Date | null;
 }
-
-/** Null: no limit. `units` null: the whole farm. */
-export type BatchScope =
-  readonly { readonly farmId: string; readonly units: readonly string[] | null }[] | null;
 
 const WITH_GROUP = { species: { select: { group: true } } } satisfies Prisma.BatchInclude;
 type BatchRecord = Prisma.BatchGetPayload<{ include: typeof WITH_GROUP }>;
@@ -147,17 +144,7 @@ export class BatchesRepository {
         deletedAt: null,
         ...(status ? { status } : {}),
         ...(speciesId ? { speciesId } : {}),
-        AND: [
-          scope
-            ? {
-                OR: scope.map((s) => ({
-                  farmId: s.farmId,
-                  ...(s.units ? { unitId: { in: [...s.units] } } : {}),
-                })),
-              }
-            : {},
-          after ? { OR: afterPosition(after) } : {},
-        ],
+        AND: [inBatchScope(scope), after ? { OR: afterPosition(after) } : {}],
       },
       include: WITH_GROUP,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
