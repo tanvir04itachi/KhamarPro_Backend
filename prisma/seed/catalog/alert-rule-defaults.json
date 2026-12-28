@@ -1,0 +1,216 @@
+[
+  {
+    "id": "0193d000-0009-7000-8000-000000000001",
+    "type": "MORTALITY_SPIKE",
+    "species_group": "POULTRY",
+    "params": {
+      "dailyPctAbove": "0.5",
+      "averageMultiplier": "2",
+      "averageDays": 3
+    },
+    "severity": "CRITICAL",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000002",
+    "type": "MORTALITY_SPIKE",
+    "species_group": "FISH",
+    "params": {
+      "dailyPctAbove": "0.3",
+      "anyMassMortality": true
+    },
+    "severity": "CRITICAL",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000003",
+    "type": "FEED_DEVIATION",
+    "species_group": null,
+    "params": {
+      "deviationPctAbove": "15"
+    },
+    "severity": "WARNING",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000004",
+    "type": "FCR_DRIFT",
+    "species_group": null,
+    "params": {
+      "aboveTargetBy": "0.1"
+    },
+    "severity": "WARNING",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000005",
+    "type": "WEIGHT_LAG",
+    "species_group": null,
+    "params": {
+      "belowCurvePct": "8"
+    },
+    "severity": "WARNING",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000006",
+    "type": "EGG_DROP",
+    "species_group": "POULTRY",
+    "params": {
+      "hdpDropPoints": "5",
+      "averageDays": 3
+    },
+    "severity": "WARNING",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000007",
+    "type": "WATER_OUT_OF_RANGE",
+    "species_group": "FISH",
+    "params": {
+      "criticalParameters": ["DO"]
+    },
+    "severity": "WARNING",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000008",
+    "type": "MISSING_ENTRY",
+    "species_group": null,
+    "params": {
+      "cutoff": "20:00"
+    },
+    "severity": "WARNING",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000009",
+    "type": "VACCINATION_DUE",
+    "species_group": null,
+    "params": {
+      "daysBefore": 2
+    },
+    "severity": "INFO",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-00000000000a",
+    "type": "VACCINATION_OVERDUE",
+    "species_group": null,
+    "params": {
+      "daysAfter": 1
+    },
+    "severity": "WARNING",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-00000000000b",
+    "type": "LOW_STOCK",
+    "species_group": null,
+    "params": {
+      "feedDaysBelow": "3"
+    },
+    "severity": "WARNING",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-00000000000c",
+    "type": "EXPIRY",
+    "species_group": null,
+    "params": {
+      "daysBefore": 30
+    },
+    "severity": "INFO",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-00000000000d",
+    "type": "WITHDRAWAL_CONFLICT",
+    "species_group": null,
+    "params": {},
+    "severity": "CRITICAL",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-00000000000e",
+    "type": "HEAT_STRESS",
+    "species_group": "POULTRY",
+    "params": {
+      "minBand": "ALERT",
+      "criticalFromBand": "DANGER"
+    },
+    "severity": "WARNING",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-00000000000f",
+    "type": "POWER_OUTAGE",
+    "species_group": "POULTRY",
+    "params": {
+      "hoursAbove": "2",
+      "when": "HOT_SEASON"
+    },
+    "severity": "CRITICAL",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000010",
+    "type": "POWER_OUTAGE",
+    "species_group": "FISH",
+    "params": {
+      "hoursAbove": "2",
+      "when": "NIGHT_WITH_AERATORS"
+    },
+    "severity": "CRITICAL",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000011",
+    "type": "EXTREME_WEATHER",
+    "species_group": null,
+    "params": {},
+    "severity": "CRITICAL",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000012",
+    "type": "PRICE_MOVE",
+    "species_group": null,
+    "params": {
+      "changePctAbove": "10",
+      "averageDays": 7
+    },
+    "severity": "INFO",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000013",
+    "type": "DEALER_CREDIT_DUE",
+    "species_group": null,
+    "params": {
+      "daysBefore": 3
+    },
+    "severity": "WARNING",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000014",
+    "type": "LEASE_RENEWAL",
+    "species_group": null,
+    "params": {
+      "daysBefore": 30
+    },
+    "severity": "INFO",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000015",
+    "type": "REGISTRATION_RENEWAL",
+    "species_group": null,
+    "params": {
+      "daysBefore": 30
+    },
+    "severity": "INFO",
+    "dedupe_hours": 24
+  }
+]

@@ -1,0 +1,70 @@
+{
+  "template": {
+    "id": "0193d000-0003-7000-8000-000000000002",
+    "species_id": "0193d000-0001-7000-8000-000000000002",
+    "breed_id": null,
+    "name": "Sonali"
+  },
+  "version": {
+    "id": "0193d000-0004-7000-8000-000000000002",
+    "template_id": "0193d000-0003-7000-8000-000000000002",
+    "version": 1,
+    "status": "DRAFT",
+    "source": "PLACEHOLDER, not expert-reviewed. No growth curve or feed phases yet: the project documents give no Sonali figures. Schedule: SRS Appendix B (illustrative only).",
+    "curves": [],
+    "schedule": [
+      {
+        "code": "BROODING_CHECK",
+        "type": "CHECK",
+        "fromDay": 1,
+        "toDay": 3,
+        "repeatEveryDays": null,
+        "nameBn": "ব্রুডিং পরীক্ষা",
+        "nameEn": "Brooding check",
+        "note": "Starter feed, temperature, chick comfort and crop fill"
+      },
+      {
+        "code": "NEWCASTLE",
+        "type": "VACCINATION",
+        "fromDay": 5,
+        "toDay": 7,
+        "repeatEveryDays": null,
+        "nameBn": "রানীক্ষেত টিকা",
+        "nameEn": "Respiratory or Newcastle vaccination",
+        "note": "Verify product and route with a vet"
+      },
+      {
+        "code": "GUMBORO",
+        "type": "VACCINATION",
+        "fromDay": 10,
+        "toDay": 14,
+        "repeatEveryDays": null,
+        "nameBn": "গামবোরো টিকা",
+        "nameEn": "Gumboro vaccination",
+        "note": "Booster timing per breed program"
+      },
+      {
+        "code": "BOOSTER",
+        "type": "VACCINATION",
+        "fromDay": 18,
+        "toDay": 21,
+        "repeatEveryDays": null,
+        "nameBn": "বুস্টার টিকা",
+        "nameEn": "Booster as per program",
+        "note": "Confirm with a vet"
+      },
+      {
+        "code": "WEEKLY_WEIGHING",
+        "type": "SAMPLING",
+        "fromDay": 7,
+        "toDay": null,
+        "repeatEveryDays": 7,
+        "nameBn": "সাপ্তাহিক ওজন নেওয়া",
+        "nameEn": "Sample weighing",
+        "note": "Compare with the growth curve"
+      }
+    ],
+    "thresholds": {},
+    "feed_phases": []
+  }
+}
