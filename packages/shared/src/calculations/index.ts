@@ -1,5 +1,6 @@
 export { areaToSqm, DEFAULT_BIGHA_DECIMALS } from './area';
 export { batchStageAt, curveTargetAt, placementCost, type CurveTarget, type FeedPhaseRange } from './batch';
+export { DEFAULT_BACKDATE_WINDOW_DAYS, feedLineKg, lateEntry, type FeedUnit } from './daily';
 export {
   population,
   mortalityPct,
