@@ -20,6 +20,7 @@ import { RedisModule } from './infrastructure/redis/redis.module';
 import { SmsModule } from './integrations/sms/sms.module';
 import { BatchesModule } from './modules/batches';
 import { CatalogModule } from './modules/catalog';
+import { DailyRecordsModule } from './modules/daily-records';
 import { FarmsModule } from './modules/farms';
 import { IdentityModule } from './modules/identity/identity.module';
 import { TenancyModule } from './modules/tenancy';
@@ -44,6 +45,7 @@ export class AppModule {
         IdentityModule,
         BatchesModule,
         CatalogModule,
+        DailyRecordsModule,
         FarmsModule,
         TenancyModule,
       ],
