@@ -18,6 +18,7 @@ import { LoggingModule } from './infrastructure/logging/logging.module';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { SmsModule } from './integrations/sms/sms.module';
+import { CatalogModule } from './modules/catalog';
 import { FarmsModule } from './modules/farms';
 import { IdentityModule } from './modules/identity/identity.module';
 import { TenancyModule } from './modules/tenancy';
@@ -40,6 +41,7 @@ export class AppModule {
         HealthModule,
         SmsModule,
         IdentityModule,
+        CatalogModule,
         FarmsModule,
         TenancyModule,
       ],
