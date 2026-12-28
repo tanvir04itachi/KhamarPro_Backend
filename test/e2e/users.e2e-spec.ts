@@ -34,10 +34,14 @@ interface Session {
   readonly deviceId: string;
   readonly token: string;
   readonly tenantId: string | null;
+  /** The two farms of an owner made by owner(). */
+  readonly farms: readonly [string, string] | null;
 }
 
-const FARM_1 = uuid7();
-const FARM_2 = uuid7();
+const farmOf = (o: Session, n: 0 | 1 = 0): string => {
+  if (!o.farms) throw new Error('not an owner session');
+  return o.farms[n];
+};
 
 describe('Users, invitations, recovery and grants (B11) over HTTP', () => {
   let db: TestDatabase;
@@ -96,10 +100,11 @@ describe('Users, invitations, recovery and grants (B11) over HTTP', () => {
       deviceId,
       token: data['accessToken'] as string,
       tenantId: tenants[0]?.id ?? null,
+      farms: null,
     };
   };
 
-  /** A new farm owner with their own tenant. */
+  /** A new farm owner with their own tenant and two farms. */
   async function owner(): Promise<Session> {
     const mobile = nextMobile();
     const deviceId = uuid7();
@@ -116,7 +121,15 @@ describe('Users, invitations, recovery and grants (B11) over HTTP', () => {
         acceptedDataOwnershipVersion: DATA_OWNERSHIP_VERSION,
       })
       .expect(201);
-    return sessionOf(mobile, deviceId, res.body.data);
+    const session = sessionOf(mobile, deviceId, res.body.data);
+    const farm = async (name: string): Promise<string> => {
+      const created = await as(session)
+        .post('/api/v1/farms')
+        .send({ name, type: 'POULTRY', district: 'গাজীপুর', upazila: 'শ্রীপুর' })
+        .expect(201);
+      return created.body.data.id as string;
+    };
+    return { ...session, farms: [await farm('খামার ১'), await farm('খামার ২')] };
   }
 
   async function login(mobile: string, deviceId = uuid7()): Promise<Session> {
@@ -131,7 +144,7 @@ describe('Users, invitations, recovery and grants (B11) over HTTP', () => {
       .send({ farmIds: [], ...body });
 
   /** A new number invited by the owner, signed up through the link. */
-  async function invitedMember(o: Session, role = 'WORKER', farmIds = [FARM_1]): Promise<Session> {
+  async function invitedMember(o: Session, role = 'WORKER', farmIds = [farmOf(o)]): Promise<Session> {
     const mobile = nextMobile();
     await invite(o, { mobile, role, farmIds }).expect(201);
     const token = lastInviteToken(mobile);
@@ -247,7 +260,7 @@ describe('Users, invitations, recovery and grants (B11) over HTTP', () => {
   describe('invitations (FR-USR-03)', () => {
     it('lets a new number join through the SMS link with the invited role and farms only', async () => {
       const o = await owner();
-      const w = await invitedMember(o, 'WORKER', [FARM_1]);
+      const w = await invitedMember(o, 'WORKER', [farmOf(o)]);
       expect(w.tenantId).toBe(o.tenantId);
 
       const tenants = await as(w, null).get('/api/v1/me/tenants').expect(200);
@@ -257,7 +270,7 @@ describe('Users, invitations, recovery and grants (B11) over HTTP', () => {
           role: 'WORKER',
           access: 'MEMBER',
           canViewFinance: false,
-          farms: [{ farmId: FARM_1, unitIds: null }],
+          farms: [{ farmId: farmOf(o), unitIds: null }],
         }),
       ]);
       const perms = await as(w).get('/api/v1/me/permissions').expect(200);
@@ -280,7 +293,19 @@ describe('Users, invitations, recovery and grants (B11) over HTTP', () => {
         400,
       );
       expect(finance.body.error.details).toEqual([{ field: 'canViewFinance', issue: 'managerOnly' }]);
-      await invite(o, { mobile: nextMobile(), role: 'WORKER', unitIds: [uuid7()] }).expect(400);
+      const unknown = uuid7();
+      const units = await invite(o, { mobile: nextMobile(), role: 'WORKER', unitIds: [unknown] }).expect(400);
+      expect(units.body.error.details).toEqual([{ field: 'unitIds', issue: 'notInFarms', ids: [unknown] }]);
+      // A farm that does not exist and a farm of another tenant look the same.
+      const elsewhere = farmOf(await owner());
+      const farms = await invite(o, {
+        mobile: nextMobile(),
+        role: 'WORKER',
+        farmIds: [farmOf(o), unknown, elsewhere],
+      }).expect(400);
+      expect(farms.body.error.details).toEqual([
+        { field: 'farmIds', issue: 'notFound', ids: [unknown, elsewhere] },
+      ]);
 
       // Someone else's number cannot use the link: 404, as for an unknown token.
       const token = lastInviteToken(mobile);
@@ -292,7 +317,9 @@ describe('Users, invitations, recovery and grants (B11) over HTTP', () => {
     it('lets a registered number accept while signed in; the link then counts as used', async () => {
       const o = await owner();
       const other = await owner();
-      await invite(o, { mobile: other.mobile, role: 'MANAGER', farmIds: [FARM_1, FARM_2] }).expect(201);
+      await invite(o, { mobile: other.mobile, role: 'MANAGER', farmIds: [farmOf(o), farmOf(o, 1)] }).expect(
+        201,
+      );
       const token = lastInviteToken(other.mobile);
 
       const accepted = await as(other, null).post(`/api/v1/invitations/${token}/accept`).expect(200);
@@ -513,7 +540,7 @@ describe('Users, invitations, recovery and grants (B11) over HTTP', () => {
         .post('/api/v1/access-grants')
         .send({
           role: 'VET',
-          farmIds: [FARM_1],
+          farmIds: [farmOf(o)],
           expiresAt: new Date(clock.now().getTime() + 7 * 86_400_000).toISOString(),
           ...body,
         });
@@ -525,7 +552,7 @@ describe('Users, invitations, recovery and grants (B11) over HTTP', () => {
       expect(created.body.data).toMatchObject({
         granteeUserId: vet.userId,
         role: 'VET',
-        farmIds: [FARM_1],
+        farmIds: [farmOf(o)],
         status: 'ACTIVE',
       });
 
@@ -535,7 +562,7 @@ describe('Users, invitations, recovery and grants (B11) over HTTP', () => {
         role: 'VET',
         access: 'GRANT',
         canViewFinance: false,
-        farms: [{ farmId: FARM_1, unitIds: null }],
+        farms: [{ farmId: farmOf(o), unitIds: null }],
       });
       const perms = await as(vet, o.tenantId).get('/api/v1/me/permissions').expect(200);
       expect(perms.body.data.role).toBe('VET');
@@ -584,6 +611,9 @@ describe('Users, invitations, recovery and grants (B11) over HTTP', () => {
         { field: 'expiresAt', issue: 'notInFuture', maxDays: 90 },
       ]);
       await grant(o, { mobile: vet.mobile, role: 'WORKER' }).expect(400);
+      expect(await issue({ mobile: vet.mobile, farmIds: [farmOf(vet)] })).toEqual([
+        { field: 'farmIds', issue: 'notFound', ids: [farmOf(vet)] },
+      ]);
       await grant(o, { mobile: vet.mobile }).expect(201);
       expect(await issue({ mobile: vet.mobile })).toEqual([{ field: 'mobile', issue: 'alreadyGranted' }]);
       await as(w).post('/api/v1/access-grants').send({}).expect(403);
