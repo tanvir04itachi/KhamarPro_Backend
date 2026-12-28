@@ -63,6 +63,35 @@ const unitRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>>
   area_sqm: '111.484',
 });
 
+const newSpecies = (ctx: RlsFactoryContext): Promise<string> =>
+  ctx.insertPlatform('species', {
+    id: uuid7(),
+    code: `TEST_${randomBytes(6).toString('hex').toUpperCase()}`,
+    category: 'BROILER',
+    species_group: 'POULTRY',
+    name_bn: 'ব্রয়লার',
+    name_en: 'Broiler',
+  });
+
+const batchRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => {
+  const unit = await unitRow(ctx);
+  const unitId = await ctx.insert('unit', { tenant_id: ctx.tenantId, ...unit });
+  return {
+    id: uuid7(),
+    farm_id: unit['farm_id'],
+    unit_id: unitId,
+    exclusive_unit_id: unitId,
+    code: `BR-${randomBytes(4).toString('hex')}`,
+    species_id: await newSpecies(ctx),
+    start_date: '2026-12-01',
+    initial_qty: 1000,
+    unit_cost: '40.00',
+  };
+};
+
+const newBatch = async (ctx: RlsFactoryContext): Promise<string> =>
+  ctx.insert('batch', { tenant_id: ctx.tenantId, ...(await batchRow(ctx)) });
+
 /** Table name → factory. */
 export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
   membership: async (ctx) => ({ id: uuid7(), user_id: await newUser(ctx), role: 'WORKER' }),
@@ -79,6 +108,36 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
     from_status: 'EMPTY',
     to_status: 'PREPARING',
     changed_at: new Date(),
+  }),
+  batch: batchRow,
+  stocking_line: async (ctx) => ({
+    id: uuid7(),
+    batch_id: await newBatch(ctx),
+    species_id: await newSpecies(ctx),
+    count: 500,
+    stocked_on: '2026-12-01',
+    kind: 'INITIAL',
+  }),
+  batch_kpi: async (ctx) => ({
+    batch_id: await newBatch(ctx),
+    as_of: '2026-12-01',
+    age_days: 0,
+    population: 1000,
+    cum_mortality: 0,
+    cum_culls: 0,
+    lost_units: 0,
+    sold_units: 0,
+    mortality_pct: '0',
+    livability_pct: '100',
+    cum_feed_kg: '0',
+    cost_to_date: '40000',
+  }),
+  batch_adjustment: async (ctx) => ({
+    id: uuid7(),
+    batch_id: await newBatch(ctx),
+    kind: 'POST_CLOSE',
+    reason: 'Test',
+    created_at: new Date(),
   }),
   invitation: () =>
     Promise.resolve({
