@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | API v1 / Doc 1.12 (28 Dec 2026) — §9 daily records and late approvals as built in B15; §8.3 the start date stays on or before the first record (API v1 / Doc 1.11 (28 Dec 2026) — §8.3 batches as built in B14; §6.2 `ACTIVE` belongs to batches (API v1 / Doc 1.10 (28 Dec 2026) — §7.1 catalog as built in B13 (API v1 / Doc 1.9 (28 Dec 2026) — §6.2 farms and units as built in B12; §4 invitations check farms and take `unitIds` (API v1 / Doc 1.8 (27 Dec 2026) — §3.5 recovery-code login and the account lockout as built in B11; §4 as built in B11, with `POST /invitations/{token}/signup` for invited numbers without an account; §1.1 `X-Tenant-Id` also accepts an active access grant (API v1 / Doc 1.7 (27 Dec 2026) — §1.1 header rules as built in B10: missing or non-member `X-Tenant-Id`, `X-Device-Id` mismatch, ended sessions; §2 `TOKEN_EXPIRED`, `FORBIDDEN_ROLE`, `FORBIDDEN_FARM` notes (API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE))))))))) |
+| Version | API v1 / Doc 1.13 (28 Dec 2026) — §9.3 power outages as built in B16, with a summary endpoint (API v1 / Doc 1.12 (28 Dec 2026) — §9 daily records and late approvals as built in B15; §8.3 the start date stays on or before the first record (API v1 / Doc 1.11 (28 Dec 2026) — §8.3 batches as built in B14; §6.2 `ACTIVE` belongs to batches (API v1 / Doc 1.10 (28 Dec 2026) — §7.1 catalog as built in B13 (API v1 / Doc 1.9 (28 Dec 2026) — §6.2 farms and units as built in B12; §4 invitations check farms and take `unitIds` (API v1 / Doc 1.8 (27 Dec 2026) — §3.5 recovery-code login and the account lockout as built in B11; §4 as built in B11, with `POST /invitations/{token}/signup` for invited numbers without an account; §1.1 `X-Tenant-Id` also accepts an active access grant (API v1 / Doc 1.7 (27 Dec 2026) — §1.1 header rules as built in B10: missing or non-member `X-Tenant-Id`, `X-Device-Id` mismatch, ended sessions; §2 `TOKEN_EXPIRED`, `FORBIDDEN_ROLE`, `FORBIDDEN_FARM` notes (API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE)))))))))) |
 | Base URL | Now (local): `http://localhost:3000/api/v1` (Android emulator `http://10.0.2.2:3000/api/v1`, phone on the same Wi-Fi `http://<LAN IP>:3000/api/v1`) and `/api/v1` on the web origin (browser, proxied by the Next.js rewrite). Hosted prototype (deferred): `https://<api>.onrender.com/api/v1`. Launch: `https://api.khamarpro.com/api/v1` |
 | Style | REST, JSON, OpenAPI 3.1 generated from NestJS decorators (NFR-MNT-05) |
 | Consumers | React Native (Expo) mobile app, Next.js web portal, SMS gateway webhooks, payment gateway webhooks |
@@ -563,8 +563,9 @@ Errors: `UNIT_OCCUPIED`, `PLAN_LIMIT_REACHED`.
 | POST | `/daily-records/{id}/confirm` | Owner confirms agent/dealer entry (not built: comes with agents) | OWNER, MANAGER | MVP | FR-DLY-14, BR-15 |
 | GET | `/approvals/late-entries?status=&limit=&cursor=` | Entries beyond the back-date window, oldest first; default `PENDING` | OWNER, MANAGER | MVP (B15) | W-22 |
 | POST | `/approvals/late-entries/{id}/approve` · `/reject` | `{ note }`; required to reject | OWNER, MANAGER | MVP (B15) | BR-05 |
-| GET/POST | `/farms/{farmId}/power-outages` | Outages + generator use | Farm roles, WORKER | MVP (B16) | FR-DLY-13 / M-123, W-70 |
-| PATCH | `/power-outages/{id}` | Set end time | Farm roles, WORKER | MVP (B16) | |
+| GET/POST | `/farms/{farmId}/power-outages?from=&to=&limit=&cursor=` | Outages + generator use, newest first | Farm roles, WORKER | MVP (B16) | FR-DLY-13 / M-123, W-70 |
+| GET | `/farms/{farmId}/power-outages/summary?from=&to=` | Totals of a period, such as a month | Assigned | MVP (B16) | W-70 |
+| PATCH | `/power-outages/{id}` | Set end time, or correct the record | Farm roles, WORKER | MVP (B16) | M-123 |
 
 *FIELD_AGENT requires consent scope `RECORD_ON_BEHALF` (R1.0).
 
@@ -614,6 +615,26 @@ As built in B15:
 - **`GET …/prefill`** → `recordDate`, `ageDays`, `population`, `entryCount` of the day, `isLate`, `needsApproval`, `yesterday` (counts, feed lines, water, climate; null without a counted entry) and `target` (`feedGPerUnit`, `feedKg` for the current population, `avgWeightKg`; null without a curve).
 - **`PATCH /daily-records/{id}`** needs `If-Match` or `version`. Left out keeps a field, `null` clears an optional one; `feed` and `mortalityDetails` replace the whole list. A worker gets `403 FORBIDDEN_ROLE` for an entry of somebody else (`notOwnEntry`) or of a past day (`pastDay`). Owners and managers need a `reason` for a past day. A rejected entry cannot be edited. `GET` lists every edit with the values before and after.
 - **`approve`** checks the population again and then counts the entry; **`reject`** keeps it visible without counting. Repeating a decision is safe; the opposite decision is `400` `alreadyDecided`. In a closed batch only `reject` works.
+
+### 9.3 Power outages (as built in B16)
+```json
+{
+  "id": "0193c1…",                          // client UUID
+  "startAt": "2027-05-12T11:30:00+06:00",   // with a zone
+  "endAt": "2027-05-12T14:30:00+06:00",     // left out: the power is still out
+  "generatorMinutes": 120,
+  "fuelLitres": "4",
+  "fuelCost": "440"                         // total, BDT
+}
+```
+Response: the same fields with `durationMinutes` (until now while the power is out), `batches: [{ batchId, code, name, fuelCost }]`, `recordedBy` and `version`.
+
+- **Fuel cost.** `batches` are those that stood on the farm on the Dhaka days of the outage. They share the cost by population-days (SRS §8.6), with the living units at the start of each day; the parts add up to the total. Without a batch the list is empty. The shares are computed when read, so they follow later corrections of the daily records. The batch KPI `costToDate` does not include them until the expense ledger exists.
+- **Money** (`fuelCost`, also per batch and in the summary) needs `finance.view`. A worker may enter it but does not get it back. A member limited to some units sees only the batches of those units; their shares stay the same.
+- **Times.** `400` `inFuture` (more than 5 minutes ahead of the server) or `notAfterStart`. The power of a farm fails once at a time: `400` `overlapsOutage` with `outageId`. An outage without an end overlaps everything after it.
+- **`PATCH`** needs `If-Match` or `version`; `null` clears `endAt`, `fuelLitres` or `fuelCost`. Everybody who records on the farm may end an ongoing outage. An ended one: a worker only their own, on the day it was written or ended (`403 FORBIDDEN_ROLE`, `notOwnEntry` or `pastDay`); owners and managers any.
+- **Period.** `from` and `to` are Dhaka dates; an outage belongs to the day it started.
+- **Not yet:** the `POWER_OUTAGE` alert for long outages (alerts step).
 
 ---
 
