@@ -10,6 +10,8 @@ import {
 import { afterPosition, type TxClient } from '../../../infrastructure/prisma';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
 import { type TemplateSnapshot } from '../../catalog';
+import { dhakaDate, dhakaStartOfDayUtc, LocalDate } from '../../../shared/money';
+import { type BatchPresence } from '../domain/batch-presence';
 import { type BatchScope, inBatchScope } from '../domain/batch-scope';
 
 export interface ExtraCost {
@@ -223,5 +225,45 @@ export class BatchesRepository {
   async tenantSettings(db: TxClient, tenantId: string): Promise<unknown> {
     const t = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
     return t?.settings;
+  }
+
+  /** Batches of a farm that ran on some day between `from` and `to`, with what left them day by day. */
+  async onFarm(
+    db: TxClient,
+    tenantId: string,
+    farmId: string,
+    from: LocalDate,
+    to: LocalDate,
+  ): Promise<BatchPresence[]> {
+    const rows = await db.batch.findMany({
+      where: {
+        tenantId,
+        farmId,
+        deletedAt: null,
+        startDate: { lte: toColumn(to.toString()) },
+        OR: [{ closedAt: null }, { closedAt: { gte: dhakaStartOfDayUtc(from) } }],
+      },
+      select: {
+        id: true,
+        unitId: true,
+        code: true,
+        name: true,
+        startDate: true,
+        closedAt: true,
+        initialQty: true,
+        dailyRecords: {
+          where: { recordDate: { lt: toColumn(to.toString()) } },
+          select: { recordDate: true, mortality: true, culls: true },
+        },
+      },
+      orderBy: { code: 'asc' },
+    });
+    const day = (column: Date): LocalDate => LocalDate.parse(column.toISOString().slice(0, 10));
+    return rows.map(({ dailyRecords, startDate, closedAt, ...b }) => ({
+      ...b,
+      startDate: day(startDate),
+      closedOn: closedAt && dhakaDate(closedAt),
+      removals: dailyRecords.map((d) => ({ date: day(d.recordDate), count: d.mortality + d.culls })),
+    }));
   }
 }

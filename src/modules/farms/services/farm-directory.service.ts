@@ -27,6 +27,11 @@ export class FarmDirectoryService implements FarmScopePort {
     return unit?.farmId ?? null;
   }
 
+  /** Locks a farm that is not deleted; false when there is none. */
+  async lockFarm(tx: TxClient, tenantId: string, farmId: string): Promise<boolean> {
+    return this.farms.lock(tx, tenantId, farmId);
+  }
+
   /** Which of these farms exist in the tenant and are not deleted. */
   async liveFarmIds(tx: TxClient, tenantId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
     return new Set(ids.length > 0 ? await this.farms.liveIds(tx, tenantId, ids) : []);
