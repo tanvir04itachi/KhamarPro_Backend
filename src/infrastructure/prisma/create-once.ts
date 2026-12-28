@@ -30,6 +30,8 @@ export function sameContent(a: object, b: object): boolean {
 }
 
 function canonical(value: unknown): string {
+  // A Date has no entries of its own, so any two would look the same.
+  if (value instanceof Date) return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value !== null && typeof value === 'object') {
     const entries = Object.entries(value).sort(([x], [y]) => (x < y ? -1 : 1));
