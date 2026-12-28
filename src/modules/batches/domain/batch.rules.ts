@@ -1,0 +1,68 @@
+import { DomainError } from '../../../shared/errors/domain-error';
+import { type LocalDate } from '../../../shared/money';
+
+/** Counts and feed that change a batch, summed over its records. */
+export interface BatchTotals {
+  readonly mortality: number;
+  readonly culls: number;
+  readonly lost: number;
+  readonly sold: number;
+  /** Fixed to 3 decimals. */
+  readonly feedKg: string;
+}
+
+/**
+ * Days a closed batch still takes late entries (FR-BAT-07), from the tenant setting `closeGraceDays`.
+ * Without a setting it locks at once.
+ */
+const DEFAULT_CLOSE_GRACE_DAYS = 0;
+const MAX_CLOSE_GRACE_DAYS = 30;
+export function closeGraceDays(settings: unknown): number {
+  const value: unknown = (settings as { closeGraceDays?: unknown } | null | undefined)?.closeGraceDays;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_CLOSE_GRACE_DAYS
+    ? value
+    : DEFAULT_CLOSE_GRACE_DAYS;
+}
+
+/** A closed batch is read-only (INV-09); its corrections go through adjustments (AC-13). */
+export function assertOpen(batch: { readonly status: string }): void {
+  if (batch.status !== 'ACTIVE') throw new DomainError('BATCH_CLOSED');
+}
+
+export function assertPlacedBy(startDate: LocalDate, today: LocalDate): void {
+  if (startDate.isAfter(today)) {
+    throw new DomainError('VALIDATION_FAILED', [{ field: 'startDate', issue: 'inFuture' }]);
+  }
+}
+
+/** The birds or fish left at closing must all be accounted for (BR-02). */
+export function assertAllAccountedFor(population: number, removed: number): void {
+  if (removed > population)
+    throw new DomainError('POPULATION_EXCEEDED', [
+      { field: 'population', issue: 'moreThanLeft', population },
+    ]);
+  if (removed < population) {
+    throw new DomainError('BATCH_HAS_POPULATION', [
+      { field: 'population', issue: 'notAccountedFor', remaining: population - removed },
+    ]);
+  }
+}
+
+/** Corrections may move birds between causes, but no total may fall below zero (AC-13, INV-01). */
+export function assertTotals(totals: BatchTotals, population: number): void {
+  const negative = (['mortality', 'culls', 'lost'] as const).filter((k) => totals[k] < 0);
+  if (totals.feedKg.startsWith('-')) {
+    throw new DomainError('VALIDATION_FAILED', [{ field: 'feedKg', issue: 'totalBelowZero' }]);
+  }
+  if (negative.length > 0) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      negative.map((field) => ({ field, issue: 'totalBelowZero' })),
+    );
+  }
+  if (population < 0) {
+    throw new DomainError('POPULATION_EXCEEDED', [
+      { field: 'population', issue: 'belowZero', exceededBy: -population },
+    ]);
+  }
+}

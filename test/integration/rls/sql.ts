@@ -5,8 +5,11 @@ export type Queryable = Pick<TxClient, '$queryRawUnsafe'>;
 
 export const ident = (name: string): string => `"${name.replace(/"/g, '""')}"`;
 
+/** Every table is keyed by `id`, but a one-row-per-batch table by its batch. */
+export const keyColumn = (table: string): string => (table === 'batch_kpi' ? 'batch_id' : 'id');
+
 /**
- * INSERT … RETURNING id with every value cast to its column type. Raw-query parameters reach Postgres
+ * INSERT … RETURNING its key with every value cast to its column type. Raw-query parameters reach Postgres
  * as text, which uuid, enum, jsonb and timestamptz columns refuse without a cast.
  */
 export async function insertRow(
@@ -29,7 +32,7 @@ export async function insertRow(
   });
   const rows = await db.$queryRawUnsafe<{ id: string }[]>(
     `INSERT INTO ${ident(table)} (${columns.map(ident).join(', ')}) VALUES (${placeholders.join(', ')})
-     RETURNING id::text AS id`,
+     RETURNING ${ident(keyColumn(table))}::text AS id`,
     ...columns.map((c) => {
       const v = values[c];
       if (v instanceof Date) return v.toISOString();

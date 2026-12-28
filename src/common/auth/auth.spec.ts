@@ -44,6 +44,14 @@ const FARM_OF_UNIT: Readonly<Record<string, string>> = {
   [UNIT_A2]: FARM_A,
   [UNIT_B1]: FARM_B,
 };
+const BATCH_A1 = '01a2b363-0000-7000-8000-000000000ba1';
+const BATCH_A2 = '01a2b363-0000-7000-8000-000000000ba2';
+const BATCH_B1 = '01a2b363-0000-7000-8000-000000000bb1';
+const PLACE_OF_BATCH: Readonly<Record<string, { farmId: string; unitId: string }>> = {
+  [BATCH_A1]: { farmId: FARM_A, unitId: UNIT_A1 },
+  [BATCH_A2]: { farmId: FARM_A, unitId: UNIT_A2 },
+  [BATCH_B1]: { farmId: FARM_B, unitId: UNIT_B1 },
+};
 
 function ctxFor(role: Role, canViewFinance = false, farms: readonly string[] = []): RequestContext {
   return {
@@ -67,6 +75,7 @@ class Probe {
   @Capability('finance.view') money(): void {}
   @FarmScope({ param: 'farmId', kind: 'farm' }) farm(): void {}
   @FarmScope({ param: 'unitId', kind: 'unit' }) unit(): void {}
+  @FarmScope({ param: 'batchId', kind: 'batch' }) batch(): void {}
 }
 
 function contextFor(handler: keyof Probe, req: Partial<AuthedRequest>): ExecutionContext {
@@ -213,9 +222,11 @@ describe('TenantContextGuard', () => {
 
 describe('RolesGuard and FarmScopeGuard', () => {
   const roles = new RolesGuard(new Reflector());
-  const farms = new FarmScopeGuard(new Reflector(), {
-    farmOfUnit: (_ctx, unitId) => Promise.resolve(FARM_OF_UNIT[unitId.toLowerCase()] ?? null),
-  });
+  const farms = new FarmScopeGuard(
+    new Reflector(),
+    { farmOfUnit: (_ctx, unitId) => Promise.resolve(FARM_OF_UNIT[unitId.toLowerCase()] ?? null) },
+    { placeOfBatch: (_ctx, batchId) => Promise.resolve(PLACE_OF_BATCH[batchId.toLowerCase()] ?? null) },
+  );
 
   it('lets routes without @Capability through', () => {
     expect(roles.canActivate(contextFor('closed', { ctx: ctxFor('WORKER') }))).toBe(true);
@@ -258,6 +269,20 @@ describe('RolesGuard and FarmScopeGuard', () => {
     await reject(unit(limited, 'x'), 'NOT_FOUND');
     await expect(unit(ctxFor('WORKER', false, [FARM_A]), UNIT_A2)).resolves.toBe(true);
     await expect(unit(ctxFor('OWNER'), UNIT_B1)).resolves.toBe(true);
+  });
+
+  it('treats a batch as the unit it runs in (B14)', async () => {
+    const batch = (ctx: RequestContext, batchId: string) =>
+      farms.canActivate(contextFor('batch', { ctx, params: { batchId } }));
+    const limited: RequestContext = {
+      ...ctxFor('WORKER'),
+      farmAccess: toFarmAccess('WORKER', [{ farmId: FARM_A, unitId: UNIT_A1 }]),
+    };
+    await expect(batch(limited, BATCH_A1)).resolves.toBe(true);
+    await reject(batch(limited, BATCH_A2), 'FORBIDDEN_FARM');
+    await reject(batch(limited, BATCH_B1), 'NOT_FOUND');
+    await reject(batch(limited, UNIT_A1), 'NOT_FOUND'); // no such batch
+    await expect(batch(ctxFor('OWNER'), BATCH_B1)).resolves.toBe(true);
   });
 });
 

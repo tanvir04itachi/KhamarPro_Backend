@@ -1,0 +1,44 @@
+import { ApiProperty } from '@nestjs/swagger';
+
+import { FinanceField } from '../../../common/auth';
+
+const text = (example: string, description?: string) => ({
+  type: String,
+  nullable: true,
+  example,
+  ...(description ? { description } : {}),
+});
+
+export class BatchFinanceKpis {
+  @ApiProperty({ example: '40800.00', description: 'Placement cost so far; other costs come with expenses' })
+  readonly costToDate!: string;
+  @ApiProperty(text('28400.00', 'null until sales exist')) readonly projectedProfit!: string | null;
+  @ApiProperty(text('118.20', 'null until sales exist')) readonly breakEvenPricePerKg!: string | null;
+}
+
+/** APIEndpoint §8.2. A figure that cannot be known yet is null, never zero. */
+export class BatchKpiResponse {
+  @ApiProperty({ example: '2026-12-18', description: 'Today, or the closing day' }) readonly asOf!: string;
+  @ApiProperty({ example: 18 }) readonly ageDays!: number;
+  @ApiProperty(text('GROWING', 'From the feed phases of the template')) readonly stage!: string | null;
+  @ApiProperty({ example: 953 }) readonly population!: number;
+  @ApiProperty() readonly cumMortality!: number;
+  @ApiProperty() readonly cumCulls!: number;
+  @ApiProperty() readonly lostUnits!: number;
+  @ApiProperty() readonly soldUnits!: number;
+  @ApiProperty({ example: '4.70' }) readonly mortalityPct!: string;
+  @ApiProperty({ example: '95.30' }) readonly livabilityPct!: string;
+  @ApiProperty({ example: '1150.000' }) readonly cumFeedKg!: string;
+  @ApiProperty(text('0.820', 'null before the first weight sample')) readonly latestAvgWeightKg!:
+    string | null;
+  @ApiProperty(text('0.850')) readonly targetAvgWeightKg!: string | null;
+  @ApiProperty(text('1.12', 'null before a weight is known')) readonly fcr!: string | null;
+  @ApiProperty(text('1.10')) readonly fcrTarget!: string | null;
+  @ApiProperty(text('365.7', 'Closed batches with sales')) readonly epef!: string | null;
+  @ApiProperty(text('781.460')) readonly biomassKg!: string | null;
+  @ApiProperty(text('4.2')) readonly feedDaysRemaining!: string | null;
+
+  @FinanceField()
+  @ApiProperty({ type: BatchFinanceKpis, required: false, description: 'Only with finance.view' })
+  readonly finance!: BatchFinanceKpis;
+}

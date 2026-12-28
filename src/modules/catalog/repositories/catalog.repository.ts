@@ -38,6 +38,10 @@ export class CatalogRepository {
     });
   }
 
+  speciesWithBreeds(id: string): Promise<SpeciesRow | null> {
+    return this.prisma.species.findUnique({ where: { id }, include: { breeds: true } });
+  }
+
   templates(speciesId?: string, breedId?: string): Promise<TemplateRow[]> {
     return this.prisma.batchTemplate.findMany({
       where: {

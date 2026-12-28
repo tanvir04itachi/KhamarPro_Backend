@@ -7,4 +7,6 @@ export {
   type TxClient,
   type RunOptions,
 } from './tenant-prisma.service';
+export { createOnce, sameContent } from './create-once';
+export { afterPosition } from './keyset';
 export { READ_DB, type ReadDb } from './read-db.service';

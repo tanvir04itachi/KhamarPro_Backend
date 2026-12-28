@@ -1,0 +1,240 @@
+import { Injectable } from '@nestjs/common';
+import {
+  type BatchStatus,
+  type CultureMode,
+  type FundingType,
+  Prisma,
+  type SpeciesGroup,
+} from '@prisma/client';
+
+import { afterPosition, type TxClient } from '../../../infrastructure/prisma';
+import { type CursorPosition } from '../../../shared/pagination/cursor';
+import { type TemplateSnapshot } from '../../catalog';
+
+export interface ExtraCost {
+  readonly category: string;
+  readonly amount: string;
+}
+
+/** What a member enters for a batch, with decimals as fixed-scale strings and dates as YYYY-MM-DD. */
+export interface BatchData {
+  readonly name: string | null;
+  readonly breedId: string | null;
+  readonly startDate: string;
+  readonly initialQty: number;
+  readonly initialAvgWeightKg: string | null;
+  readonly unitCost: string;
+  readonly extraCosts: readonly ExtraCost[];
+  readonly supplierBatchRef: string | null;
+  readonly notes: string | null;
+}
+
+export interface BatchRow {
+  readonly id: string;
+  readonly farmId: string;
+  readonly unitId: string;
+  readonly speciesId: string;
+  readonly speciesGroup: SpeciesGroup;
+  readonly code: string;
+  readonly status: BatchStatus;
+  readonly cultureMode: CultureMode;
+  readonly fundingType: FundingType;
+  readonly template: TemplateSnapshot | null;
+  readonly data: BatchData;
+  readonly closedAt: Date | null;
+  readonly closeGraceUntil: Date | null;
+  readonly version: number;
+  readonly createdAt: Date;
+  readonly updatedAt: Date;
+  readonly deletedAt: Date | null;
+}
+
+/** Null: no limit. `units` null: the whole farm. */
+export type BatchScope =
+  readonly { readonly farmId: string; readonly units: readonly string[] | null }[] | null;
+
+const WITH_GROUP = { species: { select: { group: true } } } satisfies Prisma.BatchInclude;
+type BatchRecord = Prisma.BatchGetPayload<{ include: typeof WITH_GROUP }>;
+
+/** A DATE column holds midnight UTC of the calendar day. */
+const toColumn = (date: string): Date => new Date(`${date}T00:00:00Z`);
+
+const toBatch = (b: BatchRecord): BatchRow => ({
+  id: b.id,
+  farmId: b.farmId,
+  unitId: b.unitId,
+  speciesId: b.speciesId,
+  speciesGroup: b.species.group,
+  code: b.code,
+  status: b.status,
+  cultureMode: b.cultureMode,
+  fundingType: b.fundingType,
+  // Written only by this repository, from the catalog.
+  template: b.templateSnapshot as unknown as TemplateSnapshot | null,
+  data: {
+    name: b.name,
+    breedId: b.breedId,
+    startDate: b.startDate.toISOString().slice(0, 10),
+    initialQty: b.initialQty,
+    initialAvgWeightKg: b.initialAvgWeightKg?.toFixed(3) ?? null,
+    unitCost: b.unitCost.toFixed(2),
+    extraCosts: b.extraCosts as unknown as ExtraCost[],
+    supplierBatchRef: b.supplierBatchRef,
+    notes: b.notes,
+  },
+  closedAt: b.closedAt,
+  closeGraceUntil: b.closeGraceUntil,
+  version: b.version,
+  createdAt: b.createdAt,
+  updatedAt: b.updatedAt,
+  deletedAt: b.deletedAt,
+});
+
+const toColumns = (d: BatchData) => ({
+  ...d,
+  startDate: toColumn(d.startDate),
+  extraCosts: d.extraCosts as unknown as Prisma.InputJsonValue,
+});
+
+/** batch access (FR-BAT-01..07). Runs in the caller's RLS context. */
+@Injectable()
+export class BatchesRepository {
+  /** Any batch of the tenant with this id, deleted ones included (client-id replays). */
+  async findAny(db: TxClient, tenantId: string, id: string): Promise<BatchRow | null> {
+    const b = await db.batch.findFirst({ where: { tenantId, id }, include: WITH_GROUP });
+    return b ? toBatch(b) : null;
+  }
+
+  async find(db: TxClient, tenantId: string, id: string): Promise<BatchRow | null> {
+    const b = await this.findAny(db, tenantId, id);
+    return b?.deletedAt ? null : b;
+  }
+
+  /** The live batch, locked: every change to its population goes through this lock. */
+  async getForUpdate(db: TxClient, tenantId: string, id: string): Promise<BatchRow | null> {
+    await db.$queryRaw`
+      SELECT 1 FROM batch WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
+    return this.find(db, tenantId, id);
+  }
+
+  async place(
+    db: TxClient,
+    tenantId: string,
+    id: string,
+  ): Promise<{ farmId: string; unitId: string } | null> {
+    return db.batch.findFirst({
+      where: { tenantId, id, deletedAt: null },
+      select: { farmId: true, unitId: true },
+    });
+  }
+
+  /** Oldest first. Returns one row more than `limit`. */
+  async page(
+    db: TxClient,
+    where: {
+      readonly tenantId: string;
+      readonly scope: BatchScope;
+      readonly status: BatchStatus | undefined;
+      readonly speciesId: string | undefined;
+    },
+    limit: number,
+    after: CursorPosition | null,
+  ): Promise<BatchRow[]> {
+    const { tenantId, scope, status, speciesId } = where;
+    const rows = await db.batch.findMany({
+      where: {
+        tenantId,
+        deletedAt: null,
+        ...(status ? { status } : {}),
+        ...(speciesId ? { speciesId } : {}),
+        AND: [
+          scope
+            ? {
+                OR: scope.map((s) => ({
+                  farmId: s.farmId,
+                  ...(s.units ? { unitId: { in: [...s.units] } } : {}),
+                })),
+              }
+            : {},
+          after ? { OR: afterPosition(after) } : {},
+        ],
+      },
+      include: WITH_GROUP,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: limit + 1,
+    });
+    return rows.map(toBatch);
+  }
+
+  async activeInUnit(db: TxClient, tenantId: string, unitId: string): Promise<string[]> {
+    const rows = await db.batch.findMany({
+      where: { tenantId, unitId, status: 'ACTIVE', deletedAt: null },
+      select: { id: true },
+    });
+    return rows.map((b) => b.id);
+  }
+
+  /** The next number under a code prefix; the lock makes parallel batches of a tenant wait. */
+  async nextSequence(db: TxClient, tenantId: string, prefix: string): Promise<number> {
+    await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${tenantId}:${prefix}`}, 0))`;
+    const rows = await db.$queryRaw<{ last: number | null }[]>`
+      SELECT max(substr(code, length(${prefix}) + 1)::int) AS last FROM batch
+       WHERE tenant_id = ${tenantId}::uuid AND starts_with(code, ${prefix})`;
+    return (rows[0]?.last ?? 0) + 1;
+  }
+
+  async create(
+    db: TxClient,
+    batch: {
+      readonly id: string;
+      readonly tenantId: string;
+      readonly farmId: string;
+      readonly unitId: string;
+      readonly exclusive: boolean;
+      readonly code: string;
+      readonly speciesId: string;
+      readonly cultureMode: CultureMode;
+      readonly fundingType: FundingType;
+      readonly template: { readonly versionId: string; readonly snapshot: TemplateSnapshot } | null;
+      readonly createdBy: string;
+      readonly createdAt: Date;
+      readonly data: BatchData;
+    },
+  ): Promise<BatchRow> {
+    const { data, template, exclusive, ...row } = batch;
+    return toBatch(
+      await db.batch.create({
+        data: {
+          ...row,
+          ...toColumns(data),
+          exclusiveUnitId: exclusive ? row.unitId : null,
+          templateVersionId: template?.versionId ?? null,
+          templateSnapshot: template
+            ? (template.snapshot as unknown as Prisma.InputJsonValue)
+            : Prisma.DbNull,
+        },
+        include: WITH_GROUP,
+      }),
+    );
+  }
+
+  async update(db: TxClient, id: string, data: BatchData): Promise<BatchRow> {
+    return toBatch(await db.batch.update({ where: { id }, data: toColumns(data), include: WITH_GROUP }));
+  }
+
+  async close(db: TxClient, id: string, closedAt: Date, closeGraceUntil: Date): Promise<BatchRow> {
+    return toBatch(
+      await db.batch.update({
+        where: { id },
+        data: { status: 'CLOSED', closedAt, closeGraceUntil },
+        include: WITH_GROUP,
+      }),
+    );
+  }
+
+  /** The current tenant's settings (tenant_self_select). */
+  async tenantSettings(db: TxClient, tenantId: string): Promise<unknown> {
+    const t = await db.tenant.findUnique({ where: { id: tenantId }, select: { settings: true } });
+    return t?.settings;
+  }
+}

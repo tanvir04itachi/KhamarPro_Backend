@@ -2,7 +2,10 @@ import {
   AlertSeverity as DbAlertSeverity,
   AlertType as DbAlertType,
   AreaUnit as DbAreaUnit,
+  BatchStatus as DbBatchStatus,
+  CultureMode as DbCultureMode,
   FarmType as DbFarmType,
+  FundingType as DbFundingType,
   ItemCategory as DbItemCategory,
   Role as DbRole,
   SpeciesCategory as DbSpeciesCategory,
@@ -16,7 +19,10 @@ import {
   AlertSeverity,
   AlertType,
   AreaUnit,
+  BatchStatus,
+  CultureMode,
   FarmType,
+  FundingType,
   ItemCategory,
   Role,
   SpeciesCategory,
@@ -50,7 +56,10 @@ describe('database enums', () => {
     ['ItemCategory', DbItemCategory, ItemCategory],
     ['AlertSeverity', DbAlertSeverity, AlertSeverity],
     ['AlertType', DbAlertType, AlertType],
-  ])('match the catalog enum %s (B13)', (_name, db, shared) => {
+    ['BatchStatus', DbBatchStatus, BatchStatus],
+    ['CultureMode', DbCultureMode, CultureMode],
+    ['FundingType', DbFundingType, FundingType],
+  ])('match the enum %s (B13, B14)', (_name, db, shared) => {
     expect(Object.values(db).sort()).toEqual(Object.values(shared).sort());
   });
 

@@ -339,26 +339,24 @@ describe('Farms and units (B12) over HTTP', () => {
   });
 
   describe('unit status (FR-FRM-05)', () => {
-    it('moves through the cycle, dates its end in Dhaka and logs each change once', async () => {
+    it('changes the idle statuses and logs each change once; ACTIVE belongs to batches (B14)', async () => {
       const id = await newUnit(farmId);
       const to = (status: string, note?: string) =>
         call(manager, 'post', `/units/${id}/status`).send({ status, ...(note ? { note } : {}) });
       await to('PREPARING').expect(200);
-      await to('ACTIVE').expect(200);
-      const back = await to('PREPARING').expect(400);
-      expect(back.body.error.details).toEqual([
+      const active = await to('ACTIVE').expect(400);
+      expect(active.body.error.details).toEqual([
         {
           field: 'status',
           issue: 'transition',
-          from: 'ACTIVE',
+          from: 'PREPARING',
           allowed: ['EMPTY', 'CLEANING', 'RESTING', 'MAINTENANCE'],
         },
       ]);
-      const cleaning = await to('CLEANING', 'ব্যাচ শেষ').expect(200);
-      expect(cleaning.body.data).toMatchObject({ status: 'CLEANING', lastCycleEnd: '2026-12-28' });
+      const cleaning = await to('CLEANING', 'জীবাণুনাশক').expect(200);
+      expect(cleaning.body.data).toMatchObject({ status: 'CLEANING', lastCycleEnd: null });
       const again = await to('CLEANING').expect(200);
       expect(again.body.data.version).toBe(cleaning.body.data.version);
-      await to('ACTIVE').expect(400);
       await to('SLEEPING').expect(400);
 
       const log = await admin.$queryRawUnsafe<Record<string, unknown>[]>(
@@ -369,18 +367,17 @@ describe('Farms and units (B12) over HTTP', () => {
       const by = { changed_by: manager.userId };
       expect(log).toEqual([
         { from_status: 'EMPTY', to_status: 'PREPARING', note: null, ...by },
-        { from_status: 'PREPARING', to_status: 'ACTIVE', note: null, ...by },
-        { from_status: 'ACTIVE', to_status: 'CLEANING', note: 'ব্যাচ শেষ', ...by },
+        { from_status: 'PREPARING', to_status: 'CLEANING', note: 'জীবাণুনাশক', ...by },
       ]);
     });
 
     it('filters the unit list by status', async () => {
       const farm = await newFarm();
-      const active = await newUnit(farm);
+      const resting = await newUnit(farm);
       await newUnit(farm);
-      await call(owner, 'post', `/units/${active}/status`).send({ status: 'ACTIVE' }).expect(200);
-      const res = await call(owner, 'get', `/farms/${farm}/units?status=ACTIVE`).expect(200);
-      expect((res.body.data as { id: string }[]).map((u) => u.id)).toEqual([active]);
+      await call(owner, 'post', `/units/${resting}/status`).send({ status: 'RESTING' }).expect(200);
+      const res = await call(owner, 'get', `/farms/${farm}/units?status=RESTING`).expect(200);
+      expect((res.body.data as { id: string }[]).map((u) => u.id)).toEqual([resting]);
       expect((await call(owner, 'get', `/farms/${farm}/units`).expect(200)).body.data).toHaveLength(2);
       await call(owner, 'get', `/farms/${farm}/units?status=x`).expect(400);
     });
@@ -476,12 +473,15 @@ describe('Farms and units (B12) over HTTP', () => {
         201,
       );
 
-      await call(owner, 'post', `/units/${unit}/status`).send({ status: 'ACTIVE' }).expect(200);
+      // As a running batch leaves it (batches.e2e-spec.ts places a real one).
+      const setStatus = (status: string) =>
+        admin.$executeRawUnsafe('UPDATE unit SET status = $2::unit_status WHERE id = $1::uuid', unit, status);
+      await setStatus('ACTIVE');
       const busy = await call(owner, 'delete', `/farms/${farm}`).expect(400);
       expect(busy.body.error.details).toEqual([
         { field: 'farmId', issue: 'hasActiveUnits', unitIds: [unit] },
       ]);
-      await call(owner, 'post', `/units/${unit}/status`).send({ status: 'EMPTY' }).expect(200);
+      await setStatus('EMPTY');
       await call(owner, 'delete', `/farms/${farm}`).expect(204);
 
       await call(owner, 'get', `/farms/${farm}`).expect(404);

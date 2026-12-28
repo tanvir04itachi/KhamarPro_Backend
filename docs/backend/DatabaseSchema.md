@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.8 (28 Dec 2026) — §5 catalog tables as built in B13 (1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026)))))) |
+| Version | 1.9 (28 Dec 2026) — §6 as built in B14; `closeGraceDays` setting (1.8 (28 Dec 2026) — §5 catalog tables as built in B13 (1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026))))))) |
 | Engine | PostgreSQL 18 installed natively on the developer's machine now (migrations stay compatible with 17); **Supabase Free** when hosting starts (same major version) (extensions: `pgcrypto`, `citext`, `pg_trgm`, `btree_gist`; `pg_partman` only at launch, §20) |
 | Source | SRS §7, §10.5; `../DomainModelAndBusinessRules.md` |
 | ORM | Prisma 6 (`prisma/schema.prisma`, `url = DATABASE_URL` (app role), `directUrl = DATABASE_MIGRATION_URL` (owner role); on Supabase later these are the transaction and session poolers); RLS and triggers in raw SQL inside migrations |
@@ -146,7 +146,7 @@ Platform tables without `tenant_id` (catalog, plans) are readable by `khamar_app
 | name | text | |
 | status | text | ACTIVE, SUSPENDED, DELETION_PENDING, DELETED |
 | plan_id | uuid FK plan | current base plan |
-| settings | jsonb | `{ costingMethod, backdateWindowDays, missingEntryCutoff, bighaDecimals, currency:"BDT" }` |
+| settings | jsonb | `{ costingMethod, backdateWindowDays, missingEntryCutoff, bighaDecimals, closeGraceDays, currency:"BDT" }` |
 | data_ownership_version | text | accepted statement version (FR-TEN-08) |
 | partner_code_id | uuid NULL | acquisition channel |
 | district, upazila | text | for analytics/channel |
@@ -353,6 +353,12 @@ The service also checks the rule first so the user gets `UNIT_OCCUPIED` instead 
 `batch_id PK, tenant_id, as_of date, age_days, stage, population, cum_mortality, cum_culls, sold_units, mortality_pct, livability_pct, cum_feed_kg, latest_avg_weight_kg, target_avg_weight_kg, fcr, fcr_target, epef, sgr, biomass_kg, feed_days_remaining, cost_to_date, projected_profit, withdrawal_blocked_until date, last_record_date, record_completeness_pct, sync_seq, updated_at`.
 
 ### `batch_phase` (R1.0 layers) · `batch_transfer` (R1.0)
+
+### As built (B14)
+- Built: `batch`, `stocking_line` (no endpoint before R1.0), `batch_kpi` and `batch_adjustment`. `culture_mode` and `funding_type` are database enums.
+- `batch` also has `name`, `notes`, `extra_costs jsonb` (`[{ category, amount }]`) and `created_by`. `breed_id`, `initial_avg_weight_kg` and the two template columns may be NULL. `dealer_link_id`, `contract_id` and `source_supplier_id` come with the tables they point to. `(tenant_id, farm_id, unit_id)` and `(species_id, breed_id)` are composite foreign keys, so a batch cannot mix farms or species.
+- `batch_kpi` also has `lost_units` and `version`; it is written with every change to the batch. Reads compute the figures anew, because age and targets change every day.
+- `batch_adjustment`: `id, tenant_id, batch_id, kind (CLOSE_REMAINDER|POST_CLOSE|PLACEMENT), mortality, culls, lost, feed_kg, changes jsonb, reason, created_by, created_at`. Append-only (`trg_deny_mutation`), with a `reason` always. The counts are signed and part of the population (INV-01). `changes` holds the old and new placement values, unit cost included: leave it out for readers without `finance.view`.
 
 ---
 

@@ -4,7 +4,7 @@ import { type PrismaService } from '../../../src/infrastructure/prisma/prisma.se
 import { TenantPrismaService } from '../../../src/infrastructure/prisma/tenant-prisma.service';
 import { startTestDatabase, type TestDatabase } from '../../helpers/test-database';
 import { RLS_EXEMPT_TABLES, RLS_FACTORIES, type RlsFactoryContext } from './factories';
-import { ident, insertRow } from './sql';
+import { ident, insertRow, keyColumn } from './sql';
 
 /**
  * RLS test generator (TestingStrategy §6). For every table in `public` with a tenant_id column:
@@ -88,18 +88,18 @@ describe('RLS generator', () => {
 
       await tenantDb.run(ctxB, async (tx) => {
         const seen = await tx.$queryRawUnsafe<{ n: bigint }[]>(
-          `SELECT count(*) AS n FROM ${ident(table)} WHERE id = $1::uuid`,
+          `SELECT count(*) AS n FROM ${ident(table)} WHERE ${ident(keyColumn(table))} = $1::uuid`,
           id,
         );
         if (Number(seen[0]?.n) !== 0) leaks.push(`${table}: SELECT`);
         const updated = await tx.$executeRawUnsafe(
-          `UPDATE ${ident(table)} SET tenant_id = tenant_id WHERE id = $1::uuid`,
+          `UPDATE ${ident(table)} SET tenant_id = tenant_id WHERE ${ident(keyColumn(table))} = $1::uuid`,
           id,
         );
         if (updated !== 0) leaks.push(`${table}: UPDATE`);
         // Append-only tables refuse DELETE for everyone; that is not a leak.
         const deleted = await tx
-          .$executeRawUnsafe(`DELETE FROM ${ident(table)} WHERE id = $1::uuid`, id)
+          .$executeRawUnsafe(`DELETE FROM ${ident(table)} WHERE ${ident(keyColumn(table))} = $1::uuid`, id)
           .catch(() => 0);
         if (deleted !== 0) leaks.push(`${table}: DELETE`);
       });

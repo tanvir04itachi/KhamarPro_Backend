@@ -2,10 +2,10 @@ import { UnitStatus } from '@khamarpro/shared';
 
 import { expectedVersion } from '../../../common/http/if-match';
 import { isDecimalString } from '../../../common/validation/is-decimal-string';
+import { sameContent } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { assertCapacity, bighaDecimalsOf, normalisedArea } from '../domain/unit.rules';
-import { canChangeStatus, endsCycle, nextStatuses } from '../domain/unit-status.rules';
-import { sameContent } from '../services/create-once';
+import { canChangeStatus, canStartCycle, nextStatuses } from '../domain/unit-status.rules';
 
 const detailsOf = (fn: () => unknown): unknown => {
   try {
@@ -18,23 +18,20 @@ const detailsOf = (fn: () => unknown): unknown => {
 };
 
 describe('unit status (FR-FRM-05)', () => {
-  it('follows the W-10 cycle', () => {
-    const cycle: UnitStatus[] = ['EMPTY', 'PREPARING', 'ACTIVE', 'CLEANING', 'RESTING', 'EMPTY'];
-    for (let i = 1; i < cycle.length; i += 1) {
-      expect(canChangeStatus(cycle[i - 1] as UnitStatus, cycle[i] as UnitStatus)).toBe(true);
+  it('changes the idle statuses freely', () => {
+    const idle: UnitStatus[] = ['CLEANING', 'RESTING', 'EMPTY', 'PREPARING', 'MAINTENANCE'];
+    for (const from of idle) {
+      expect([...nextStatuses(from)].sort()).toEqual(idle.filter((s) => s !== from).sort());
     }
   });
 
-  it('enters ACTIVE only from EMPTY or PREPARING', () => {
-    const into = Object.values(UnitStatus).filter((s) => canChangeStatus(s, 'ACTIVE'));
-    expect(into.sort()).toEqual(['EMPTY', 'PREPARING']);
+  it('leaves ACTIVE to batches: nobody sets it or leaves it by hand (B14)', () => {
+    expect(Object.values(UnitStatus).filter((s) => canChangeStatus(s, 'ACTIVE'))).toEqual([]);
+    expect(nextStatuses('ACTIVE')).toEqual([]);
   });
 
-  it('leaves ACTIVE to any idle status but PREPARING, and that ends the cycle', () => {
-    expect([...nextStatuses('ACTIVE')].sort()).toEqual(['CLEANING', 'EMPTY', 'MAINTENANCE', 'RESTING']);
-    expect(endsCycle('ACTIVE', 'CLEANING')).toBe(true);
-    expect(endsCycle('CLEANING', 'RESTING')).toBe(false);
-    expect(endsCycle('PREPARING', 'ACTIVE')).toBe(false);
+  it('starts a cycle from EMPTY or PREPARING, or beside a running batch', () => {
+    expect(Object.values(UnitStatus).filter(canStartCycle).sort()).toEqual(['ACTIVE', 'EMPTY', 'PREPARING']);
   });
 });
 

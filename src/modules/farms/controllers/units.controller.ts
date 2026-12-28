@@ -47,8 +47,8 @@ export class UnitsController {
   @ApiOperation({
     summary: 'Change the unit status (FR-FRM-05)',
     description:
-      'ACTIVE only from EMPTY or PREPARING, and not back to PREPARING; idle statuses change freely. ' +
-      '400 VALIDATION_FAILED transition otherwise. Leaving ACTIVE sets lastCycleEnd.',
+      'The idle statuses change freely. ACTIVE is set by creating a batch and ends when the last one ' +
+      'closes, which sets lastCycleEnd; by hand it is 400 VALIDATION_FAILED transition.',
   })
   @ApiResponse({ status: 200, type: UnitResponse })
   async changeStatus(

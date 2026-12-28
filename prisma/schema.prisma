@@ -70,14 +70,18 @@ model Tenant {
   createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  memberships   Membership[]
-  farmAccess    FarmAccess[]
-  invitations   Invitation[]
-  accessGrants  AccessGrant[]
-  recoveryCodes RecoveryCode[]
-  farms         Farm[]
-  units         Unit[]
-  unitStatusLog UnitStatusLog[]
+  memberships      Membership[]
+  farmAccess       FarmAccess[]
+  invitations      Invitation[]
+  accessGrants     AccessGrant[]
+  recoveryCodes    RecoveryCode[]
+  farms            Farm[]
+  units            Unit[]
+  unitStatusLog    UnitStatusLog[]
+  batches          Batch[]
+  stockingLines    StockingLine[]
+  batchKpis        BatchKpi[]
+  batchAdjustments BatchAdjustment[]
 
   @@map("tenant")
 }
@@ -102,20 +106,23 @@ model AppUser {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  memberships        Membership[]           @relation("MembershipUser")
-  invitedMemberships Membership[]           @relation("MembershipInvitedBy")
-  invitationsCreated Invitation[]
-  devices            Device[]
-  refreshTokens      RefreshToken[]
-  accessGrants       AccessGrant[]          @relation("AccessGrantGrantee")
-  grantsCreated      AccessGrant[]          @relation("AccessGrantCreatedBy")
-  recoveryCodes      RecoveryCode[]         @relation("RecoveryCodeUser")
-  recoveryIssued     RecoveryCode[]         @relation("RecoveryCodeIssuedBy")
-  farmsCreated       Farm[]
-  unitsCreated       Unit[]
-  unitStatusChanges  UnitStatusLog[]
-  approvedTemplates  BatchTemplateVersion[]
-  verifiedProducts   Product[]
+  memberships             Membership[]           @relation("MembershipUser")
+  invitedMemberships      Membership[]           @relation("MembershipInvitedBy")
+  invitationsCreated      Invitation[]
+  devices                 Device[]
+  refreshTokens           RefreshToken[]
+  accessGrants            AccessGrant[]          @relation("AccessGrantGrantee")
+  grantsCreated           AccessGrant[]          @relation("AccessGrantCreatedBy")
+  recoveryCodes           RecoveryCode[]         @relation("RecoveryCodeUser")
+  recoveryIssued          RecoveryCode[]         @relation("RecoveryCodeIssuedBy")
+  farmsCreated            Farm[]
+  unitsCreated            Unit[]
+  unitStatusChanges       UnitStatusLog[]
+  approvedTemplates       BatchTemplateVersion[]
+  verifiedProducts        Product[]
+  batchesCreated          Batch[]
+  stockingLinesCreated    StockingLine[]
+  batchAdjustmentsCreated BatchAdjustment[]
 
   @@map("app_user")
 }
@@ -447,9 +454,10 @@ model Unit {
   creator    AppUser?        @relation(fields: [createdBy], references: [id])
   statusLog  UnitStatusLog[]
   farmAccess FarmAccess[]
+  batches    Batch[]
 
   @@unique([tenantId, id])
-  /// Target of farm_access: a unit limit must belong to the farm of the same row.
+  /// Target of farm_access and batch: the unit must belong to the farm of the same row.
   @@unique([tenantId, farmId, id])
   @@index([tenantId, syncSeq])
   @@map("unit")
@@ -565,8 +573,10 @@ model Species {
   createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  breeds    Breed[]
-  templates BatchTemplate[]
+  breeds        Breed[]
+  templates     BatchTemplate[]
+  batches       Batch[]
+  stockingLines StockingLine[]
 
   @@map("species")
 }
@@ -581,6 +591,7 @@ model Breed {
 
   species   Species         @relation(fields: [speciesId], references: [id], onDelete: Restrict)
   templates BatchTemplate[]
+  batches   Batch[]
 
   @@unique([speciesId, name])
   /// Target of batch_template: the breed must belong to the species of the same row.
@@ -630,6 +641,7 @@ model BatchTemplateVersion {
   template  BatchTemplate  @relation("versions", fields: [templateId], references: [id], onDelete: Restrict)
   activeFor BatchTemplate? @relation("active")
   approver  AppUser?       @relation(fields: [approvedBy], references: [id], onDelete: Restrict)
+  batches   Batch[]
 
   @@unique([templateId, version])
   @@map("batch_template_version")
@@ -716,4 +728,181 @@ model SystemSetting {
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   @@map("system_setting")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Batches (DatabaseSchema §6, B14).
+// ---------------------------------------------------------------------------------------------------
+
+enum BatchStatus {
+  ACTIVE
+  CLOSED
+  CANCELLED
+
+  @@map("batch_status")
+}
+
+enum CultureMode {
+  SINGLE_CYCLE
+  ROLLING
+
+  @@map("culture_mode")
+}
+
+enum FundingType {
+  CASH
+  DEALER_CREDIT
+  CONTRACT
+
+  @@map("funding_type")
+}
+
+/// One production cycle in a unit (FR-BAT-01).
+model Batch {
+  id                 String      @id @db.Uuid
+  tenantId           String      @map("tenant_id") @db.Uuid
+  farmId             String      @map("farm_id") @db.Uuid
+  unitId             String      @map("unit_id") @db.Uuid
+  /// unit_id when the unit takes one active batch, else NULL: target of the partial unique index (INV-03).
+  exclusiveUnitId    String?     @map("exclusive_unit_id") @db.Uuid
+  /// BR-2612-01; given by the server, unique in the tenant.
+  code               String
+  name               String?
+  speciesId          String      @map("species_id") @db.Uuid
+  breedId            String?     @map("breed_id") @db.Uuid
+  templateVersionId  String?     @map("template_version_id") @db.Uuid
+  /// The template as it was at creation (INV-10); NULL when the species had none.
+  templateSnapshot   Json?       @map("template_snapshot")
+  status             BatchStatus @default(ACTIVE)
+  cultureMode        CultureMode @default(SINGLE_CYCLE) @map("culture_mode")
+  fundingType        FundingType @default(CASH) @map("funding_type")
+  startDate          DateTime    @map("start_date") @db.Date
+  initialQty         Int         @map("initial_qty")
+  initialAvgWeightKg Decimal?    @map("initial_avg_weight_kg") @db.Decimal(12, 3)
+  unitCost           Decimal     @map("unit_cost") @db.Decimal(15, 2)
+  /// [{ category, amount }]: transport and other placement costs (FR-BAT-02).
+  extraCosts         Json        @default("[]") @map("extra_costs")
+  supplierBatchRef   String?     @map("supplier_batch_ref")
+  notes              String?
+  closedAt           DateTime?   @map("closed_at") @db.Timestamptz
+  closeGraceUntil    DateTime?   @map("close_grace_until") @db.Timestamptz
+  version            Int         @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq            BigInt      @default(0) @map("sync_seq")
+  createdBy          String?     @map("created_by") @db.Uuid
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt          DateTime?   @map("deleted_at") @db.Timestamptz
+
+  tenant          Tenant                @relation(fields: [tenantId], references: [id])
+  unit            Unit                  @relation(fields: [tenantId, farmId, unitId], references: [tenantId, farmId, id], onDelete: Restrict)
+  species         Species               @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+  breed           Breed?                @relation(fields: [speciesId, breedId], references: [speciesId, id], onDelete: Restrict)
+  templateVersion BatchTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
+  creator         AppUser?              @relation(fields: [createdBy], references: [id])
+  stockingLines   StockingLine[]
+  adjustments     BatchAdjustment[]
+  kpi             BatchKpi?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, code])
+  @@index([tenantId, syncSeq])
+  @@index([tenantId, createdAt, id])
+  @@index([tenantId, unitId, status])
+  @@map("batch")
+}
+
+/// Fish added to a batch: restocking and polyculture lines (FR-BAT-12, -13; written from Release 1.0).
+model StockingLine {
+  id         String    @id @db.Uuid
+  tenantId   String    @map("tenant_id") @db.Uuid
+  batchId    String    @map("batch_id") @db.Uuid
+  speciesId  String    @map("species_id") @db.Uuid
+  count      Int
+  avgWeightG Decimal?  @map("avg_weight_g") @db.Decimal(10, 3)
+  sizeGrade  String?   @map("size_grade")
+  unitCost   Decimal?  @map("unit_cost") @db.Decimal(15, 2)
+  stockedOn  DateTime  @map("stocked_on") @db.Date
+  /// INITIAL or RESTOCK (CHECK in the migration).
+  kind       String
+  version    Int       @default(1)
+  syncSeq    BigInt    @default(0) @map("sync_seq")
+  createdBy  String?   @map("created_by") @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt  DateTime? @map("deleted_at") @db.Timestamptz
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id])
+  batch   Batch    @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  species Species  @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+  creator AppUser? @relation(fields: [createdBy], references: [id])
+
+  @@index([tenantId, batchId])
+  @@index([tenantId, syncSeq])
+  @@map("stocking_line")
+}
+
+/// The figures of a batch as of its last write (FR-BAT-08), for lists and sync.
+model BatchKpi {
+  batchId                String    @id @map("batch_id") @db.Uuid
+  tenantId               String    @map("tenant_id") @db.Uuid
+  asOf                   DateTime  @map("as_of") @db.Date
+  ageDays                Int       @map("age_days")
+  stage                  String?
+  population             Int
+  cumMortality           Int       @map("cum_mortality")
+  cumCulls               Int       @map("cum_culls")
+  lostUnits              Int       @map("lost_units")
+  soldUnits              Int       @map("sold_units")
+  mortalityPct           Decimal   @map("mortality_pct") @db.Decimal(7, 3)
+  livabilityPct          Decimal   @map("livability_pct") @db.Decimal(7, 3)
+  cumFeedKg              Decimal   @map("cum_feed_kg") @db.Decimal(14, 3)
+  latestAvgWeightKg      Decimal?  @map("latest_avg_weight_kg") @db.Decimal(12, 3)
+  targetAvgWeightKg      Decimal?  @map("target_avg_weight_kg") @db.Decimal(12, 3)
+  fcr                    Decimal?  @db.Decimal(14, 3)
+  fcrTarget              Decimal?  @map("fcr_target") @db.Decimal(7, 3)
+  epef                   Decimal?  @db.Decimal(14, 3)
+  sgr                    Decimal?  @db.Decimal(7, 3)
+  biomassKg              Decimal?  @map("biomass_kg") @db.Decimal(20, 3)
+  feedDaysRemaining      Decimal?  @map("feed_days_remaining") @db.Decimal(7, 1)
+  costToDate             Decimal   @map("cost_to_date") @db.Decimal(15, 2)
+  projectedProfit        Decimal?  @map("projected_profit") @db.Decimal(15, 2)
+  withdrawalBlockedUntil DateTime? @map("withdrawal_blocked_until") @db.Date
+  lastRecordDate         DateTime? @map("last_record_date") @db.Date
+  recordCompletenessPct  Decimal?  @map("record_completeness_pct") @db.Decimal(7, 3)
+  version                Int       @default(1)
+  syncSeq                BigInt    @default(0) @map("sync_seq")
+  updatedAt              DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  batch  Batch  @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, batchId])
+  @@index([tenantId, syncSeq])
+  @@map("batch_kpi")
+}
+
+/// Signed corrections with their reason (AC-13, BR-02). Append-only (deny_update trigger).
+model BatchAdjustment {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  batchId   String   @map("batch_id") @db.Uuid
+  /// CLOSE_REMAINDER, POST_CLOSE or PLACEMENT (CHECK in the migration).
+  kind      String
+  mortality Int      @default(0)
+  culls     Int      @default(0)
+  lost      Int      @default(0)
+  feedKg    Decimal  @default(0) @map("feed_kg") @db.Decimal(14, 3)
+  /// PLACEMENT only: { field: { from, to } }. Can hold unit cost: strip it without finance.view.
+  changes   Json?
+  reason    String
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @map("created_at") @db.Timestamptz
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id])
+  batch   Batch    @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  creator AppUser? @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, batchId, createdAt])
+  @@map("batch_adjustment")
 }

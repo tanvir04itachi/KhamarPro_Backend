@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.8 (28 Dec 2026) — `prisma/seed/` and `modules/catalog/` as built in B13 (1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`)))))) |
+| Version | 1.9 (28 Dec 2026) — batches module as built in B14 (1.8 (28 Dec 2026) — `prisma/seed/` and `modules/catalog/` as built in B13 (1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`))))))) |
 | Repo | `khamarpro-backend` |
 | Related | `KhamarProBackendArchitecture.md`, `CodingStandards.md` |
 
@@ -148,6 +148,7 @@ common/
 ├── auth/
 │   ├── auth.port.ts                   # AuthPort (token + membership), provided by the identity module
 │   ├── request.ts                     # AuthedRequest { principal, ctx }
+│   ├── batch-scope.port.ts            # BatchScopePort (batch → farm, unit), provided by the batches module (B14)
 │   ├── farm-scope.port.ts             # FarmScopePort (unit → farm), provided by the farms module (B12)
 │   └── index.ts                       # what feature modules import
 ├── finance/
@@ -316,44 +317,43 @@ integrations/
 
 ## 7. `src/modules/` — feature modules
 
-Every module follows the same internal layout. Example — `batches`:
+Every module follows the same internal layout. Example — `batches` (rows marked *later* come with the step that needs them):
 
 ```
 modules/batches/
-├── index.ts                           # PUBLIC API: export { BatchesService, BatchKpiService, BatchEvents, types }
+├── index.ts                           # PUBLIC API: export { BatchesModule }; more when another module needs it
 ├── batches.module.ts
 ├── controllers/
 │   ├── batches.controller.ts          # /batches, /batches/:id, /close, /adjustments
 │   └── stocking-lines.controller.ts   # R1.0
 ├── dto/
-│   ├── create-batch.dto.ts
-│   ├── update-batch.dto.ts
-│   ├── close-batch.dto.ts
+│   ├── batch.dto.ts                   # create, update, list query
+│   ├── close-batch.dto.ts             # close, adjustments
 │   ├── batch.response.ts
 │   └── batch-kpi.response.ts
 ├── services/
-│   ├── batches.service.ts             # create, update, close, adjust (txn boundaries here)
+│   ├── batches.service.ts             # create, list, get, update (txn boundaries here)
+│   ├── batch-closing.service.ts       # close, adjust
 │   ├── batch-kpi.service.ts           # refresh(batchId) → batch_kpi
-│   └── template-snapshot.service.ts
+│   └── batch-directory.service.ts     # BATCH_SCOPE_PORT: batch → farm, unit (template copy: catalog BatchTemplatesService)
 ├── domain/
-│   ├── batch.rules.ts                 # canClose, assertUnitFree, stageFor(age)
-│   └── batch-code.ts                  # BR-YYMM-NN generator
+│   ├── batch.rules.ts                 # closing, corrections, grace days
+│   ├── batch-kpis.ts                  # computeKpis: pure, on the shared formulas
+│   └── batch-code.ts                  # BR-YYMM-NN
 ├── repositories/
 │   ├── batches.repository.ts
-│   └── batch-kpi.repository.ts
-├── sync/
+│   └── batch-kpi.repository.ts        # batch_kpi, batch_adjustment
+├── sync/                               # later (B18)
 │   └── batch.sync-handler.ts          # implements SyncEntityHandler; calls BatchesService
-├── events/
+├── events/                             # later
 │   ├── batch-created.event.ts
 │   └── batch-closed.event.ts
-├── listeners/
+├── listeners/                          # later (B15)
 │   └── on-daily-record-saved.listener.ts   # → enqueue KPI refresh
 ├── processors/                         # worker-side BullMQ processors owned by this module
 │   └── kpi-refresh.processor.ts
 └── __tests__/
-    ├── batches.service.spec.ts
-    ├── batch.rules.spec.ts
-    └── batches.repository.int-spec.ts
+    └── batches.rules.spec.ts          # database and HTTP tests: test/integration, test/e2e
 ```
 
 Full module list:
