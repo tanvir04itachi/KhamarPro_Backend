@@ -75,6 +75,9 @@ model Tenant {
   invitations   Invitation[]
   accessGrants  AccessGrant[]
   recoveryCodes RecoveryCode[]
+  farms         Farm[]
+  units         Unit[]
+  unitStatusLog UnitStatusLog[]
 
   @@map("tenant")
 }
@@ -99,15 +102,18 @@ model AppUser {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  memberships        Membership[]   @relation("MembershipUser")
-  invitedMemberships Membership[]   @relation("MembershipInvitedBy")
+  memberships        Membership[]    @relation("MembershipUser")
+  invitedMemberships Membership[]    @relation("MembershipInvitedBy")
   invitationsCreated Invitation[]
   devices            Device[]
   refreshTokens      RefreshToken[]
-  accessGrants       AccessGrant[]  @relation("AccessGrantGrantee")
-  grantsCreated      AccessGrant[]  @relation("AccessGrantCreatedBy")
-  recoveryCodes      RecoveryCode[] @relation("RecoveryCodeUser")
-  recoveryIssued     RecoveryCode[] @relation("RecoveryCodeIssuedBy")
+  accessGrants       AccessGrant[]   @relation("AccessGrantGrantee")
+  grantsCreated      AccessGrant[]   @relation("AccessGrantCreatedBy")
+  recoveryCodes      RecoveryCode[]  @relation("RecoveryCodeUser")
+  recoveryIssued     RecoveryCode[]  @relation("RecoveryCodeIssuedBy")
+  farmsCreated       Farm[]
+  unitsCreated       Unit[]
+  unitStatusChanges  UnitStatusLog[]
 
   @@map("app_user")
 }
@@ -143,16 +149,18 @@ model FarmAccess {
   id           String   @id @db.Uuid
   tenantId     String   @map("tenant_id") @db.Uuid
   membershipId String   @map("membership_id") @db.Uuid
-  /// FK to farm is added in B12.
   farmId       String   @map("farm_id") @db.Uuid
-  /// FK to unit is added in B12.
+  /// null = the whole farm.
   unitId       String?  @map("unit_id") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   tenant     Tenant     @relation(fields: [tenantId], references: [id])
   membership Membership @relation(fields: [tenantId, membershipId], references: [tenantId, id], onDelete: Cascade)
+  farm       Farm       @relation(fields: [tenantId, farmId], references: [tenantId, id])
+  unit       Unit?      @relation(fields: [tenantId, farmId, unitId], references: [tenantId, farmId, id])
 
   @@index([tenantId, membershipId])
+  @@index([tenantId, farmId])
   @@map("farm_access")
 }
 
@@ -187,7 +195,7 @@ model AccessGrant {
   granteeUserId String    @map("grantee_user_id") @db.Uuid
   /// VET only for now (CHECK in the migration).
   role          Role      @default(VET)
-  /// Farms the grantee may see; FK to farm is added in B12.
+  /// Farms the grantee may see; checked by the service (an array has no FK).
   farmIds       String[]  @default([]) @map("farm_ids") @db.Uuid
   expiresAt     DateTime  @map("expires_at") @db.Timestamptz
   revokedAt     DateTime? @map("revoked_at") @db.Timestamptz
@@ -320,4 +328,146 @@ model LoginAttempt {
 
   @@index([kind, ip, createdAt])
   @@map("login_attempt")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Farms and units (DatabaseSchema §4, B12). farm and unit are syncable: the sync_bump trigger sets
+// sync_seq, version and updated_at on every write.
+// ---------------------------------------------------------------------------------------------------
+
+enum FarmType {
+  POULTRY
+  FISH
+  MIXED
+
+  @@map("farm_type")
+}
+
+enum UnitType {
+  SHED
+  POND
+  GHER
+
+  @@map("unit_type")
+}
+
+enum UnitStatus {
+  EMPTY
+  PREPARING
+  ACTIVE
+  CLEANING
+  RESTING
+  MAINTENANCE
+
+  @@map("unit_status")
+}
+
+enum AreaUnit {
+  DECIMAL
+  BIGHA
+  SQFT
+  SQM
+  HECTARE
+
+  @@map("area_unit")
+}
+
+/// A physical site with units (FR-FRM-01).
+model Farm {
+  id            String    @id @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  name          String
+  type          FarmType
+  address       String?
+  district      String
+  upazila       String
+  unionName     String?   @map("union_name")
+  /// Both or neither (CHECK in the migration).
+  geoLat        Decimal?  @map("geo_lat") @db.Decimal(9, 6)
+  geoLng        Decimal?  @map("geo_lng") @db.Decimal(9, 6)
+  /// [{ authority: DLS | DOF, number, expiresOn }] (FR-FRM-11)
+  registrations Json      @default("[]")
+  /// { type: GENERATOR | IPS | SOLAR | NONE, capacityKva } (FR-FRM-12)
+  powerBackup   Json?     @map("power_backup")
+  /// E.164 (CHECK in the migration).
+  contactMobile String?   @map("contact_mobile") @db.VarChar(16)
+  /// ACTIVE only for now (CHECK in the migration).
+  status        String    @default("ACTIVE")
+  version       Int       @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq       BigInt    @default(0) @map("sync_seq")
+  createdBy     String?   @map("created_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
+
+  tenant     Tenant       @relation(fields: [tenantId], references: [id])
+  creator    AppUser?     @relation(fields: [createdBy], references: [id])
+  units      Unit[]
+  farmAccess FarmAccess[]
+
+  /// Target of the composite FKs of unit and farm_access, so neither can point into another tenant.
+  @@unique([tenantId, id])
+  @@index([tenantId, syncSeq])
+  @@map("farm")
+}
+
+/// A shed, pond or gher (FR-FRM-02..05).
+model Unit {
+  id                         String     @id @db.Uuid
+  tenantId                   String     @map("tenant_id") @db.Uuid
+  farmId                     String     @map("farm_id") @db.Uuid
+  name                       String
+  type                       UnitType
+  /// Birds or fish; always set for a shed (CHECK in the migration).
+  capacity                   Int?
+  /// As the farmer entered it…
+  areaValue                  Decimal    @map("area_value") @db.Decimal(12, 3)
+  areaUnit                   AreaUnit   @map("area_unit")
+  /// …and normalised (FR-FRM-03), with the tenant's bigha at the time of entry.
+  areaSqm                    Decimal    @map("area_sqm") @db.Decimal(14, 3)
+  depthM                     Decimal?   @map("depth_m") @db.Decimal(6, 2)
+  waterSource                String?    @map("water_source")
+  status                     UnitStatus @default(EMPTY)
+  allowMultipleActiveBatches Boolean    @default(false) @map("allow_multiple_active_batches")
+  /// Asia/Dhaka date the unit last left ACTIVE (FR-FRM-05).
+  lastCycleEnd               DateTime?  @map("last_cycle_end") @db.Date
+  version                    Int        @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq                    BigInt     @default(0) @map("sync_seq")
+  createdBy                  String?    @map("created_by") @db.Uuid
+  createdAt                  DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                  DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  deletedAt                  DateTime?  @map("deleted_at") @db.Timestamptz
+
+  tenant     Tenant          @relation(fields: [tenantId], references: [id])
+  farm       Farm            @relation(fields: [tenantId, farmId], references: [tenantId, id])
+  creator    AppUser?        @relation(fields: [createdBy], references: [id])
+  statusLog  UnitStatusLog[]
+  farmAccess FarmAccess[]
+
+  @@unique([tenantId, id])
+  /// Target of farm_access: a unit limit must belong to the farm of the same row.
+  @@unique([tenantId, farmId, id])
+  @@index([tenantId, syncSeq])
+  @@map("unit")
+}
+
+/// Every status change of a unit. Append-only (deny_update trigger).
+model UnitStatusLog {
+  id         String     @id @db.Uuid
+  tenantId   String     @map("tenant_id") @db.Uuid
+  unitId     String     @map("unit_id") @db.Uuid
+  fromStatus UnitStatus @map("from_status")
+  toStatus   UnitStatus @map("to_status")
+  note       String?
+  changedBy  String?    @map("changed_by") @db.Uuid
+  changedAt  DateTime   @map("changed_at") @db.Timestamptz
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id])
+  unit    Unit     @relation(fields: [tenantId, unitId], references: [tenantId, id])
+  changer AppUser? @relation(fields: [changedBy], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, unitId, changedAt])
+  @@map("unit_status_log")
 }

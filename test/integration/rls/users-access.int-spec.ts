@@ -65,6 +65,14 @@ describe('Users and access tables (B11) as khamar_app', () => {
       user_id: WORKER,
       role: 'WORKER',
     });
+    await insertRow(admin, 'farm', {
+      id: FARM,
+      tenant_id: TENANT_A,
+      name: 'Farm',
+      type: 'POULTRY',
+      district: 'Gazipur',
+      upazila: 'Sreepur',
+    });
     await insertRow(admin, 'farm_access', {
       id: uuid7(),
       tenant_id: TENANT_A,
