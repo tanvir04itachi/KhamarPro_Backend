@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4 (26 Dec 2026) — **no Docker**: native PostgreSQL 18 + Memurai, `npm run db:setup`, integration tests on throwaway local databases; the hosted prototype mode (`APP_ENV=prototype`, `OTP_MODE`, Supabase storage settings) is removed from the code and kept only as part of the deferred hosting plan (1.3, 26 Dec 2026: **local build only**: no hosting, no deploy; GitHub stores the full source and runs no workflows (`GitWorkflow.md` A0). §1–§3 apply now; §4–§10 are deferred until hosting starts; 1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: free-tier prototype) |
+| Version | 1.5 (28 Dec 2026) — `db:seed` as built in B13 (1.4 (26 Dec 2026) — **no Docker**: native PostgreSQL 18 + Memurai, `npm run db:setup`, integration tests on throwaway local databases; the hosted prototype mode (`APP_ENV=prototype`, `OTP_MODE`, Supabase storage settings) is removed from the code and kept only as part of the deferred hosting plan (1.3, 26 Dec 2026: **local build only**: no hosting, no deploy; GitHub stores the full source and runs no workflows (`GitWorkflow.md` A0). §1–§3 apply now; §4–§10 are deferred until hosting starts; 1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: free-tier prototype)) |
 | Source | SRS §2.4, §6.2, NFR-MNT-02/03, §10.2 |
 | Environments now | `local` (your machine: native PostgreSQL 18 and Memurai, no Docker) and `test` (local check run; integration tests use throwaway databases on the same PostgreSQL). There is no hosted environment. |
 | Deferred | `prototype` (Render + Supabase, free; its code is not in the repo now and is added when hosting starts) and `staging` / `production` (paid). Plans kept in §4–§10 and `../FreeTierDeployment.md`. `APP_ENV` accepts `local`, `test` and `production` (the launch target, validated strictly). |
@@ -34,7 +34,7 @@ cp .env.example .env                     # set DATABASE_ADMIN_URL to the postgre
 ./scripts/gen-jwt-keys.sh                # writes keys/jwt-private.pem, keys/jwt-public.pem (gitignored)
 npm run db:setup                         # once: roles khamar_owner + khamar_app, database, extensions
 npm run db:migrate                       # prisma migrate deploy (as the DB owner role)
-npm run db:seed                          # catalog + placeholder plans + dev demo tenant
+npm run db:seed                          # catalog placeholders (local only; plans and a demo tenant join later)
 npm run start:dev                        # api + worker + scheduler in one process on http://localhost:3000
 ```
 Swagger UI: `http://localhost:3000/docs`.
@@ -74,7 +74,7 @@ Add the web origin to `CORS_ORIGINS` only if something calls the API directly in
 | `db:setup` | `tsx scripts/db-setup.ts` (one-time roles, database and extensions; §1.3) |
 | `db:migrate` | `prisma migrate deploy` |
 | `db:migrate:dev` | `prisma migrate dev` |
-| `db:seed` | `tsx prisma/seed/index.ts` |
+| `db:seed` | `tsx prisma/seed/index.ts` (catalog; local only, safe to run again) |
 | `db:reset` | drop + migrate + seed (local only; refuses unless `APP_ENV=local`) |
 | `openapi:export` | export `openapi.json` for the web and mobile type generators |
 | `boot:check` | `bash scripts/boot-check.sh` |

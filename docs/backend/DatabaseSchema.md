@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026))))) |
+| Version | 1.8 (28 Dec 2026) — §5 catalog tables as built in B13 (1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026)))))) |
 | Engine | PostgreSQL 18 installed natively on the developer's machine now (migrations stay compatible with 17); **Supabase Free** when hosting starts (same major version) (extensions: `pgcrypto`, `citext`, `pg_trgm`, `btree_gist`; `pg_partman` only at launch, §20) |
 | Source | SRS §7, §10.5; `../DomainModelAndBusinessRules.md` |
 | ORM | Prisma 6 (`prisma/schema.prisma`, `url = DATABASE_URL` (app role), `directUrl = DATABASE_MIGRATION_URL` (owner role); on Supabase later these are the transaction and session poolers); RLS and triggers in raw SQL inside migrations |
@@ -303,6 +303,14 @@ Append-only: `id, tenant_id, unit_id, from_status, to_status, note, changed_by, 
 | `feature_flag` | key, enabled, rollout jsonb |
 
 Catalog changes bump `catalog_version` (row in `system_setting`) so mobile refetches.
+
+### As built (B13)
+- Built: `species`, `breed`, `batch_template`, `batch_template_version`, `symptom`, `mortality_cause`, `product`, `unit_conversion`, `alert_rule_default` and `system_setting (key PK, value jsonb)`, all with `created_at` (not `system_setting`) and `updated_at`. `restricted_substance`, `water_range`, `feed_table`, `heat_threshold`, `knowledge_article` and `feature_flag` come with the steps that use them.
+- `species` has a `category` and a `species_group` (`POULTRY`, `FISH`). `symptom` and `alert_rule_default` use `species_group` in place of `species_category` (NULL in `alert_rule_default`: every species). `symptom` also has a `severity`.
+- `batch_template.active_version` is a foreign key to an existing version (NULL: not offered). `batch_template_version` also has `source`. `APPROVED` needs `approved_by`, `approved_at` and `effective_from` (CHECK).
+- `product.withdrawal_verified` needs `withdrawal_days`, `verified_by` and `verified_at` (CHECK, FR-HLT-18).
+- `unit_conversion (from_unit, to_unit, region)` and `alert_rule_default (type, species_group)` are unique with `NULLS NOT DISTINCT`.
+- RLS: everyone reads; `SUPER_ADMIN` and `EXPERT_REVIEWER` write. The trigger `bump_catalog` moves `catalog_version` once per transaction that changes a row, and an update that changes nothing does not count.
 
 ---
 

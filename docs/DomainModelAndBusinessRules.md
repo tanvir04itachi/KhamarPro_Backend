@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.0 (SRS-aligned baseline, 15 Dec 2026) |
+| Version | 1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026)) |
 | Source | SRS v1.0 §1.4, §7, §8 and the consolidated domain requirements |
 | Used by | Backend (source of truth for computed values), Mobile (local recomputation for instant feedback), Web (display only) |
 
@@ -50,6 +50,9 @@ UnitType          SHED | POND | GHER
 UnitStatus        EMPTY | PREPARING | ACTIVE | CLEANING | RESTING | MAINTENANCE
 AreaUnit          DECIMAL | BIGHA | SQFT | SQM | HECTARE
 SpeciesCategory   BROILER | SONALI | LAYER | DUCK | QUAIL | FISH | SHRIMP
+SpeciesGroup      POULTRY | FISH (SHRIMP belongs to FISH)
+TemplateStatus    DRAFT | SUBMITTED | APPROVED | RETIRED
+ScheduleItemType  VACCINATION | TREATMENT | SAMPLING | CHECK
 BatchStatus       ACTIVE | CLOSED | CANCELLED
 CultureMode       SINGLE_CYCLE | ROLLING
 FundingType       CASH | DEALER_CREDIT | CONTRACT

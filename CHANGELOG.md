@@ -4,6 +4,13 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B13 catalog and seed (28 Dec 2026)
+
+- `/catalog/*` (read only, any signed-in user): version, species with breeds, batch templates, symptoms, mortality causes, products, unit conversions and alert defaults. The catalog version is the `ETag`; `If-None-Match` answers 304.
+- Migration `20261228120000_catalog`: nine catalog tables and `system_setting`. Everyone reads; only `SUPER_ADMIN` and `EXPERT_REVIEWER` write; every change moves `catalog_version`.
+- `npm run db:seed` (local only, safe to run again): placeholder catalog. The broiler and Sonali templates are `DRAFT` and not expert-reviewed; no product has a withdrawal period yet. `db:reset` now seeds too.
+- `@khamarpro/shared` 0.6.0: `SpeciesGroup`, `speciesGroupOf`, `TemplateStatus`, `ScheduleItemType`.
+
 ### Added — B12 farms and units (28 Dec 2026)
 
 - `/farms` and `/farms/{farmId}`: create and delete by the owner, edit by the owner and managers; delete is soft, takes the units with it and is refused while a unit is active.
