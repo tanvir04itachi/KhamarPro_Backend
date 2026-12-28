@@ -92,6 +92,26 @@ const batchRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>
 const newBatch = async (ctx: RlsFactoryContext): Promise<string> =>
   ctx.insert('batch', { tenant_id: ctx.tenantId, ...(await batchRow(ctx)) });
 
+const entryRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => ({
+  id: uuid7(),
+  batch_id: await newBatch(ctx),
+  record_date: '2026-12-02',
+  mortality: 2,
+  source: 'WEB',
+  device_id: uuid7(),
+  entered_by: await newUser(ctx),
+  is_late: true,
+  late_reason: 'Test',
+  late_approval_status: 'PENDING',
+});
+
+/** An entry in the database, with the keys its child rows repeat. */
+const newEntry = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => {
+  const row = await entryRow(ctx);
+  await ctx.insert('daily_record_entry', { tenant_id: ctx.tenantId, ...row });
+  return row;
+};
+
 /** Table name → factory. */
 export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
   membership: async (ctx) => ({ id: uuid7(), user_id: await newUser(ctx), role: 'WORKER' }),
@@ -139,6 +159,54 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
     reason: 'Test',
     created_at: new Date(),
   }),
+  daily_record_entry: entryRow,
+  daily_record: async (ctx) => ({
+    batch_id: await newBatch(ctx),
+    record_date: '2026-12-02',
+    mortality: 2,
+    culls: 0,
+    feed_kg: '62.5',
+    entry_count: 1,
+    conflict_flag: false,
+  }),
+  mortality_detail: async (ctx) => {
+    const entry = await newEntry(ctx);
+    return {
+      id: uuid7(),
+      batch_id: entry['batch_id'],
+      record_date: entry['record_date'],
+      entry_id: entry['id'],
+      cause_id: await ctx.insertPlatform('mortality_cause', {
+        id: uuid7(),
+        code: `TEST_${randomBytes(6).toString('hex').toUpperCase()}`,
+        name_bn: 'পরীক্ষা',
+        name_en: 'Test',
+      }),
+      count: 1,
+      created_by: entry['entered_by'],
+      created_at: new Date(),
+    };
+  },
+  daily_record_revision: async (ctx) => {
+    const entry = await newEntry(ctx);
+    return {
+      id: uuid7(),
+      entry_id: entry['id'],
+      changes: { mortality: { from: 2, to: 1 } },
+      changed_by: entry['entered_by'],
+      changed_at: new Date(),
+    };
+  },
+  late_entry_approval: async (ctx) => {
+    const entry = await newEntry(ctx);
+    return {
+      id: uuid7(),
+      entry_id: entry['id'],
+      batch_id: entry['batch_id'],
+      status: 'PENDING',
+      requested_by: entry['entered_by'],
+    };
+  },
   invitation: () =>
     Promise.resolve({
       id: uuid7(),

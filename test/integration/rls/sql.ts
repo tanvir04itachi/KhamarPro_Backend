@@ -5,8 +5,9 @@ export type Queryable = Pick<TxClient, '$queryRawUnsafe'>;
 
 export const ident = (name: string): string => `"${name.replace(/"/g, '""')}"`;
 
-/** Every table is keyed by `id`, but a one-row-per-batch table by its batch. */
-export const keyColumn = (table: string): string => (table === 'batch_kpi' ? 'batch_id' : 'id');
+/** Every table is keyed by `id`, but the figures and days of a batch by the batch. */
+export const keyColumn = (table: string): string =>
+  table === 'batch_kpi' || table === 'daily_record' ? 'batch_id' : 'id';
 
 /**
  * INSERT … RETURNING its key with every value cast to its column type. Raw-query parameters reach Postgres
