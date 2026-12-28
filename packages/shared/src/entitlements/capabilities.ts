@@ -45,6 +45,7 @@ const names = [
   'supplier.delete',
   'finance.view',
   'finance.view_settlement',
+  'user.view',
   'user.manage',
   'billing.view',
   'billing.manage',
@@ -103,6 +104,7 @@ const FARM_MATRIX: Matrix = {
     'expense.manage',
     'supplier.view',
     'supplier.manage',
+    'user.view',
     'audit.view',
   ],
   // Workers see their assigned farms and batches to record against them; never money (AC-12).

@@ -70,9 +70,11 @@ model Tenant {
   createdAt            DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  memberships Membership[]
-  farmAccess  FarmAccess[]
-  invitations Invitation[]
+  memberships   Membership[]
+  farmAccess    FarmAccess[]
+  invitations   Invitation[]
+  accessGrants  AccessGrant[]
+  recoveryCodes RecoveryCode[]
 
   @@map("tenant")
 }
@@ -102,6 +104,10 @@ model AppUser {
   invitationsCreated Invitation[]
   devices            Device[]
   refreshTokens      RefreshToken[]
+  accessGrants       AccessGrant[]  @relation("AccessGrantGrantee")
+  grantsCreated      AccessGrant[]  @relation("AccessGrantCreatedBy")
+  recoveryCodes      RecoveryCode[] @relation("RecoveryCodeUser")
+  recoveryIssued     RecoveryCode[] @relation("RecoveryCodeIssuedBy")
 
   @@map("app_user")
 }
@@ -172,6 +178,51 @@ model Invitation {
 
   @@index([tenantId, mobile])
   @@map("invitation")
+}
+
+/// Time-limited, revocable access for a consultant who is not a member (FR-USR-06, B11).
+model AccessGrant {
+  id            String    @id @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  granteeUserId String    @map("grantee_user_id") @db.Uuid
+  /// VET only for now (CHECK in the migration).
+  role          Role      @default(VET)
+  /// Farms the grantee may see; FK to farm is added in B12.
+  farmIds       String[]  @default([]) @map("farm_ids") @db.Uuid
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz
+  createdBy     String?   @map("created_by") @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id])
+  grantee AppUser  @relation("AccessGrantGrantee", fields: [granteeUserId], references: [id])
+  creator AppUser? @relation("AccessGrantCreatedBy", fields: [createdBy], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, granteeUserId])
+  @@index([granteeUserId])
+  @@map("access_grant")
+}
+
+/// A one-time login code the owner issues to a member who cannot receive SMS (FR-USR-08, B11).
+model RecoveryCode {
+  id        String    @id @db.Uuid
+  tenantId  String    @map("tenant_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  issuedBy  String    @map("issued_by") @db.Uuid
+  /// HMAC-SHA256 of the user id and the code, keyed with OTP_PEPPER.
+  codeHash  String    @map("code_hash")
+  /// 10 minutes after issue.
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz
+  usedAt    DateTime? @map("used_at") @db.Timestamptz
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id])
+  user   AppUser @relation("RecoveryCodeUser", fields: [userId], references: [id])
+  issuer AppUser @relation("RecoveryCodeIssuedBy", fields: [issuedBy], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([tenantId])
+  @@map("recovery_code")
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -257,4 +308,16 @@ model RefreshToken {
   @@index([deviceId])
   @@index([userId])
   @@map("refresh_token")
+}
+
+/// One recovery-code redemption attempt, for the per-IP limit (APIEndpoint §35). Platform table.
+model LoginAttempt {
+  id        String   @id @db.Uuid
+  /// RECOVERY (CHECK in the migration).
+  kind      String   @db.VarChar(16)
+  ip        String?  @db.VarChar(45)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([kind, ip, createdAt])
+  @@map("login_attempt")
 }

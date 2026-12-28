@@ -19,6 +19,14 @@ export interface TenantSummary {
   readonly role: Role;
 }
 
+export interface NewUser {
+  readonly userId: string;
+  readonly mobile: string;
+  readonly name: string;
+  readonly language: 'bn' | 'en';
+  readonly numerals: 'BN' | 'LATN';
+}
+
 export interface NewAccount {
   readonly userId: string;
   readonly mobile: string;
@@ -53,6 +61,45 @@ export class UsersRepository {
     return db.appUser.findUnique({ where: { id }, select: USER_SELECT });
   }
 
+  /**
+   * Counts one failed login (FR-USR-04). The fifth failure in a row locks the account and restarts the
+   * count; one statement, so concurrent failures cannot skip the lock. Returns the lock, if any.
+   */
+  async recordFailure(db: TxClient, userId: string, max: number, lockUntil: Date): Promise<Date | null> {
+    const rows = await db.$queryRaw<{ locked_until: Date | null }[]>`
+      UPDATE app_user
+         SET failed_login_count = CASE WHEN failed_login_count + 1 >= ${max} THEN 0
+                                       ELSE failed_login_count + 1 END,
+             locked_until = CASE WHEN failed_login_count + 1 >= ${max} THEN ${lockUntil}
+                                 ELSE locked_until END
+       WHERE id = ${userId}::uuid
+       RETURNING locked_until`;
+    const until = rows[0]?.locked_until ?? null;
+    return until && until.getTime() === lockUntil.getTime() ? until : null;
+  }
+
+  /** A successful login clears the failure count and any expired lock. */
+  async resetFailures(db: TxClient, userId: string): Promise<void> {
+    await db.appUser.updateMany({
+      where: { id: userId, OR: [{ failedLoginCount: { gt: 0 } }, { lockedUntil: { not: null } }] },
+      data: { failedLoginCount: 0, lockedUntil: null },
+    });
+  }
+
+  /** A user without a tenant of their own (an invitee signing up, B11). Auth service context. */
+  async createUser(db: TxClient, user: NewUser): Promise<UserRow> {
+    return db.appUser.create({
+      data: {
+        id: user.userId,
+        mobile: user.mobile,
+        name: user.name,
+        language: user.language,
+        prefs: { numerals: user.numerals },
+      },
+      select: USER_SELECT,
+    });
+  }
+
   /** Tenants of the user's ACTIVE memberships in ACTIVE tenants; needs app.user_id = the user. */
   async activeTenants(db: TxClient, userId: string): Promise<TenantSummary[]> {
     const rows = await db.membership.findMany({
@@ -76,16 +123,7 @@ export class UsersRepository {
         dataOwnershipVersion: account.dataOwnershipVersion,
       },
     });
-    const user = await db.appUser.create({
-      data: {
-        id: account.userId,
-        mobile: account.mobile,
-        name: account.name,
-        language: account.language,
-        prefs: { numerals: account.numerals },
-      },
-      select: USER_SELECT,
-    });
+    const user = await this.createUser(db, account);
     await db.membership.create({
       data: {
         id: account.membershipId,

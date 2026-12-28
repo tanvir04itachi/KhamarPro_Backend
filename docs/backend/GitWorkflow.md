@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.7 (27 Dec 2026) — B10 marked done; two commit headers start with "add" (commitlint refuses a capital letter) (1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting))) |
+| Version | 1.8 (27 Dec 2026) — B11 marked done with the commits as made (the planned recovery-code header was over 72 characters) and what B11 leaves out (1.7 (27 Dec 2026) — B10 marked done; two commit headers start with "add" (commitlint refuses a capital letter) (1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting)))) |
 | Repo | `khamarpro-backend` |
 | Companion files | `Frontend/GitWorkflow.md`, `MobileApp/GitWorkflow.md` (same conventions, different steps) |
 
@@ -324,8 +324,9 @@ At milestone M1 a tester can log in and set up a farm on the local stack.
 
 ### B11 — Users, invitations, lockout, recovery
 - **Branch:** `feature/b11-users-invitations`
-- **Commits:** `feat(tenancy): /me, /me/tenants, /me/permissions` · `feat(tenancy): invite, accept, deactivate users, revoke devices` · `feat(identity): account lockout after 5 failures` · `feat(identity): owner-issued recovery codes (voice OTP adapter interface only; provider at launch)` · `feat(tenancy): consultant access grants`
+- **Commits:** `db(tenancy): access_grant, recovery_code, login_attempt with RLS` · `feat(identity): lockout, recovery codes and voice OTP port` · `feat(tenancy): me, team, invitations and access grants` · `test(tenancy): e2e for users, invitations, recovery and grants` · `docs: users, invitations, lockout and recovery (B11)`
 - **Refs:** FR-USR-03–06, 08; AC-22
+- **Done 27 Dec 2026** (PROJECT_LOG Entry 34). Invited numbers without an account join through `POST /invitations/{token}/signup`; access grants need an existing account; the recovery IP limit is counted in Postgres (`login_attempt`). Not in B11: `PATCH /users/{userId}`, `POST /me/push-tokens`, the `/tenant` endpoints, `/auth/otp/voice` (provider at launch), dealer/agent-assisted recovery (consent module), audit entries (B41); `unitIds` in invitations and farm id checks wait for units and farms (B12).
 
 ### B12 — Farms and units
 - **Branch:** `feature/b12-farms-units`

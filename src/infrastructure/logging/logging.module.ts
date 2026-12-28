@@ -2,7 +2,7 @@ import { type DynamicModule, Module, RequestMethod } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 
 import { type AppConfig } from '../../config/configuration';
-import { censor, REDACT_PATHS } from './redaction';
+import { censor, REDACT_PATHS, redactUrl } from './redaction';
 import { requestIdFor } from './request-id';
 
 /** JSON logs with request ID and PII redaction (KhamarProBackendArchitecture §3, CodingStandards §7). */
@@ -24,7 +24,7 @@ export class LoggingModule {
               req: (req: { id: unknown; method: unknown; url: unknown }) => ({
                 id: req.id,
                 method: req.method,
-                url: req.url,
+                url: redactUrl(req.url),
               }),
             },
           },

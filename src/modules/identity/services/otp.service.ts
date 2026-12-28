@@ -16,7 +16,9 @@ import {
   otpRetryAfterSec,
   otpUsability,
 } from '../domain/otp.rules';
+import { isLocked, LOCKOUT_MAX_FAILURES, lockDetails, lockedUntilAfter } from '../domain/lockout.rules';
 import { OtpRepository } from '../repositories/otp.repository';
+import { UsersRepository } from '../repositories/users.repository';
 import { generateOtpCode, hashOtp, sameDigest } from '../security/codes';
 
 export const AUTH_CONTEXT: DbContext = { tenantId: null, userId: null, role: AUTH_DB_ROLE };
@@ -26,6 +28,11 @@ export const DEV_FIXED_OTP = '123456';
 
 /** Only reachable in local and test: production refuses an OTP_PEPPER under 16 characters. */
 const LOCAL_PEPPER = 'khamarpro-local-otp-pepper';
+
+/** The HMAC key for OTP and recovery-code hashes. */
+export function otpPepper(config: AppConfig): string {
+  return config.env.OTP_PEPPER ?? LOCAL_PEPPER;
+}
 
 export interface OtpRequestInput {
   readonly mobile: string;
@@ -47,13 +54,15 @@ export interface VerifiedOtp {
 
 type VerifyOutcome =
   | { readonly ok: true; readonly otp: VerifiedOtp }
-  | { readonly ok: false; readonly code: 'OTP_INVALID' | 'OTP_EXPIRED' };
+  | { readonly ok: false; readonly code: 'OTP_INVALID' | 'OTP_EXPIRED' }
+  | { readonly ok: false; readonly code: 'ACCOUNT_LOCKED'; readonly until: Date };
 
 /**
  * OTP request and verification (FR-USR-01, NFR-SEC-01; SecurityAndAccessControl §2.1). The answer to
  * a request is the same for registered and new numbers. Limits: one OTP per number per 60 s, 3 per
  * number per 10 min, 10 per IP per hour (APIEndpoint §35), counted from otp_request so they survive
- * restarts; 5 wrong codes end an OTP.
+ * restarts; 5 wrong codes end an OTP. A wrong code for a registered number also counts towards the
+ * account lockout (FR-USR-04): 5 in a row lock the account for 15 minutes.
  */
 @Injectable()
 export class OtpService {
@@ -62,11 +71,12 @@ export class OtpService {
   constructor(
     private readonly db: TenantPrismaService,
     private readonly otps: OtpRepository,
+    private readonly users: UsersRepository,
     @Inject(SMS_PORT) private readonly sms: SmsPort,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {
-    this.pepper = config.env.OTP_PEPPER ?? LOCAL_PEPPER;
+    this.pepper = otpPepper(config);
   }
 
   async requestOtp(input: OtpRequestInput): Promise<OtpIssued> {
@@ -121,6 +131,7 @@ export class OtpService {
   /**
    * Checks a code for a LOGIN or SIGNUP OTP and consumes it. A wrong code is counted even though the
    * call fails: the outcome is decided inside the transaction and the error thrown after commit.
+   * A locked account gets ACCOUNT_LOCKED before its code is looked at, and the OTP stays unused.
    */
   async verifyOtp(otpRequestId: string, code: string): Promise<VerifiedOtp> {
     const now = this.clock.now();
@@ -131,13 +142,24 @@ export class OtpService {
       const usability = otpUsability(otp, now);
       if (usability === 'USED_UP') return { ok: false, code: 'OTP_INVALID' };
       if (usability === 'EXPIRED') return { ok: false, code: 'OTP_EXPIRED' };
+      const user = await this.users.findByMobile(tx, otp.mobile);
+      if (user?.lockedUntil && isLocked(user.lockedUntil, now)) {
+        return { ok: false, code: 'ACCOUNT_LOCKED', until: user.lockedUntil };
+      }
       if (!sameDigest(otp.codeHash, hashOtp(this.pepper, otp.id, code))) {
         await this.otps.recordWrongCode(tx, otp.id);
-        return { ok: false, code: 'OTP_INVALID' };
+        const until = user
+          ? await this.users.recordFailure(tx, user.id, LOCKOUT_MAX_FAILURES, lockedUntilAfter(now))
+          : null;
+        return until ? { ok: false, code: 'ACCOUNT_LOCKED', until } : { ok: false, code: 'OTP_INVALID' };
       }
       await this.otps.consume(tx, otp.id, now);
+      if (user) await this.users.resetFailures(tx, user.id);
       return { ok: true, otp: { otpRequestId: otp.id, mobile: otp.mobile } };
     });
+    if (!outcome.ok && outcome.code === 'ACCOUNT_LOCKED') {
+      throw new DomainError('ACCOUNT_LOCKED', lockDetails(outcome.until));
+    }
     if (!outcome.ok) {
       throw new DomainError(outcome.code, [
         { field: 'code', issue: 'rejected', maxAttempts: OTP_MAX_ATTEMPTS },

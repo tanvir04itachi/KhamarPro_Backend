@@ -23,10 +23,16 @@ export function toFarmAccess(role: string, rows: readonly FarmAccessRow[]): Farm
   return { all: false, farms };
 }
 
+/** A grant opens whole farms; it never carries unit limits. */
+export function grantFarmAccess(farmIds: readonly string[]): FarmAccess {
+  return { all: false, farms: new Map(farmIds.map((id) => [id.toLowerCase(), 'ALL' as const])) };
+}
+
 /**
  * The AuthPort for the guards (SecurityAndAccessControl §2.3, §4): verifies the access token, refuses
  * a session that was ended (deactivated user, revoked device, revoked refresh family) and loads the
- * active membership with its farm access for X-Tenant-Id.
+ * active membership with its farm access for X-Tenant-Id. Without a membership, an active consultant
+ * access grant (B11) lets the grantee in with the grant's role and farms and no finance.
  */
 @Injectable()
 export class AccessService implements AuthPort {
@@ -49,7 +55,19 @@ export class AccessService implements AuthPort {
   async membership(principal: Principal, tenantId: string): Promise<TenantMember | null> {
     return this.tx.run({ tenantId: null, userId: principal.userId, role: null }, async (db) => {
       const m = await this.access.activeMembership(db, principal.userId, tenantId);
-      if (!m) return null;
+      if (!m) {
+        const g = await this.access.activeGrant(db, principal.userId, tenantId, this.clock.now());
+        if (!g) return null;
+        await db.$executeRaw`SELECT set_config('app.tenant_id', ${g.tenantId}, true),
+                                    set_config('app.role', ${g.role}, true)`;
+        return {
+          tenantId: g.tenantId,
+          tenantType: g.tenantType,
+          role: g.role,
+          canViewFinance: false,
+          farmAccess: grantFarmAccess(g.farmIds),
+        };
+      }
       // Only now, with the membership proven, may this transaction read the tenant's rows.
       await db.$executeRaw`SELECT set_config('app.tenant_id', ${m.tenantId}, true),
                                   set_config('app.role', ${m.role}, true)`;

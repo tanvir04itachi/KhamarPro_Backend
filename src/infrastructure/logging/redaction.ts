@@ -33,3 +33,19 @@ export function maskMobile(value: unknown): string {
 export function censor(value: unknown, path: readonly string[]): string {
   return path[path.length - 1] === 'mobile' ? maskMobile(value) : '[REDACTED]';
 }
+
+/** Opaque tokens that can appear as a path segment (invitation links: /invitations/inv_…/accept). */
+const TOKEN_SEGMENT = /^(?:inv|rt|st)_[A-Za-z0-9_.-]+$/;
+
+/** The request URL as logged, with token path segments replaced. */
+export function redactUrl(url: unknown): string {
+  if (typeof url !== 'string') return '';
+  const q = url.indexOf('?');
+  const path = q === -1 ? url : url.slice(0, q);
+  const query = q === -1 ? '' : url.slice(q);
+  const safe = path
+    .split('/')
+    .map((segment) => (TOKEN_SEGMENT.test(segment) ? '[REDACTED]' : segment))
+    .join('/');
+  return `${safe}${query}`;
+}

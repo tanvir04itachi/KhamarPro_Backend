@@ -11,6 +11,14 @@ export interface ActiveMembership {
   readonly canViewFinance: boolean;
 }
 
+export interface ActiveGrant {
+  readonly grantId: string;
+  readonly tenantId: string;
+  readonly tenantType: TenantType;
+  readonly role: Role;
+  readonly farmIds: readonly string[];
+}
+
 export interface FarmAccessRow {
   readonly farmId: string;
   readonly unitId: string | null;
@@ -58,6 +66,32 @@ export class AccessRepository {
       tenantType: m.tenant.type,
       role: m.role,
       canViewFinance: m.canViewFinance,
+    };
+  }
+
+  /**
+   * An unrevoked, unexpired consultant access grant (FR-USR-06, SecurityAndAccessControl §4.1), read
+   * through the grantee's own_grant_select policy. The newest one wins if there are several.
+   */
+  async activeGrant(db: TxClient, userId: string, tenantId: string, now: Date): Promise<ActiveGrant | null> {
+    const g = await db.accessGrant.findFirst({
+      where: {
+        granteeUserId: userId,
+        tenantId,
+        revokedAt: null,
+        expiresAt: { gt: now },
+        tenant: { status: { in: OPEN_TENANT_STATUSES } },
+      },
+      select: { id: true, tenantId: true, role: true, farmIds: true, tenant: { select: { type: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!g) return null;
+    return {
+      grantId: g.id,
+      tenantId: g.tenantId,
+      tenantType: g.tenant.type,
+      role: g.role,
+      farmIds: g.farmIds,
     };
   }
 

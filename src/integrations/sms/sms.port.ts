@@ -1,5 +1,5 @@
 /** Why a message is sent; providers and logs use it, the text never leaves the adapter. */
-export type SmsPurpose = 'OTP' | 'ALERT' | 'DIGEST' | 'PAYMENT_LINK';
+export type SmsPurpose = 'OTP' | 'INVITATION' | 'ALERT' | 'DIGEST' | 'PAYMENT_LINK';
 
 export interface SmsMessage {
   /** E.164, for example +8801712345678. */

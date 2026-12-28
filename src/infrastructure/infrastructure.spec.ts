@@ -5,7 +5,7 @@ import pino from 'pino';
 import { type AppConfig } from '../config/configuration';
 import { DomainError } from '../shared/errors/domain-error';
 import { type HealthCheck, HealthService } from './health/health.service';
-import { censor, maskMobile, REDACT_PATHS } from './logging/redaction';
+import { censor, maskMobile, REDACT_PATHS, redactUrl } from './logging/redaction';
 import { requestIdFor } from './logging/request-id';
 import { type PrismaService } from './prisma/prisma.service';
 import { TenantPrismaService } from './prisma/tenant-prisma.service';
@@ -34,6 +34,19 @@ describe('log redaction', () => {
       expect(out).not.toContain(secret);
     }
     expect(out).toContain('+88017*****678');
+  });
+});
+
+describe('redactUrl', () => {
+  it('hides token path segments and keeps the rest', () => {
+    expect(redactUrl('/api/v1/invitations/inv_AbC-12_x/accept')).toBe(
+      '/api/v1/invitations/[REDACTED]/accept',
+    );
+    expect(redactUrl('/api/v1/users?limit=20')).toBe('/api/v1/users?limit=20');
+    expect(redactUrl('/api/v1/invitations/inv_x/signup?a=1')).toBe(
+      '/api/v1/invitations/[REDACTED]/signup?a=1',
+    );
+    expect(redactUrl(undefined)).toBe('');
   });
 });
 

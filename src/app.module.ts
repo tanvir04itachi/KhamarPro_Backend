@@ -19,6 +19,7 @@ import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { SmsModule } from './integrations/sms/sms.module';
 import { IdentityModule } from './modules/identity/identity.module';
+import { TenancyModule } from './modules/tenancy';
 
 /**
  * Root module (modular monolith). Feature modules from src/modules are added step by step from B08.
@@ -38,6 +39,7 @@ export class AppModule {
         HealthModule,
         SmsModule,
         IdentityModule,
+        TenancyModule,
       ],
       // Guards run in this order (KhamarProBackendArchitecture §5): token, tenant context, role, farm.
       providers: [

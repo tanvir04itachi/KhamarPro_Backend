@@ -53,6 +53,20 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
       token_hash: randomBytes(16).toString('hex'),
       expires_at: new Date(Date.now() + 86_400_000),
     }),
+  access_grant: async (ctx) => ({
+    id: uuid7(),
+    grantee_user_id: await newUser(ctx),
+    role: 'VET',
+    farm_ids: [uuid7()],
+    expires_at: new Date(Date.now() + 86_400_000),
+  }),
+  recovery_code: async (ctx) => ({
+    id: uuid7(),
+    user_id: await newUser(ctx),
+    issued_by: await newUser(ctx),
+    code_hash: randomBytes(32).toString('hex'),
+    expires_at: new Date(Date.now() + 600_000),
+  }),
 };
 
 /**

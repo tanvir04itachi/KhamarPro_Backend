@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`))) |
+| Version | 1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`)))) |
 | Repo | `khamarpro-backend` |
 | Related | `KhamarProBackendArchitecture.md`, `CodingStandards.md` |
 
@@ -167,6 +167,7 @@ common/
 ├── middleware/
 │   └── request-id.middleware.ts
 ├── pipes/
+│   ├── id-param.pipe.ts               # path ids: not a UUID → 404 (B11)
 │   ├── parse-decimal.pipe.ts
 │   └── parse-local-date.pipe.ts
 ├── dto/
@@ -269,6 +270,8 @@ integrations/
 │   ├── log.adapter.ts                 # prototype: logs a masked summary, sends nothing
 │   └── sms.module.ts                  # picks adapter from SMS_PROVIDER env
 ├── voice-otp/
+│   ├── voice-otp.port.ts              # call(to, code, language) → { providerId } (B11: interface only)
+│   └── fake.adapter.ts                # records calls; the provider adapter arrives at launch
 ├── push/
 │   ├── push.port.ts
 │   ├── fcm.adapter.ts
@@ -348,8 +351,8 @@ Full module list:
 
 ```
 modules/
-├── identity/          # auth controllers, otp, tokens, devices, recovery codes, lockout ([deferred] prototype tester codes, with hosting)
-├── tenancy/           # tenant, me, users, invitations, access grants, permissions
+├── identity/          # auth controllers, otp, tokens, devices, recovery codes, lockout; AccountsService for tenancy ([deferred] prototype tester codes, with hosting)
+├── tenancy/           # tenant, me, users, invitations, access grants, permissions (B11: me, team, invitations, grants)
 ├── consents/          # consent requests, scopes, revoke, support access
 ├── farms/             # farms, units, status, preparations, biosecurity, leases, ownership, unit links
 ├── catalog/           # species, breeds, templates (+versions), symptoms, products, units, defaults (read API)

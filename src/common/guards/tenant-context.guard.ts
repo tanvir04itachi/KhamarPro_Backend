@@ -15,8 +15,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Builds the RequestContext (step 4 of KhamarProBackendArchitecture §5). It is a guard, not an
  * interceptor, because Nest runs every guard before any interceptor and RolesGuard needs it.
- * X-Tenant-Id must name an active membership of the caller (SecurityAndAccessControl §4.1), else
- * 403 FORBIDDEN_ROLE; routes that need a tenant answer 400 without the header.
+ * X-Tenant-Id must name an active membership of the caller or an active access grant to the caller
+ * (SecurityAndAccessControl §4.1), else 403 FORBIDDEN_ROLE; routes that need a tenant answer 400
+ * without the header.
  */
 @Injectable()
 export class TenantContextGuard implements CanActivate {
