@@ -23,6 +23,7 @@ export interface NewInvitation {
   readonly mobile: string;
   readonly role: Role;
   readonly farmIds: readonly string[];
+  readonly unitIds: readonly string[];
   readonly canViewFinance: boolean;
   readonly tokenHash: string;
   readonly expiresAt: Date;
@@ -74,7 +75,7 @@ export class InvitationsRepository {
 
   async create(db: TxClient, inv: NewInvitation): Promise<InvitationRow> {
     return db.invitation.create({
-      data: { ...inv, farmIds: [...inv.farmIds] },
+      data: { ...inv, farmIds: [...inv.farmIds], unitIds: [...inv.unitIds] },
       select: INVITATION_SELECT,
     });
   }

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { FarmsModule } from '../farms';
 import { IdentityModule } from '../identity';
 import { AccessGrantsController } from './controllers/access-grants.controller';
 import { InvitationsController } from './controllers/invitations.controller';
@@ -15,7 +16,7 @@ import { MembersService } from './services/members.service';
 
 /** Me, team, invitations and consultant access grants (B11; DetailedFolderArchitecture: tenancy/). */
 @Module({
-  imports: [IdentityModule],
+  imports: [IdentityModule, FarmsModule],
   controllers: [MeController, UsersController, InvitationsController, AccessGrantsController],
   providers: [
     MembersRepository,

@@ -4,8 +4,10 @@ import { type RequestContext, toDbContext } from '../../../common/auth';
 import { TenantPrismaService } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
+import { FarmDirectoryService, type UnitPlace } from '../../farms';
 import { AccountsService, RecoveryService, toFarmAccess } from '../../identity';
 import { farmScopeView } from '../domain/farm-access.view';
+import { farmAssignments } from '../domain/farm-assignment';
 import { type RecoveryCodeResponse, type TeamMemberResponse } from '../dto/users.dto';
 import { InvitationsRepository, type InvitationRow } from '../repositories/invitations.repository';
 import { MembersRepository, type MemberRow } from '../repositories/members.repository';
@@ -25,7 +27,10 @@ export function memberView(m: MemberRow): TeamMemberResponse {
   };
 }
 
-export function invitationView(inv: InvitationRow): TeamMemberResponse {
+export function invitationView(
+  inv: InvitationRow,
+  places: ReadonlyMap<string, UnitPlace>,
+): TeamMemberResponse {
   return {
     userId: null,
     invitationId: inv.id,
@@ -34,12 +39,7 @@ export function invitationView(inv: InvitationRow): TeamMemberResponse {
     role: inv.role,
     canViewFinance: inv.canViewFinance,
     status: 'INVITED',
-    farms: farmScopeView(
-      toFarmAccess(
-        inv.role,
-        inv.farmIds.map((farmId) => ({ farmId, unitId: null })),
-      ),
-    ),
+    farms: farmScopeView(toFarmAccess(inv.role, farmAssignments(inv.farmIds, inv.unitIds, places))),
     joinedAt: null,
     expiresAt: inv.expiresAt.toISOString(),
   };
@@ -58,6 +58,7 @@ export class MembersService {
     private readonly invitations: InvitationsRepository,
     private readonly accounts: AccountsService,
     private readonly recovery: RecoveryService,
+    private readonly directory: FarmDirectoryService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -67,7 +68,12 @@ export class MembersService {
     return this.db.run(toDbContext(ctx), async (tx) => {
       const members = await this.members.members(tx, tenantId);
       const pending = await this.invitations.pending(tx, tenantId, now);
-      return [...members.map(memberView), ...pending.map(invitationView)];
+      const places = await this.directory.unitPlaces(
+        tx,
+        tenantId,
+        pending.flatMap((inv) => inv.unitIds),
+      );
+      return [...members.map(memberView), ...pending.map((inv) => invitationView(inv, places))];
     });
   }
 

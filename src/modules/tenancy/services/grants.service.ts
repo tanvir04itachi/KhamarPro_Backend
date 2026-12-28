@@ -5,11 +5,13 @@ import { TenantPrismaService } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { uuid7 } from '../../../shared/ids/uuid7';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
+import { FarmDirectoryService } from '../../farms';
 import { AccountsService } from '../../identity';
 import { GRANT_MAX_DAYS, grantExpiryIssue, grantStatus } from '../domain/grant.rules';
 import { type CreateGrantDto, type GrantResponse } from '../dto/grant.dto';
 import { GrantsRepository, type GrantRow } from '../repositories/grants.repository';
 import { MembersRepository } from '../repositories/members.repository';
+import { assertFarmsExist } from './assert-farms-exist';
 
 function grantView(g: GrantRow, now: Date): GrantResponse {
   return {
@@ -39,6 +41,7 @@ export class GrantsService {
     private readonly grants: GrantsRepository,
     private readonly members: MembersRepository,
     private readonly accounts: AccountsService,
+    private readonly directory: FarmDirectoryService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -53,6 +56,7 @@ export class GrantsService {
     const tenantId = this.tenant(ctx);
     const now = this.clock.now();
     const expiresAt = new Date(dto.expiresAt);
+    const farmIds = [...new Set(dto.farmIds.map((id) => id.toLowerCase()))];
     const issue = grantExpiryIssue(expiresAt, now);
     if (issue)
       throw new DomainError('VALIDATION_FAILED', [{ field: 'expiresAt', issue, maxDays: GRANT_MAX_DAYS }]);
@@ -69,12 +73,13 @@ export class GrantsService {
       if (await this.grants.hasLiveGrant(tx, tenantId, granteeUserId, now)) {
         throw new DomainError('VALIDATION_FAILED', [{ field: 'mobile', issue: 'alreadyGranted' }]);
       }
+      await assertFarmsExist(this.directory, tx, tenantId, farmIds);
       return this.grants.create(tx, {
         id: uuid7(now.getTime()),
         tenantId,
         granteeUserId,
         role: dto.role,
-        farmIds: [...new Set(dto.farmIds.map((id) => id.toLowerCase()))],
+        farmIds,
         expiresAt,
         createdBy: ctx.userId,
         createdAt: now,

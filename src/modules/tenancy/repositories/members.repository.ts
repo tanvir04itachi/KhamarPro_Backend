@@ -154,7 +154,7 @@ export class MembersRepository {
       readonly role: Role;
       readonly canViewFinance: boolean;
       readonly invitedBy: string | null;
-      readonly farmIds: readonly string[];
+      readonly farms: readonly FarmAccessRow[];
       readonly joinedAt: Date;
       readonly newId: () => string;
     },
@@ -180,13 +180,14 @@ export class MembersRepository {
       select: { id: true },
     });
     await db.farmAccess.deleteMany({ where: { tenantId: input.tenantId, membershipId: m.id } });
-    if (input.farmIds.length > 0) {
+    if (input.farms.length > 0) {
       await db.farmAccess.createMany({
-        data: input.farmIds.map((farmId) => ({
+        data: input.farms.map(({ farmId, unitId }) => ({
           id: input.newId(),
           tenantId: input.tenantId,
           membershipId: m.id,
           farmId,
+          unitId,
         })),
       });
     }

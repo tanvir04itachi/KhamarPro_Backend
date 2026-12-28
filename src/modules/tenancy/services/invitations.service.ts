@@ -7,6 +7,7 @@ import { SMS_PORT, type SmsPort } from '../../../integrations/sms';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { uuid7 } from '../../../shared/ids/uuid7';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
+import { FarmDirectoryService } from '../../farms';
 import {
   AuthService,
   hashToken,
@@ -15,6 +16,7 @@ import {
   randomToken,
   type TenantSummary,
 } from '../../identity';
+import { farmAssignments } from '../domain/farm-assignment';
 import {
   INVITATION_TOKEN_PREFIX,
   INVITATIONS_PER_DAY,
@@ -26,6 +28,7 @@ import {
 import { type CreateInvitationDto, type TeamMemberResponse } from '../dto/users.dto';
 import { InvitationsRepository } from '../repositories/invitations.repository';
 import { MembersRepository, OPEN_TENANT_STATUSES } from '../repositories/members.repository';
+import { assertFarmsExist } from './assert-farms-exist';
 import { invitationView } from './members.service';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -42,6 +45,7 @@ export class InvitationsService {
     private readonly invitations: InvitationsRepository,
     private readonly members: MembersRepository,
     private readonly auth: AuthService,
+    private readonly directory: FarmDirectoryService,
     @Inject(SMS_PORT) private readonly sms: SmsPort,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -56,6 +60,7 @@ export class InvitationsService {
     const now = this.clock.now();
     const token = randomToken(INVITATION_TOKEN_PREFIX);
     const farmIds = [...new Set(dto.farmIds.map((id) => id.toLowerCase()))];
+    const unitIds = [...new Set((dto.unitIds ?? []).map((id) => id.toLowerCase()))];
 
     const created = await this.db.run(toDbContext(ctx), async (tx) => {
       await this.invitations.lockTenant(tx, tenantId);
@@ -72,6 +77,17 @@ export class InvitationsService {
       if (await this.invitations.pendingFor(tx, tenantId, dto.mobile, now)) {
         throw new DomainError('VALIDATION_FAILED', [{ field: 'mobile', issue: 'alreadyInvited' }]);
       }
+      await assertFarmsExist(this.directory, tx, tenantId, farmIds);
+      const places = await this.directory.unitPlaces(tx, tenantId, unitIds);
+      const misplaced = unitIds.filter((id) => {
+        const place = places.get(id);
+        return !place || place.deleted || !farmIds.includes(place.farmId);
+      });
+      if (misplaced.length > 0) {
+        throw new DomainError('VALIDATION_FAILED', [
+          { field: 'unitIds', issue: 'notInFarms', ids: misplaced },
+        ]);
+      }
       const tenant = await this.members.tenant(tx, tenantId);
       if (!tenant) throw new DomainError('NOT_FOUND');
       const invitation = await this.invitations.create(tx, {
@@ -80,13 +96,14 @@ export class InvitationsService {
         mobile: dto.mobile,
         role: dto.role,
         farmIds,
+        unitIds,
         canViewFinance: dto.canViewFinance ?? false,
         tokenHash: hashToken(token),
         expiresAt: invitationExpiry(now),
         createdBy: ctx.userId,
         createdAt: now,
       });
-      return { invitation, tenantName: tenant.name };
+      return { view: invitationView(invitation, places), tenantName: tenant.name };
     });
 
     // Sent after commit, as OTPs are: a failed send leaves an invitation the owner can see and resend.
@@ -95,7 +112,7 @@ export class InvitationsService {
       purpose: 'INVITATION',
       text: invitationSms(created.tenantName, invitationLink(this.config.env.WEB_APP_URL, token)),
     });
-    return invitationView(created.invitation);
+    return created.view;
   }
 
   /** POST /invitations/{token}/accept by a signed-in user whose number was invited. */
@@ -143,6 +160,9 @@ export class InvitationsService {
     const existing = await this.members.member(tx, inv.tenantId, user.id);
     const role = existing?.status === 'ACTIVE' ? existing.role : inv.role;
     if (existing?.status !== 'ACTIVE') {
+      // A farm or unit deleted since the invitation is left out.
+      const live = await this.directory.liveFarmIds(tx, inv.tenantId, inv.farmIds);
+      const places = await this.directory.unitPlaces(tx, inv.tenantId, inv.unitIds);
       await this.members.join(tx, {
         membershipId: uuid7(now.getTime()),
         tenantId: inv.tenantId,
@@ -150,7 +170,11 @@ export class InvitationsService {
         role: inv.role,
         canViewFinance: inv.canViewFinance,
         invitedBy: inv.createdBy,
-        farmIds: inv.farmIds,
+        farms: farmAssignments(
+          inv.farmIds.filter((id) => live.has(id)),
+          inv.unitIds,
+          places,
+        ),
         joinedAt: now,
         newId: () => uuid7(now.getTime()),
       });
