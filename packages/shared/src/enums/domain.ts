@@ -48,6 +48,23 @@ export type AreaUnit = EnumValue<typeof AreaUnit>;
 export const SpeciesCategory = values('BROILER', 'SONALI', 'LAYER', 'DUCK', 'QUAIL', 'FISH', 'SHRIMP');
 export type SpeciesCategory = EnumValue<typeof SpeciesCategory>;
 
+/** The groups that symptoms, alert defaults and catalog filters use. */
+export const SpeciesGroup = values('POULTRY', 'FISH');
+export type SpeciesGroup = EnumValue<typeof SpeciesGroup>;
+
+/** POULTRY or FISH for a species category; shrimp is aquaculture, so it goes with fish. */
+export function speciesGroupOf(category: SpeciesCategory): SpeciesGroup {
+  return category === 'FISH' || category === 'SHRIMP' ? 'FISH' : 'POULTRY';
+}
+
+/** Review state of a batch template version (FR-AUD-04). Only APPROVED is expert-reviewed. */
+export const TemplateStatus = values('DRAFT', 'SUBMITTED', 'APPROVED', 'RETIRED');
+export type TemplateStatus = EnumValue<typeof TemplateStatus>;
+
+/** Kinds of task in a batch template schedule. */
+export const ScheduleItemType = values('VACCINATION', 'TREATMENT', 'SAMPLING', 'CHECK');
+export type ScheduleItemType = EnumValue<typeof ScheduleItemType>;
+
 export const BatchStatus = values('ACTIVE', 'CLOSED', 'CANCELLED');
 export type BatchStatus = EnumValue<typeof BatchStatus>;
 
