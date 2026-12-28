@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { type RequestContext, toDbContext } from '../../../common/auth';
 import { type PaginationQuery } from '../../../common/dto/pagination.dto';
-import { TenantPrismaService } from '../../../infrastructure/prisma';
+import { createOnce, sameContent, TenantPrismaService } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { uuid7 } from '../../../shared/ids/uuid7';
 import { toFixedString } from '../../../shared/money';
@@ -16,7 +16,6 @@ import {
 } from '../dto/farm.dto';
 import { type FarmData, type FarmRow, FarmsRepository } from '../repositories/farms.repository';
 import { UnitsRepository } from '../repositories/units.repository';
-import { createOnce, sameContent } from './create-once';
 
 /** Applies the optional details of a request: left out = keep, null = clear. */
 function withDetails(base: FarmData, dto: FarmDetailsDto): FarmData {
@@ -159,8 +158,7 @@ export class FarmsService {
   }
 
   /**
-   * Soft delete with its units (SRS §7.3). A farm with a running cycle stays: units in ACTIVE stand for
-   * active batches until batches exist (B14).
+   * Soft delete with its units (SRS §7.3). A farm with a running batch stays: such a unit is ACTIVE.
    */
   async remove(ctx: RequestContext, farmId: string): Promise<void> {
     const tenantId = this.tenant(ctx);

@@ -1,9 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { type FarmType, Prisma } from '@prisma/client';
-import { isUUID } from 'class-validator';
 
-import { type TxClient } from '../../../infrastructure/prisma';
-import { DomainError } from '../../../shared/errors/domain-error';
+import { afterPosition, type TxClient } from '../../../infrastructure/prisma';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
 import { type PowerBackupDto, type RegistrationDto } from '../dto/farm.dto';
 
@@ -143,14 +141,4 @@ export class FarmsRepository {
     });
     return rows.map((f) => f.id);
   }
-}
-
-/** Keyset condition for `ORDER BY created_at, id`. */
-export function afterPosition(after: CursorPosition): [object, object] {
-  const createdAt = new Date(after.key);
-  // The cursor is client input: a hand-made one must not reach the database as a bad date or uuid.
-  if (Number.isNaN(createdAt.getTime()) || !isUUID(after.id)) {
-    throw new DomainError('VALIDATION_FAILED', [{ field: 'cursor', issue: 'invalid' }]);
-  }
-  return [{ createdAt: { gt: createdAt } }, { createdAt, id: { gt: after.id } }];
 }

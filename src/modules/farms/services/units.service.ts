@@ -1,14 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { type RequestContext, toDbContext, unitLimit } from '../../../common/auth';
-import { TenantPrismaService } from '../../../infrastructure/prisma';
+import { createOnce, sameContent, TenantPrismaService } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { uuid7 } from '../../../shared/ids/uuid7';
-import { dhakaDate, toFixedString } from '../../../shared/money';
+import { toFixedString } from '../../../shared/money';
 import { decodeCursor, type Page, pageLimit, toPage } from '../../../shared/pagination/cursor';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { assertCapacity, bighaDecimalsOf, normalisedArea } from '../domain/unit.rules';
-import { canChangeStatus, endsCycle, nextStatuses } from '../domain/unit-status.rules';
+import { canChangeStatus, nextStatuses } from '../domain/unit-status.rules';
 import {
   type ChangeUnitStatusDto,
   type CreateUnitDto,
@@ -18,7 +18,6 @@ import {
 } from '../dto/unit.dto';
 import { FarmsRepository } from '../repositories/farms.repository';
 import { type UnitData, type UnitRow, UnitsRepository } from '../repositories/units.repository';
-import { createOnce, sameContent } from './create-once';
 
 function unitView(u: UnitRow): UnitResponse {
   const { areaValue, areaUnit, ...data } = u.data;
@@ -147,7 +146,7 @@ export class UnitsService {
     });
   }
 
-  /** FR-FRM-05. The status the unit already has is accepted without a log row, so a retry is safe. */
+  /** FR-FRM-05; ACTIVE belongs to batches (UnitCycleService). The status the unit already has is accepted without a log row, so a retry is safe. */
   async changeStatus(ctx: RequestContext, unitId: string, dto: ChangeUnitStatusDto): Promise<UnitResponse> {
     const tenantId = this.tenant(ctx);
     const now = this.clock.now();
@@ -169,10 +168,7 @@ export class UnitsService {
         note: dto.note ?? null,
         changedBy: ctx.userId,
         changedAt: now,
-        // A DATE column: midnight UTC of the Dhaka day.
-        lastCycleEnd: endsCycle(unit.status, dto.status)
-          ? new Date(`${dhakaDate(now).toString()}T00:00:00Z`)
-          : null,
+        lastCycleEnd: null,
       });
       return unitView(updated);
     });

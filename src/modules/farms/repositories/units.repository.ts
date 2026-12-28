@@ -1,9 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { type AreaUnit, type Prisma, type UnitStatus, type UnitType } from '@prisma/client';
 
-import { type TxClient } from '../../../infrastructure/prisma';
+import { afterPosition, type TxClient } from '../../../infrastructure/prisma';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
-import { afterPosition } from './farms.repository';
 
 /** The editable fields of a unit, with decimals as fixed-scale strings. */
 export interface UnitData {

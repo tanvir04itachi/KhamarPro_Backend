@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 
-import { DomainError } from '../../../shared/errors/domain-error';
+import { DomainError } from '../../shared/errors/domain-error';
 
 /**
  * Creates a row under a client-generated id exactly once (FR-SYN-03, APIEndpoint §2): the same content
