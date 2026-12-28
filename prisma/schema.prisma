@@ -102,18 +102,20 @@ model AppUser {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  memberships        Membership[]    @relation("MembershipUser")
-  invitedMemberships Membership[]    @relation("MembershipInvitedBy")
+  memberships        Membership[]           @relation("MembershipUser")
+  invitedMemberships Membership[]           @relation("MembershipInvitedBy")
   invitationsCreated Invitation[]
   devices            Device[]
   refreshTokens      RefreshToken[]
-  accessGrants       AccessGrant[]   @relation("AccessGrantGrantee")
-  grantsCreated      AccessGrant[]   @relation("AccessGrantCreatedBy")
-  recoveryCodes      RecoveryCode[]  @relation("RecoveryCodeUser")
-  recoveryIssued     RecoveryCode[]  @relation("RecoveryCodeIssuedBy")
+  accessGrants       AccessGrant[]          @relation("AccessGrantGrantee")
+  grantsCreated      AccessGrant[]          @relation("AccessGrantCreatedBy")
+  recoveryCodes      RecoveryCode[]         @relation("RecoveryCodeUser")
+  recoveryIssued     RecoveryCode[]         @relation("RecoveryCodeIssuedBy")
   farmsCreated       Farm[]
   unitsCreated       Unit[]
   unitStatusChanges  UnitStatusLog[]
+  approvedTemplates  BatchTemplateVersion[]
+  verifiedProducts   Product[]
 
   @@map("app_user")
 }
@@ -470,4 +472,248 @@ model UnitStatusLog {
 
   @@index([tenantId, unitId, changedAt])
   @@map("unit_status_log")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Catalog (DatabaseSchema §5, B13). Platform reference data without tenant_id: every signed-in user
+// reads it; only SUPER_ADMIN and EXPERT_REVIEWER write it (RLS). Every change bumps catalog_version.
+// ---------------------------------------------------------------------------------------------------
+
+enum SpeciesCategory {
+  BROILER
+  SONALI
+  LAYER
+  DUCK
+  QUAIL
+  FISH
+  SHRIMP
+
+  @@map("species_category")
+}
+
+enum SpeciesGroup {
+  POULTRY
+  FISH
+
+  @@map("species_group")
+}
+
+enum TemplateStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  RETIRED
+
+  @@map("template_status")
+}
+
+enum ItemCategory {
+  FEED
+  MEDICINE
+  VACCINE
+  DISINFECTANT
+  LIME
+  FERTILIZER
+  LITTER
+  FUEL
+  PROBIOTIC
+  MINERAL
+  OTHER
+
+  @@map("item_category")
+}
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+
+  @@map("alert_severity")
+}
+
+enum AlertType {
+  MORTALITY_SPIKE
+  FEED_DEVIATION
+  FCR_DRIFT
+  WEIGHT_LAG
+  EGG_DROP
+  WATER_OUT_OF_RANGE
+  MISSING_ENTRY
+  VACCINATION_DUE
+  VACCINATION_OVERDUE
+  LOW_STOCK
+  EXPIRY
+  WITHDRAWAL_CONFLICT
+  HEAT_STRESS
+  POWER_OUTAGE
+  EXTREME_WEATHER
+  PRICE_MOVE
+  DEALER_CREDIT_DUE
+  LEASE_RENEWAL
+  REGISTRATION_RENEWAL
+
+  @@map("alert_type")
+}
+
+model Species {
+  id        String          @id @db.Uuid
+  code      String          @unique
+  category  SpeciesCategory
+  group     SpeciesGroup    @map("species_group")
+  nameBn    String          @map("name_bn")
+  nameEn    String          @map("name_en")
+  createdAt DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  breeds    Breed[]
+  templates BatchTemplate[]
+
+  @@map("species")
+}
+
+model Breed {
+  id           String   @id @db.Uuid
+  speciesId    String   @map("species_id") @db.Uuid
+  name         String
+  supplierHint String?  @map("supplier_hint")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  species   Species         @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+  templates BatchTemplate[]
+
+  @@unique([speciesId, name])
+  /// Target of batch_template: the breed must belong to the species of the same row.
+  @@unique([speciesId, id])
+  @@map("breed")
+}
+
+/// Default targets and schedule of a species or one breed (FR-BAT-10); the content is in its versions.
+model BatchTemplate {
+  id            String   @id @db.Uuid
+  speciesId     String   @map("species_id") @db.Uuid
+  /// NULL: for every breed of the species.
+  breedId       String?  @map("breed_id") @db.Uuid
+  name          String
+  /// The version new batches copy. NULL: not offered to farms yet.
+  activeVersion Int?     @map("active_version")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  species  Species                @relation(fields: [speciesId], references: [id], onDelete: Restrict)
+  breed    Breed?                 @relation(fields: [speciesId, breedId], references: [speciesId, id], onDelete: Restrict)
+  versions BatchTemplateVersion[] @relation("versions")
+  active   BatchTemplateVersion?  @relation("active", fields: [id, activeVersion], references: [templateId, version], onDelete: Restrict)
+
+  @@unique([id, activeVersion])
+  @@index([speciesId, breedId])
+  @@map("batch_template")
+}
+
+model BatchTemplateVersion {
+  id            String         @id @db.Uuid
+  templateId    String         @map("template_id") @db.Uuid
+  version       Int
+  status        TemplateStatus @default(DRAFT)
+  effectiveFrom DateTime?      @map("effective_from") @db.Date
+  /// Where the values come from (BR-28).
+  source        String
+  curves        Json
+  schedule      Json
+  thresholds    Json
+  feedPhases    Json           @map("feed_phases")
+  approvedBy    String?        @map("approved_by") @db.Uuid
+  approvedAt    DateTime?      @map("approved_at") @db.Timestamptz
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  template  BatchTemplate  @relation("versions", fields: [templateId], references: [id], onDelete: Restrict)
+  activeFor BatchTemplate? @relation("active")
+  approver  AppUser?       @relation(fields: [approvedBy], references: [id], onDelete: Restrict)
+
+  @@unique([templateId, version])
+  @@map("batch_template_version")
+}
+
+model Symptom {
+  id         String         @id @db.Uuid
+  group      SpeciesGroup   @map("species_group")
+  code       String
+  nameBn     String         @map("name_bn")
+  nameEn     String         @map("name_en")
+  imageUrl   String?        @map("image_url")
+  severity   AlertSeverity?
+  notifiable Boolean        @default(false)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([group, code])
+  @@map("symptom")
+}
+
+model MortalityCause {
+  id        String   @id @db.Uuid
+  code      String   @unique
+  nameBn    String   @map("name_bn")
+  nameEn    String   @map("name_en")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("mortality_cause")
+}
+
+/// Medicines and vaccines (FR-HLT-07, FR-HLT-18). NULL withdrawal days mean unknown, never zero.
+model Product {
+  id                 String       @id @db.Uuid
+  type               ItemCategory
+  name               String
+  generic            String?
+  withdrawalDays     Int?         @map("withdrawal_days")
+  withdrawalVerified Boolean      @default(false) @map("withdrawal_verified")
+  verifiedBy         String?      @map("verified_by") @db.Uuid
+  verifiedAt         DateTime?    @map("verified_at") @db.Timestamptz
+  restricted         Boolean      @default(false)
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  verifier AppUser? @relation(fields: [verifiedBy], references: [id], onDelete: Restrict)
+
+  @@unique([type, name])
+  @@map("product")
+}
+
+/// 1 from_unit = factor to_unit; a row with a region replaces the general one there.
+model UnitConversion {
+  id        String   @id @db.Uuid
+  fromUnit  String   @map("from_unit")
+  toUnit    String   @map("to_unit")
+  factor    Decimal  @db.Decimal(18, 8)
+  region    String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("unit_conversion")
+}
+
+/// Platform default of an alert rule (DomainModel §6); NULL group: every species.
+model AlertRuleDefault {
+  id          String        @id @db.Uuid
+  type        AlertType
+  group       SpeciesGroup? @map("species_group")
+  params      Json
+  severity    AlertSeverity
+  dedupeHours Int           @default(24) @map("dedupe_hours")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("alert_rule_default")
+}
+
+/// Platform settings by key; catalog_version is kept by the bump_catalog triggers.
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("system_setting")
 }

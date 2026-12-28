@@ -1,16 +1,35 @@
 import {
+  AlertSeverity as DbAlertSeverity,
+  AlertType as DbAlertType,
   AreaUnit as DbAreaUnit,
   FarmType as DbFarmType,
+  ItemCategory as DbItemCategory,
   Role as DbRole,
+  SpeciesCategory as DbSpeciesCategory,
+  SpeciesGroup as DbSpeciesGroup,
+  TemplateStatus as DbTemplateStatus,
   TenantType as DbTenantType,
   UnitStatus as DbUnitStatus,
   UnitType as DbUnitType,
 } from '@prisma/client';
-import { AreaUnit, FarmType, Role, TenantType, UnitStatus, UnitType } from '@khamarpro/shared';
+import {
+  AlertSeverity,
+  AlertType,
+  AreaUnit,
+  FarmType,
+  ItemCategory,
+  Role,
+  SpeciesCategory,
+  SpeciesGroup,
+  TemplateStatus,
+  TenantType,
+  UnitStatus,
+  UnitType,
+} from '@khamarpro/shared';
 
 import { AUTH_DB_ROLE } from './tenant-prisma.service';
 
-/** The database enums (migrations 20261221000000_tenancy and 20261228000000_farms) must match the shared package exactly. */
+/** The database enums must match the shared package exactly. */
 describe('database enums', () => {
   it('match @khamarpro/shared Role and TenantType', () => {
     expect(Object.values(DbRole).sort()).toEqual(Object.values(Role).sort());
@@ -22,6 +41,17 @@ describe('database enums', () => {
     expect(Object.values(DbUnitType).sort()).toEqual(Object.values(UnitType).sort());
     expect(Object.values(DbUnitStatus).sort()).toEqual(Object.values(UnitStatus).sort());
     expect(Object.values(DbAreaUnit).sort()).toEqual(Object.values(AreaUnit).sort());
+  });
+
+  it.each([
+    ['SpeciesCategory', DbSpeciesCategory, SpeciesCategory],
+    ['SpeciesGroup', DbSpeciesGroup, SpeciesGroup],
+    ['TemplateStatus', DbTemplateStatus, TemplateStatus],
+    ['ItemCategory', DbItemCategory, ItemCategory],
+    ['AlertSeverity', DbAlertSeverity, AlertSeverity],
+    ['AlertType', DbAlertType, AlertType],
+  ])('match the catalog enum %s (B13)', (_name, db, shared) => {
+    expect(Object.values(db).sort()).toEqual(Object.values(shared).sort());
   });
 
   it('keep the auth service context out of the member roles', () => {
