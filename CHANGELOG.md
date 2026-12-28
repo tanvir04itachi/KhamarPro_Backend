@@ -4,6 +4,19 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B15 daily records (28 Dec 2026)
+
+- `POST /batches/{batchId}/daily-records`: deaths, culls, feed (kg, g, bags, scoops), water, climate, tasks and notes. Entries of one day are merged, and two devices flag the day (FR-SYN-05). More deaths than living birds is `422 POPULATION_EXCEEDED` (AC-05). The batch KPIs change with every entry.
+- `GET /batches/{batchId}/daily-records` (merged days with their entries) and `GET …/prefill` (yesterday and the target for the age).
+- `GET` and `PATCH /daily-records/{id}`: a worker corrects their own entry of today, owners and managers any day with a reason; every edit keeps the values before and after. `POST …/mortality-details` adds a cause.
+- Late entries (BR-05): beyond `backdateWindowDays` (default 3) a reason is required, and the entry of a worker counts only after `POST /approvals/late-entries/{id}/approve`.
+- Migration `20261228210000_daily_records`: `daily_record_entry`, `daily_record`, `mortality_detail`, `daily_record_revision`, `late_entry_approval` with RLS.
+- `@khamarpro/shared` 0.8.0: `feedLineKg`, `lateEntry`, `DEFAULT_BACKDATE_WINDOW_DAYS`.
+
+### Changed — B15
+
+- `PATCH /batches/{batchId}`: `startDate` cannot move past the first recorded day.
+
 ### Added — B14 batches (28 Dec 2026)
 
 - `/batches`: place a batch (copies the template in use, gives a code such as `BR-2612-01`, one batch per unit unless the unit allows more), list, detail and edit. Placement figures change only by an owner with a reason, and the old values are kept.

@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.9 (28 Dec 2026) — §6 as built in B14; `closeGraceDays` setting (1.8 (28 Dec 2026) — §5 catalog tables as built in B13 (1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026))))))) |
+| Version | 1.10 (28 Dec 2026) — §7 as built in B15: plain tables, `daily_record_revision`, late reason and device (1.9 (28 Dec 2026) — §6 as built in B14; `closeGraceDays` setting (1.8 (28 Dec 2026) — §5 catalog tables as built in B13 (1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026)))))))) |
 | Engine | PostgreSQL 18 installed natively on the developer's machine now (migrations stay compatible with 17); **Supabase Free** when hosting starts (same major version) (extensions: `pgcrypto`, `citext`, `pg_trgm`, `btree_gist`; `pg_partman` only at launch, §20) |
 | Source | SRS §7, §10.5; `../DomainModelAndBusinessRules.md` |
 | ORM | Prisma 6 (`prisma/schema.prisma`, `url = DATABASE_URL` (app role), `directUrl = DATABASE_MIGRATION_URL` (owner role); on Supabase later these are the transaction and session poolers); RLS and triggers in raw SQL inside migrations |
@@ -364,42 +364,47 @@ The service also checks the rule first so the user gets `UNIT_OCCUPIED` instead 
 
 ## 7. Daily Records
 
-### `daily_record_entry` (one per device/source entry; partitioned by `record_date` month)
+As built in B15 (migration `20261228210000_daily_records`): plain tables. Partitioning by `record_date` comes at launch (§20); the indexes already carry the date.
+
+### `daily_record_entry` (one row per entry a person makes)
 | Column | Type |
 |---|---|
-| id | uuid (client) |
-| tenant_id, batch_id | uuid |
+| id | uuid PK (client) |
+| tenant_id, batch_id | uuid, composite FK → batch |
 | record_date | date |
 | mortality, culls | int ≥ 0 |
-| feed | jsonb `[{itemId, qty, qtyUnit, kg, lotAllocations:[{lotId, kg, cost}]}]` |
+| feed | jsonb `[{feedName, qty, qtyUnit, kgPerUnit, kg}]`; `itemId` and `lotAllocations` with inventory |
 | feed_kg | numeric(14,3) |
 | water_l | numeric(12,3) NULL |
-| temp_c, humidity_pct | numeric(5,2) NULL |
+| temp_c, humidity_pct | numeric(5,2) NULL, −10…60 and 0…100 |
 | tasks_done | text[] |
 | notes | text |
 | source | entry_source |
+| device_id | uuid; two devices on a day set `conflict_flag` |
 | entered_by | uuid |
-| is_late | bool |
-| late_approval_status | text NULL (PENDING, APPROVED, REJECTED) |
-| confirmed_at, confirmed_by | for agent entries (BR-15) |
-| client_created_at | timestamptz |
+| is_late, late_reason | bool, text NULL (a reason only when late) |
+| late_approval_status | `late_approval_status` enum NULL (PENDING, APPROVED, REJECTED); NULL = no approval needed |
+| client_created_at | timestamptz NULL |
 | + standard | |
 
-PK `(id, record_date)` (partitioned table requirement); unique `(id)` enforced via app + `sync_op_log`.
+`confirmed_at` and `confirmed_by` (BR-15) come with agent entries. Entries are never deleted.
 
-### `daily_record` (aggregate per batch+date; partitioned by month)
-`batch_id, record_date (PK pair), tenant_id, mortality, culls, feed_kg, water_l, temp_c, humidity_pct, tasks_done, notes, entry_count, conflict_flag, has_unconfirmed_agent_entry, sync_seq, updated_at`.
+### `daily_record` (merged day of a batch)
+`batch_id, record_date (PK pair), tenant_id, mortality, culls, feed_kg, water_l, temp_c, humidity_pct, tasks_done, notes, entry_count, conflict_flag, version, sync_seq, created_at, updated_at`. `has_unconfirmed_agent_entry` comes with agents.
 
-Recomputed in the same transaction as each entry write.
+Recomputed in the same transaction as each entry write, under the lock of the batch row. Only entries with status NULL or APPROVED count; a day with none keeps its row with `entry_count` 0. The batch KPIs sum this table and `batch_adjustment`.
 
 ### `mortality_detail`
-Append-only: `id, tenant_id, entry_id, batch_id, record_date, count, cause_id, media_ids uuid[]`.
+Append-only: `id, tenant_id, entry_id, batch_id, record_date, count, cause_id, created_by, created_at`. A correction is a further row with a negative count; the sum per cause is the current value. `media_ids` comes with media (B17).
 
-### `power_outage`
+### `daily_record_revision`
+Append-only: `id, tenant_id, entry_id, changes jsonb {field: {from, to}}, reason NULL, changed_by, changed_at`. One row per edit (M-44).
+
+### `power_outage` (B16)
 `id, tenant_id, farm_id, start_at, end_at NULL, generator_minutes int, fuel_litres numeric(8,2), fuel_cost numeric(15,2)` + standard.
 
 ### `late_entry_approval`
-`id, tenant_id, entry_id, requested_by, decided_by, status, note, decided_at`.
+`id, tenant_id, entry_id (unique), batch_id, status, requested_by, decided_by, decided_at, note` + standard. A decided row has a person and a time; a pending one has neither.
 
 ---
 
