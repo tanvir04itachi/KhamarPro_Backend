@@ -87,6 +87,7 @@ model Tenant {
   mortalityDetails     MortalityDetail[]
   dailyRecordRevisions DailyRecordRevision[]
   lateEntryApprovals   LateEntryApproval[]
+  powerOutages         PowerOutage[]
 
   @@map("tenant")
 }
@@ -126,6 +127,7 @@ model AppUser {
   approvedTemplates       BatchTemplateVersion[]
   verifiedProducts        Product[]
   batchesCreated          Batch[]
+  powerOutagesRecorded    PowerOutage[]
   stockingLinesCreated    StockingLine[]
   batchAdjustmentsCreated BatchAdjustment[]
   dailyEntries            DailyRecordEntry[]
@@ -420,10 +422,11 @@ model Farm {
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
 
-  tenant     Tenant       @relation(fields: [tenantId], references: [id])
-  creator    AppUser?     @relation(fields: [createdBy], references: [id])
+  tenant     Tenant        @relation(fields: [tenantId], references: [id])
+  creator    AppUser?      @relation(fields: [createdBy], references: [id])
   units      Unit[]
   farmAccess FarmAccess[]
+  outages    PowerOutage[]
 
   /// Target of the composite FKs of unit and farm_access, so neither can point into another tenant.
   @@unique([tenantId, id])
@@ -1088,4 +1091,32 @@ model LateEntryApproval {
   @@index([tenantId, status, createdAt, id])
   @@index([tenantId, syncSeq])
   @@map("late_entry_approval")
+}
+
+/// A power cut on a farm, with generator time and fuel (FR-DLY-13). The batches that carry the fuel
+/// cost are computed from their populations (SRS §8.6), not stored.
+model PowerOutage {
+  id               String    @id @db.Uuid
+  tenantId         String    @map("tenant_id") @db.Uuid
+  farmId           String    @map("farm_id") @db.Uuid
+  startAt          DateTime  @map("start_at") @db.Timestamptz
+  /// Null while the power is still out.
+  endAt            DateTime? @map("end_at") @db.Timestamptz
+  generatorMinutes Int       @default(0) @map("generator_minutes")
+  fuelLitres       Decimal?  @map("fuel_litres") @db.Decimal(8, 2)
+  fuelCost         Decimal?  @map("fuel_cost") @db.Decimal(15, 2)
+  version          Int       @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq          BigInt    @default(0) @map("sync_seq")
+  createdBy        String    @map("created_by") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  farm    Farm    @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+  creator AppUser @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, farmId, startAt, id])
+  @@index([tenantId, syncSeq])
+  @@map("power_outage")
 }

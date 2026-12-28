@@ -207,6 +207,16 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
       requested_by: entry['entered_by'],
     };
   },
+  power_outage: async (ctx) => ({
+    id: uuid7(),
+    farm_id: await newFarm(ctx),
+    start_at: '2026-12-02T05:30:00Z',
+    end_at: '2026-12-02T08:30:00Z',
+    generator_minutes: 120,
+    fuel_litres: '4',
+    fuel_cost: '440',
+    created_by: await newUser(ctx),
+  }),
   invitation: () =>
     Promise.resolve({
       id: uuid7(),
