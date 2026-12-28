@@ -10,6 +10,6 @@ import { CatalogService } from './services/catalog.service';
 @Module({
   controllers: [CatalogController],
   providers: [CatalogRepository, CatalogService, BatchTemplatesService, CatalogEtagInterceptor],
-  exports: [BatchTemplatesService],
+  exports: [BatchTemplatesService, CatalogService],
 })
 export class CatalogModule {}

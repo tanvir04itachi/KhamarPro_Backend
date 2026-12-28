@@ -2,6 +2,7 @@
 export { AUTH_PORT, type AuthPort } from './auth.port';
 export { BATCH_SCOPE_PORT, type BatchPlace, type BatchScopePort } from './batch-scope.port';
 export { FARM_SCOPE_PORT, type FarmScopePort } from './farm-scope.port';
+export { assertCanSeePlace } from './assert-place';
 export { type AuthedRequest } from './request';
 export {
   type Principal,

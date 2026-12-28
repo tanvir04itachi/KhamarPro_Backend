@@ -1,0 +1,64 @@
+import { Injectable } from '@nestjs/common';
+
+import { type TxClient } from '../../../infrastructure/prisma';
+import { assertRecordable, assertTotals, unitsLeft } from '../domain/batch.rules';
+import { type BatchKpis } from '../domain/batch-kpis';
+import { DomainError } from '../../../shared/errors/domain-error';
+import { BatchKpiRepository } from '../repositories/batch-kpi.repository';
+import { type BatchRow, BatchesRepository } from '../repositories/batches.repository';
+import { BatchKpiService } from './batch-kpi.service';
+
+/** How other modules write against a batch. Every method runs in the caller's transaction. */
+@Injectable()
+export class BatchLedgerService {
+  constructor(
+    private readonly batches: BatchesRepository,
+    private readonly repository: BatchKpiRepository,
+    private readonly kpis: BatchKpiService,
+  ) {}
+
+  async find(tx: TxClient, tenantId: string, batchId: string): Promise<BatchRow> {
+    const batch = await this.batches.find(tx, tenantId, batchId);
+    if (!batch) throw new DomainError('NOT_FOUND');
+    return batch;
+  }
+
+  /** Locks the batch. Take this lock before reading anything that decides a write. */
+  async lock(tx: TxClient, tenantId: string, batchId: string): Promise<BatchRow> {
+    const batch = await this.batches.getForUpdate(tx, tenantId, batchId);
+    if (!batch) throw new DomainError('NOT_FOUND');
+    return batch;
+  }
+
+  /** 410 BATCH_CLOSED unless the batch runs or is in its grace period. */
+  assertRecordable(batch: BatchRow, now: Date): void {
+    assertRecordable(batch, now);
+  }
+
+  async figures(tx: TxClient, tenantId: string, batch: BatchRow): Promise<BatchKpis> {
+    const totals = await this.repository.totals(tx, tenantId, [batch.id]);
+    return this.kpis.compute(batch, totals.get(batch.id));
+  }
+
+  /**
+   * After the records of a locked batch changed: checks the population (BR-01, INV-01) and stores the
+   * new figures. A closed batch must stay empty (BR-02).
+   */
+  async settle(tx: TxClient, tenantId: string, batch: BatchRow): Promise<BatchKpis> {
+    const totals = (await this.repository.totals(tx, tenantId, [batch.id])).get(batch.id);
+    // Before the figures: the formulas refuse a negative population.
+    if (totals) assertTotals(totals, unitsLeft(batch.data.initialQty, totals));
+    const kpis = this.kpis.compute(batch, totals);
+    if (batch.status === 'CLOSED' && kpis.population > 0) {
+      throw new DomainError('BATCH_HAS_POPULATION', [
+        { field: 'population', issue: 'notAccountedFor', remaining: kpis.population },
+      ]);
+    }
+    await this.repository.save(tx, tenantId, batch.id, kpis);
+    return kpis;
+  }
+
+  tenantSettings(tx: TxClient, tenantId: string): Promise<unknown> {
+    return this.batches.tenantSettings(tx, tenantId);
+  }
+}

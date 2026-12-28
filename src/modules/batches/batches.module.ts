@@ -9,6 +9,7 @@ import { BatchesRepository } from './repositories/batches.repository';
 import { BatchClosingService } from './services/batch-closing.service';
 import { BatchDirectoryService } from './services/batch-directory.service';
 import { BatchKpiService } from './services/batch-kpi.service';
+import { BatchLedgerService } from './services/batch-ledger.service';
 import { BatchesService } from './services/batches.service';
 
 /** Batches from placement to closing (B14; DetailedFolderArchitecture: batches/). */
@@ -22,8 +23,9 @@ import { BatchesService } from './services/batches.service';
     BatchKpiService,
     BatchClosingService,
     BatchDirectoryService,
+    BatchLedgerService,
     { provide: BATCH_SCOPE_PORT, useExisting: BatchDirectoryService },
   ],
-  exports: [BATCH_SCOPE_PORT],
+  exports: [BATCH_SCOPE_PORT, BatchLedgerService],
 })
 export class BatchesModule {}

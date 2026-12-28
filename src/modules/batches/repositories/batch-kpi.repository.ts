@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { type TxClient } from '../../../infrastructure/prisma';
+import { toDecimal, toFixedString } from '../../../shared/money';
 import { type BatchTotals } from '../domain/batch.rules';
 import { type BatchKpis } from '../domain/batch-kpis';
 
@@ -35,38 +36,57 @@ const toAdjustment = (a: AdjustmentRecord): AdjustmentRow => ({
   createdAt: a.createdAt,
 });
 
-const ZERO: BatchTotals = { mortality: 0, culls: 0, lost: 0, sold: 0, feedKg: '0.000' };
-
 /** batch_adjustment and batch_kpi access (FR-BAT-08, AC-13). Runs in the caller's RLS context. */
 @Injectable()
 export class BatchKpiRepository {
-  /**
-   * What changed each batch so far. Only adjustments exist yet; daily records (B15), sales and transfers
-   * add their sums here.
-   */
+  /** What changed each batch so far: its days and its adjustments. Sales and transfers add theirs here. */
   async totals(
     db: TxClient,
     tenantId: string,
     batchIds: readonly string[],
   ): Promise<ReadonlyMap<string, BatchTotals>> {
-    const rows = await db.batchAdjustment.groupBy({
+    const where = { tenantId, batchId: { in: [...batchIds] } };
+    const days = await db.dailyRecord.groupBy({
       by: ['batchId'],
-      where: { tenantId, batchId: { in: [...batchIds] } },
+      where,
+      _sum: { mortality: true, culls: true, feedKg: true },
+    });
+    const adjusted = await db.batchAdjustment.groupBy({
+      by: ['batchId'],
+      where,
       _sum: { mortality: true, culls: true, lost: true, feedKg: true },
     });
-    const found = new Map(
-      rows.map((r) => [
-        r.batchId,
-        {
-          mortality: r._sum.mortality ?? 0,
-          culls: r._sum.culls ?? 0,
-          lost: r._sum.lost ?? 0,
-          sold: 0,
-          feedKg: r._sum.feedKg?.toFixed(3) ?? '0.000',
-        },
-      ]),
+    const daysOf = new Map(days.map((r) => [r.batchId, r._sum]));
+    const adjustedOf = new Map(adjusted.map((r) => [r.batchId, r._sum]));
+    return new Map(
+      batchIds.map((id) => {
+        const d = daysOf.get(id);
+        const a = adjustedOf.get(id);
+        return [
+          id,
+          {
+            mortality: (d?.mortality ?? 0) + (a?.mortality ?? 0),
+            culls: (d?.culls ?? 0) + (a?.culls ?? 0),
+            lost: a?.lost ?? 0,
+            sold: 0,
+            feedKg: toFixedString(
+              toDecimal(d?.feedKg?.toFixed() ?? 0).plus(toDecimal(a?.feedKg?.toFixed() ?? 0)),
+              3,
+            ),
+          },
+        ];
+      }),
     );
-    return new Map(batchIds.map((id) => [id, found.get(id) ?? ZERO]));
+  }
+
+  /** The first day somebody recorded; the batch cannot have been placed later. */
+  async firstRecordDate(db: TxClient, tenantId: string, batchId: string): Promise<string | null> {
+    const first = await db.dailyRecord.findFirst({
+      where: { tenantId, batchId },
+      orderBy: { recordDate: 'asc' },
+      select: { recordDate: true },
+    });
+    return first?.recordDate.toISOString().slice(0, 10) ?? null;
   }
 
   async findAdjustment(db: TxClient, tenantId: string, id: string): Promise<AdjustmentRow | null> {
