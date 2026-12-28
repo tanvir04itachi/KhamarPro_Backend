@@ -1,0 +1,34 @@
+[
+  {
+    "id": "0193d000-0001-7000-8000-000000000001",
+    "code": "BROILER",
+    "category": "BROILER",
+    "species_group": "POULTRY",
+    "name_bn": "ব্রয়লার",
+    "name_en": "Broiler"
+  },
+  {
+    "id": "0193d000-0001-7000-8000-000000000002",
+    "code": "SONALI",
+    "category": "SONALI",
+    "species_group": "POULTRY",
+    "name_bn": "সোনালি",
+    "name_en": "Sonali"
+  },
+  {
+    "id": "0193d000-0001-7000-8000-000000000003",
+    "code": "RUI",
+    "category": "FISH",
+    "species_group": "FISH",
+    "name_bn": "রুই",
+    "name_en": "Rui"
+  },
+  {
+    "id": "0193d000-0001-7000-8000-000000000004",
+    "code": "TILAPIA",
+    "category": "FISH",
+    "species_group": "FISH",
+    "name_bn": "তেলাপিয়া",
+    "name_en": "Tilapia"
+  }
+]

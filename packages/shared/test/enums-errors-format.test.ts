@@ -15,6 +15,8 @@ import {
   isErrorCode,
   parseLocalizedDecimal,
   Role,
+  SpeciesCategory,
+  speciesGroupOf,
   toBnDigits,
   toLatnDigits,
   WARNING_CATALOGUE,
@@ -30,6 +32,12 @@ describe('enums (DomainModel §2)', () => {
     expect(isEnumValue(BatchStatus, 1)).toBe(false);
     expect(decodeEnum(BatchStatus, 'ARCHIVED', 'OTHER')).toBe('OTHER');
     expect(decodeEnum(BatchStatus, 'ACTIVE', 'OTHER')).toBe('ACTIVE');
+  });
+
+  it('puts every species category in one group, shrimp with fish', () => {
+    const fish = Object.values(SpeciesCategory).filter((c) => speciesGroupOf(c) === 'FISH');
+    expect(fish).toEqual(['FISH', 'SHRIMP']);
+    expect(speciesGroupOf('BROILER')).toBe('POULTRY');
   });
 });
 

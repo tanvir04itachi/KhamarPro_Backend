@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.9 (28 Dec 2026) — B12 marked done, with the commits as made and what B12 leaves out (1.8 (27 Dec 2026) — B11 marked done with the commits as made (the planned recovery-code header was over 72 characters) and what B11 leaves out (1.7 (27 Dec 2026) — B10 marked done; two commit headers start with "add" (commitlint refuses a capital letter) (1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting))))) |
+| Version | 1.10 (28 Dec 2026) — B13 marked done, with the commits as made and what B13 leaves out (1.9 (28 Dec 2026) — B12 marked done, with the commits as made and what B12 leaves out (1.8 (27 Dec 2026) — B11 marked done with the commits as made (the planned recovery-code header was over 72 characters) and what B11 leaves out (1.7 (27 Dec 2026) — B10 marked done; two commit headers start with "add" (commitlint refuses a capital letter) (1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting)))))) |
 | Repo | `khamarpro-backend` |
 | Companion files | `Frontend/GitWorkflow.md`, `MobileApp/GitWorkflow.md` (same conventions, different steps) |
 
@@ -336,7 +336,8 @@ At milestone M1 a tester can log in and set up a farm on the local stack.
 
 ### B13 — Catalog (read API) and seed
 - **Branch:** `feature/b13-catalog`
-- **Commits:** `db(catalog): species, breed, template versions, symptoms, products, units, alert defaults` · `feat(catalog): read endpoints with ETag` · `chore(seed): seed broiler and sonali placeholder templates marked DRAFT`
+- **Commits:** `feat(shared): species groups, template status, schedule item types` · `db(catalog): catalog tables with RLS and catalog_version` · `chore(seed): placeholder catalog with DRAFT broiler and sonali` · `feat(catalog): read endpoints with ETag` · `docs: catalog read API and seed (B13)`
+- **Done 28 Dec 2026** (PROJECT_LOG Entry 36). The seed holds only values from these documents; none is expert-reviewed. The Sonali template has a schedule but no growth curve or feed phases, because no document gives Sonali figures. Not in B13: heat bands (no values yet), water ranges and feed tables (fish steps), restricted substances (R1.0), the admin editors.
 - ⛳ **Milestone M1 — "Login and set up a farm"** on the local stack (dev OTP).
 
 ## Phase 2 — Batches and Daily Records (Weeks 6–10)

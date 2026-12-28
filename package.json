@@ -36,6 +36,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
     "db:setup": "tsx scripts/db-setup.ts",
+    "db:seed": "tsx prisma/seed/index.ts",
     "db:reset": "tsx scripts/db-reset.ts",
     "preopenapi:export": "npm run build",
     "openapi:export": "node dist/cli/export-openapi.js",

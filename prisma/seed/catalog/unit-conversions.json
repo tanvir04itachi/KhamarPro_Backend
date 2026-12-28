@@ -1,0 +1,65 @@
+[
+  {
+    "id": "0193d000-0008-7000-8000-000000000001",
+    "from_unit": "DECIMAL",
+    "to_unit": "SQM",
+    "factor": "40.4686",
+    "region": null
+  },
+  {
+    "id": "0193d000-0008-7000-8000-000000000002",
+    "from_unit": "BIGHA",
+    "to_unit": "DECIMAL",
+    "factor": "33",
+    "region": null
+  },
+  {
+    "id": "0193d000-0008-7000-8000-000000000003",
+    "from_unit": "HECTARE",
+    "to_unit": "SQM",
+    "factor": "10000",
+    "region": null
+  },
+  {
+    "id": "0193d000-0008-7000-8000-000000000004",
+    "from_unit": "SQFT",
+    "to_unit": "SQM",
+    "factor": "0.092903",
+    "region": null
+  },
+  {
+    "id": "0193d000-0008-7000-8000-000000000005",
+    "from_unit": "MAUND",
+    "to_unit": "KG",
+    "factor": "37.3242",
+    "region": null
+  },
+  {
+    "id": "0193d000-0008-7000-8000-000000000006",
+    "from_unit": "SEER",
+    "to_unit": "KG",
+    "factor": "0.9331",
+    "region": null
+  },
+  {
+    "id": "0193d000-0008-7000-8000-000000000007",
+    "from_unit": "DOZEN",
+    "to_unit": "PIECE",
+    "factor": "12",
+    "region": null
+  },
+  {
+    "id": "0193d000-0008-7000-8000-000000000008",
+    "from_unit": "HALI",
+    "to_unit": "PIECE",
+    "factor": "4",
+    "region": null
+  },
+  {
+    "id": "0193d000-0008-7000-8000-000000000009",
+    "from_unit": "TRAY",
+    "to_unit": "PIECE",
+    "factor": "30",
+    "region": null
+  }
+]

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "0193d000-0005-7000-8000-000000000001",
+    "species_group": "POULTRY",
+    "code": "GREEN_DIARRHOEA",
+    "name_bn": "পাতলা সবুজ পায়খানা",
+    "name_en": "Green diarrhoea",
+    "image_url": null,
+    "severity": "WARNING",
+    "notifiable": true
+  },
+  {
+    "id": "0193d000-0005-7000-8000-000000000002",
+    "species_group": "POULTRY",
+    "code": "SNEEZING",
+    "name_bn": "হাঁচি-কাশি",
+    "name_en": "Sneezing",
+    "image_url": null,
+    "severity": "WARNING",
+    "notifiable": false
+  },
+  {
+    "id": "0193d000-0005-7000-8000-000000000003",
+    "species_group": "POULTRY",
+    "code": "CYANOTIC_COMB",
+    "name_bn": "ঝুঁটি নীল হয়ে যাওয়া",
+    "name_en": "Cyanotic comb",
+    "image_url": null,
+    "severity": "CRITICAL",
+    "notifiable": true
+  },
+  {
+    "id": "0193d000-0005-7000-8000-000000000004",
+    "species_group": "POULTRY",
+    "code": "LETHARGY",
+    "name_bn": "ঝিমানো",
+    "name_en": "Lethargy",
+    "image_url": null,
+    "severity": null,
+    "notifiable": false
+  }
+]

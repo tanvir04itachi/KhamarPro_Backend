@@ -1,0 +1,123 @@
+{
+  "template": {
+    "id": "0193d000-0003-7000-8000-000000000001",
+    "species_id": "0193d000-0001-7000-8000-000000000001",
+    "breed_id": null,
+    "name": "Broiler"
+  },
+  "version": {
+    "id": "0193d000-0004-7000-8000-000000000001",
+    "template_id": "0193d000-0003-7000-8000-000000000001",
+    "version": 1,
+    "status": "DRAFT",
+    "source": "PLACEHOLDER, not expert-reviewed. Curve: example figures of wireframes SA-04 and M-33 and test vector TV-01. Feed phases: age bands of wireframe SA-17. Schedule: SRS Appendix B (illustrative only).",
+    "curves": [
+      {
+        "day": 0,
+        "weightG": "42",
+        "feedGPerDay": null,
+        "cumFcr": null
+      },
+      {
+        "day": 7,
+        "weightG": "190",
+        "feedGPerDay": "35",
+        "cumFcr": "0.90"
+      },
+      {
+        "day": 14,
+        "weightG": "480",
+        "feedGPerDay": "75",
+        "cumFcr": "1.05"
+      },
+      {
+        "day": 21,
+        "weightG": "950",
+        "feedGPerDay": "120",
+        "cumFcr": "1.25"
+      },
+      {
+        "day": 35,
+        "weightG": "2000",
+        "feedGPerDay": null,
+        "cumFcr": "1.50"
+      }
+    ],
+    "schedule": [
+      {
+        "code": "BROODING_CHECK",
+        "type": "CHECK",
+        "fromDay": 1,
+        "toDay": 3,
+        "repeatEveryDays": null,
+        "nameBn": "ব্রুডিং পরীক্ষা",
+        "nameEn": "Brooding check",
+        "note": "Starter feed, temperature, chick comfort and crop fill"
+      },
+      {
+        "code": "NEWCASTLE",
+        "type": "VACCINATION",
+        "fromDay": 5,
+        "toDay": 7,
+        "repeatEveryDays": null,
+        "nameBn": "রানীক্ষেত টিকা",
+        "nameEn": "Respiratory or Newcastle vaccination",
+        "note": "Verify product and route with a vet"
+      },
+      {
+        "code": "GUMBORO",
+        "type": "VACCINATION",
+        "fromDay": 10,
+        "toDay": 14,
+        "repeatEveryDays": null,
+        "nameBn": "গামবোরো টিকা",
+        "nameEn": "Gumboro vaccination",
+        "note": "Booster timing per breed program"
+      },
+      {
+        "code": "BOOSTER",
+        "type": "VACCINATION",
+        "fromDay": 18,
+        "toDay": 21,
+        "repeatEveryDays": null,
+        "nameBn": "বুস্টার টিকা",
+        "nameEn": "Booster as per program",
+        "note": "Confirm with a vet"
+      },
+      {
+        "code": "WEEKLY_WEIGHING",
+        "type": "SAMPLING",
+        "fromDay": 7,
+        "toDay": null,
+        "repeatEveryDays": 7,
+        "nameBn": "সাপ্তাহিক ওজন নেওয়া",
+        "nameEn": "Sample weighing",
+        "note": "Compare with the growth curve"
+      }
+    ],
+    "thresholds": {},
+    "feed_phases": [
+      {
+        "code": "STARTER",
+        "fromDay": 0,
+        "toDay": 14,
+        "nameBn": "স্টার্টার",
+        "nameEn": "Starter"
+      },
+      {
+        "code": "GROWER",
+        "fromDay": 15,
+        "toDay": 28,
+        "nameBn": "গ্রোয়ার",
+        "nameEn": "Grower"
+      },
+      {
+        "code": "FINISHER",
+        "fromDay": 29,
+        "toDay": null,
+        "nameBn": "ফিনিশার",
+        "nameEn": "Finisher"
+      }
+    ]
+  }
+}

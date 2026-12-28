@@ -1,7 +1,7 @@
 /**
  * `npm run db:reset` (EnvironmentAndDeployment §1.4): drop everything and re-apply migrations.
  * Local only: refuses unless APP_ENV=local and the migration URL points at localhost.
- * The seed step joins here when prisma/seed exists (catalog arrives with the first feature modules).
+ * Then seeds the catalog (prisma/seed).
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
