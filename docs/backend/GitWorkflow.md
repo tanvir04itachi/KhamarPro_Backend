@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.10 (28 Dec 2026) — B13 marked done, with the commits as made and what B13 leaves out (1.9 (28 Dec 2026) — B12 marked done, with the commits as made and what B12 leaves out (1.8 (27 Dec 2026) — B11 marked done with the commits as made (the planned recovery-code header was over 72 characters) and what B11 leaves out (1.7 (27 Dec 2026) — B10 marked done; two commit headers start with "add" (commitlint refuses a capital letter) (1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting)))))) |
+| Version | 1.11 (28 Dec 2026) — B14 marked done, with the commits as made and what B14 leaves out (1.10 (28 Dec 2026) — B13 marked done, with the commits as made and what B13 leaves out (1.9 (28 Dec 2026) — B12 marked done, with the commits as made and what B12 leaves out (1.8 (27 Dec 2026) — B11 marked done with the commits as made (the planned recovery-code header was over 72 characters) and what B11 leaves out (1.7 (27 Dec 2026) — B10 marked done; two commit headers start with "add" (commitlint refuses a capital letter) (1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting))))))) |
 | Repo | `khamarpro-backend` |
 | Companion files | `Frontend/GitWorkflow.md`, `MobileApp/GitWorkflow.md` (same conventions, different steps) |
 
@@ -332,7 +332,7 @@ At milestone M1 a tester can log in and set up a farm on the local stack.
 - **Branch:** `feature/b12-farms-units`
 - **Commits:** `db(farms): farm, unit, unit_status_log with RLS and sync triggers` · `feat(shared): area normalisation and farm.create` · `feat(farms): farm and unit CRUD with unit status transitions` · `feat(tenancy): check farms and units in invitations and grants` · `test(farms): e2e + cross-tenant 404 (AC-11)` · `docs: farms and units (B12)`
 - **Refs:** FR-FRM-01–05, 11, 12; FR-USR-02; AC-11
-- **Done 28 Dec 2026** (PROJECT_LOG Entry 35). Units are `SHED`, `POND` and `GHER`; livestock unit types and farm activities (FR-FRM-02, FR-FRM-13) come with the SRS v1.0 extension steps. Not in B12: plan limits (billing), registration renewal reminders (alerts), preparations, leases, owners and unit links (R1.0 steps). B14 ties `ACTIVE` to a running batch.
+- **Done 28 Dec 2026** (PROJECT_LOG Entry 35). Units are `SHED`, `POND` and `GHER`; livestock unit types and farm activities (FR-FRM-02, FR-FRM-13) come with the SRS v1.0 extension steps. Not in B12: plan limits (billing), registration renewal reminders (alerts), preparations, leases, owners and unit links (R1.0 steps). `ACTIVE` is tied to a running batch since B14.
 
 ### B13 — Catalog (read API) and seed
 - **Branch:** `feature/b13-catalog`
@@ -357,7 +357,9 @@ At milestone M2 the mobile app can record offline and sync.
 
 ### B14 — Batches
 - **Branch:** `feature/b14-batches`
-- **Commits:** `db(batches): batch, stocking_line, batch_kpi tables` · `feat(batches): create batch with template snapshot and unit occupancy check` · `feat(batches): batch detail, list, update` · `feat(batches): KPI service (population, mortality, FCR, EPEF)` · `feat(batches): close batch (BR-02) and post-close adjustment (AC-13)`
+- **Commits:** `feat(shared): template targets, batch stage, placement cost` · `db(batches): batch, stocking_line, batch_kpi, batch_adjustment` · `feat(farms): tie unit status ACTIVE to batches` · `feat(batches): place, list, edit, KPIs, close and adjust` · `docs: batches (B14)`
+- **Refs:** FR-BAT-01, 02, 04, 05, 07, 08, 10; BR-02; INV-03, 09, 10; AC-11–13
+- **Done 28 Dec 2026** (PROJECT_LOG Entry 37). Population, FCR and EPEF use the shared formulas (TV-01), but until B15 the only counts are those of closing and adjustments: daily records, samples (B19), sales and expenses add theirs in `BatchKpiRepository.totals` and `BatchKpiService.compute`. Not in B14: timeline, template updates (BR-06), schedule tasks, billing, dealer credit, contracts, suppliers, rolling culture, events after commit.
 
 ### B15 — Daily records
 - **Branch:** `feature/b15-daily-records`

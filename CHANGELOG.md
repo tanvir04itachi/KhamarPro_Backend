@@ -4,6 +4,19 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B14 batches (28 Dec 2026)
+
+- `/batches`: place a batch (copies the template in use, gives a code such as `BR-2612-01`, one batch per unit unless the unit allows more), list, detail and edit. Placement figures change only by an owner with a reason, and the old values are kept.
+- `GET /batches/{batchId}/kpis`: population, mortality, feed, targets, FCR, EPEF and cost; unknown figures are null. Money needs `finance.view`.
+- `POST /batches/{batchId}/close`: only when every bird or fish is accounted for (BR-02). `POST …/adjustments`: explained, append-only corrections of a closed batch by an owner (AC-13).
+- `@FarmScope({ kind: 'batch' })`: a batch follows the access rules of its unit.
+- Migration `20261228180000_batches`: `batch`, `stocking_line`, `batch_kpi`, `batch_adjustment` with RLS.
+- `@khamarpro/shared` 0.7.0: `curveTargetAt`, `batchStageAt`, `placementCost`, capability `batch.correct_placement` (OWNER).
+
+### Changed — B14
+
+- The unit status `ACTIVE` can no longer be set or left through `POST /units/{unitId}/status`: placing a batch sets it, closing the last one moves the unit to `CLEANING`.
+
 ### Added — B13 catalog and seed (28 Dec 2026)
 
 - `/catalog/*` (read only, any signed-in user): version, species with breeds, batch templates, symptoms, mortality causes, products, unit conversions and alert defaults. The catalog version is the `ETag`; `If-None-Match` answers 304.
