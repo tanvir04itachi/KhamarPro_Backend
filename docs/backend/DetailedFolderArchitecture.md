@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.10 (28 Dec 2026) — `modules/daily-records/` and the batches public API as built in B15; `common/auth/assert-place.ts` (1.9 (28 Dec 2026) — batches module as built in B14 (1.8 (28 Dec 2026) — `prisma/seed/` and `modules/catalog/` as built in B13 (1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`)))))))) |
+| Version | 1.11 (28 Dec 2026) — power outages in `modules/daily-records/`; `batch-presence.ts` in the batches module (B16) (1.10 (28 Dec 2026) — `modules/daily-records/` and the batches public API as built in B15; `common/auth/assert-place.ts` (1.9 (28 Dec 2026) — batches module as built in B14 (1.8 (28 Dec 2026) — `prisma/seed/` and `modules/catalog/` as built in B13 (1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`))))))))) |
 | Repo | `khamarpro-backend` |
 | Related | `KhamarProBackendArchitecture.md`, `CodingStandards.md` |
 
@@ -322,7 +322,7 @@ Every module follows the same internal layout. Example — `batches` (rows marke
 
 ```
 modules/batches/
-├── index.ts                           # PUBLIC API: BatchesModule, BatchLedgerService, batchScopeOf, inBatchScope
+├── index.ts                           # PUBLIC API: BatchesModule, BatchLedgerService, dailyPopulations, batchScopeOf, inBatchScope
 ├── batches.module.ts
 ├── controllers/
 │   ├── batches.controller.ts          # /batches, /batches/:id, /close, /adjustments
@@ -340,6 +340,7 @@ modules/batches/
 │   └── batch-directory.service.ts     # BATCH_SCOPE_PORT: batch → farm, unit (template copy: catalog BatchTemplatesService)
 ├── domain/
 │   ├── batch.rules.ts                 # closing, corrections, grace days
+│   ├── batch-presence.ts              # dailyPopulations: living units per day, for costs by population-days (B16)
 │   ├── batch-scope.ts                 # which batches a member may list (B15)
 │   ├── batch-kpis.ts                  # computeKpis: pure, on the shared formulas
 │   └── batch-code.ts                  # BR-YYMM-NN
@@ -367,7 +368,7 @@ modules/
 ├── farms/             # farms, units, status, preparations, biosecurity, leases, ownership, unit links (B12: farms, units, status)
 ├── catalog/           # species, breeds, templates (+versions), symptoms, products, units, defaults (read API; B13)
 ├── batches/
-├── daily-records/     # B15: entries, merged day (DayService), causes, edits, prefill, late approvals; power outages in B16
+├── daily-records/     # B15: entries, merged day (DayService), causes, edits, prefill, late approvals; B16: power outages
 ├── sampling/
 ├── water/             # R1.0
 ├── eggs/              # R1.0

@@ -4,6 +4,17 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B16 power outages (28 Dec 2026)
+
+- `/farms/{farmId}/power-outages`: record a power cut with generator time, fuel and cost, also while it is still going on; list newest first. `GET …/summary` adds up a period.
+- `PATCH /power-outages/{id}`: any member who records on the farm may end an ongoing outage; ended ones follow the rules of daily entries.
+- Each outage names the batches that were on the farm and their share of the fuel cost by population-days (SRS §8.6). Money needs `finance.view`.
+- Migration `20261228220000_power_outages`: `power_outage` with RLS.
+
+### Fixed — B16
+
+- `sameContent` took any two dates for equal. Nothing used it with dates before B16.
+
 ### Added — B15 daily records (28 Dec 2026)
 
 - `POST /batches/{batchId}/daily-records`: deaths, culls, feed (kg, g, bags, scoops), water, climate, tasks and notes. Entries of one day are merged, and two devices flag the day (FR-SYN-05). More deaths than living birds is `422 POPULATION_EXCEEDED` (AC-05). The batch KPIs change with every entry.

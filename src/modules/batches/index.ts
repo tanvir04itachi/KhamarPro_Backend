@@ -2,4 +2,5 @@
 export { BatchesModule } from './batches.module';
 export { BatchLedgerService } from './services/batch-ledger.service';
 export { type BatchRow } from './repositories/batches.repository';
+export { type BatchPresence, dailyPopulations } from './domain/batch-presence';
 export { type BatchScope, batchScopeOf, inBatchScope } from './domain/batch-scope';

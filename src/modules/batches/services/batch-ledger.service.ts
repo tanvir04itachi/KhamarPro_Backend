@@ -2,8 +2,10 @@ import { Injectable } from '@nestjs/common';
 
 import { type TxClient } from '../../../infrastructure/prisma';
 import { assertRecordable, assertTotals, unitsLeft } from '../domain/batch.rules';
-import { type BatchKpis } from '../domain/batch-kpis';
 import { DomainError } from '../../../shared/errors/domain-error';
+import { type LocalDate } from '../../../shared/money';
+import { type BatchKpis } from '../domain/batch-kpis';
+import { type BatchPresence } from '../domain/batch-presence';
 import { BatchKpiRepository } from '../repositories/batch-kpi.repository';
 import { type BatchRow, BatchesRepository } from '../repositories/batches.repository';
 import { BatchKpiService } from './batch-kpi.service';
@@ -56,6 +58,17 @@ export class BatchLedgerService {
     }
     await this.repository.save(tx, tenantId, batch.id, kpis);
     return kpis;
+  }
+
+  /** The batches that stood on a farm on some day between `from` and `to`. */
+  async onFarm(
+    tx: TxClient,
+    tenantId: string,
+    farmId: string,
+    from: LocalDate,
+    to: LocalDate,
+  ): Promise<BatchPresence[]> {
+    return this.batches.onFarm(tx, tenantId, farmId, from, to);
   }
 
   tenantSettings(tx: TxClient, tenantId: string): Promise<unknown> {

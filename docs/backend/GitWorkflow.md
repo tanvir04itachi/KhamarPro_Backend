@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.12 (28 Dec 2026) — B15 marked done, with the commits as made and what B15 leaves out (1.11 (28 Dec 2026) — B14 marked done, with the commits as made and what B14 leaves out (1.10 (28 Dec 2026) — B13 marked done, with the commits as made and what B13 leaves out (1.9 (28 Dec 2026) — B12 marked done, with the commits as made and what B12 leaves out (1.8 (27 Dec 2026) — B11 marked done with the commits as made (the planned recovery-code header was over 72 characters) and what B11 leaves out (1.7 (27 Dec 2026) — B10 marked done; two commit headers start with "add" (commitlint refuses a capital letter) (1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting)))))))) |
+| Version | 1.13 (28 Dec 2026) — B16 marked done, with the commits as made and what B16 leaves out (1.12 (28 Dec 2026) — B15 marked done, with the commits as made and what B15 leaves out (1.11 (28 Dec 2026) — B14 marked done, with the commits as made and what B14 leaves out (1.10 (28 Dec 2026) — B13 marked done, with the commits as made and what B13 leaves out (1.9 (28 Dec 2026) — B12 marked done, with the commits as made and what B12 leaves out (1.8 (27 Dec 2026) — B11 marked done with the commits as made (the planned recovery-code header was over 72 characters) and what B11 leaves out (1.7 (27 Dec 2026) — B10 marked done; two commit headers start with "add" (commitlint refuses a capital letter) (1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting))))))))) |
 | Repo | `khamarpro-backend` |
 | Companion files | `Frontend/GitWorkflow.md`, `MobileApp/GitWorkflow.md` (same conventions, different steps) |
 
@@ -369,7 +369,9 @@ At milestone M2 the mobile app can record offline and sync.
 
 ### B16 — Power outages
 - **Branch:** `feature/b16-power-outages`
-- **Commits:** `feat(daily-records): power outage and generator log (FR-DLY-13)`
+- **Commits:** `fix(infra): tell dates apart when comparing content` · `db(daily-records): power_outage` · `feat(daily-records): power outage and generator log (FR-DLY-13)` · `docs: power outages (B16)`
+- **Refs:** FR-DLY-13; SRS §8.6; M-123, W-70
+- **Done 28 Dec 2026** (PROJECT_LOG Entry 39). The batches and their shares of the fuel cost are computed when read. Not in B16: the expense of the fuel and its part in the batch cost (finance step), the long-outage alert FR-RSK-03 (alerts step), the sync handler (B18).
 
 ### B17 — Media uploads
 - **Branch:** `feature/b17-media`

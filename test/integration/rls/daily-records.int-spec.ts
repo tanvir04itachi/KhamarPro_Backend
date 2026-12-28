@@ -11,12 +11,12 @@ import { RLS_FACTORIES, type RlsFactoryContext } from './factories';
 import { insertRow } from './sql';
 
 /**
- * B15 tables beyond plain tenant isolation (the generator covers that): value checks, append-only causes
+ * B15 and B16 tables beyond plain tenant isolation (the generator covers that): value checks, append-only causes
  * and edits, and keys that keep a child row on the batch and day of its entry.
  */
 const TENANT = uuid7();
 
-describe('Daily record tables (B15) as khamar_app', () => {
+describe('Daily record tables (B15, B16) as khamar_app', () => {
   let db: TestDatabase;
   let admin: PrismaClient;
   let app: PrismaClient;
@@ -63,6 +63,9 @@ describe('Daily record tables (B15) as khamar_app', () => {
     ['mortality_detail', { record_date: '2026-12-03' }, /mortality_detail_.*fkey/],
     ['late_entry_approval', { status: 'APPROVED' }, /late_entry_approval_decision_check/],
     ['late_entry_approval', { decided_at: '2026-12-03T00:00:00Z' }, /late_entry_approval_decision_check/],
+    ['power_outage', { end_at: '2026-12-02T05:30:00Z' }, /power_outage_times_check/],
+    ['power_outage', { generator_minutes: -1 }, /power_outage_amounts_check/],
+    ['power_outage', { fuel_cost: '-0.01' }, /power_outage_amounts_check/],
   ])('refuses %s %j', async (table, over, constraint) => {
     await expect(insert(table, over)).rejects.toThrow(constraint);
   });
