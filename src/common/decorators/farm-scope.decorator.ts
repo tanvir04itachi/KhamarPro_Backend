@@ -4,13 +4,10 @@ import { REQUIRES_TENANT } from './tenant.decorator';
 
 export const FARM_SCOPE_KEY = 'khamarpro:farmScope';
 
-/**
- * Which route parameter names the farm or unit the request touches. Batches resolve to their unit once
- * that table exists (B14).
- */
+/** Which route parameter names the farm, unit or batch the request touches; a batch counts as its unit. */
 export interface FarmScopeOptions {
   readonly param: string;
-  readonly kind: 'farm' | 'unit';
+  readonly kind: 'farm' | 'unit' | 'batch';
 }
 
 /**
