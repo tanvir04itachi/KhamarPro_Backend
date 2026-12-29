@@ -4,6 +4,10 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Changed — offline corrections (30 Dec 2026)
+
+- A worker's correction made offline on the day of the entry is accepted when it arrives later. `clientEditedAt` (daily entries, power outages) and `clientCreatedAt` (causes of death) carry the time of the phone, believed for 14 days as with new entries.
+
 ### Added — B18 offline sync (29 Dec 2026)
 
 - `POST /sync/push`: up to 500 outbox ops in order, each in its own transaction with its line in `sync_op_log`. An op sent twice is applied once (AC-03), and a rejected op does not stop the others. Farms, units, batches, daily entries, causes of death and power outages follow the same rules as in REST.
