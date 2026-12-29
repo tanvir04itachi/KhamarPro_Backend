@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.12 (29 Dec 2026) — §19 `media`, `media_upload` and §7 `mortality_detail.media_ids` as built in B17 (1.11 (28 Dec 2026) — §7 `power_outage` as built in B16 (1.10 (28 Dec 2026) — §7 as built in B15: plain tables, `daily_record_revision`, late reason and device (1.9 (28 Dec 2026) — §6 as built in B14; `closeGraceDays` setting (1.8 (28 Dec 2026) — §5 catalog tables as built in B13 (1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026)))))))))) |
+| Version | 1.13 (29 Dec 2026) — §1.3 and §19 as built in B18: `trg_sync_bump` with the feed lock, `field_versions`, `sync_op_log`, `conflict_log`, `revocation_marker` (1.12 (29 Dec 2026) — §19 `media`, `media_upload` and §7 `mortality_detail.media_ids` as built in B17 (1.11 (28 Dec 2026) — §7 `power_outage` as built in B16 (1.10 (28 Dec 2026) — §7 as built in B15: plain tables, `daily_record_revision`, late reason and device (1.9 (28 Dec 2026) — §6 as built in B14; `closeGraceDays` setting (1.8 (28 Dec 2026) — §5 catalog tables as built in B13 (1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026))))))))))) |
 | Engine | PostgreSQL 18 installed natively on the developer's machine now (migrations stay compatible with 17); **Supabase Free** when hosting starts (same major version) (extensions: `pgcrypto`, `citext`, `pg_trgm`, `btree_gist`; `pg_partman` only at launch, §20) |
 | Source | SRS §7, §10.5; `../DomainModelAndBusinessRules.md` |
 | ORM | Prisma 6 (`prisma/schema.prisma`, `url = DATABASE_URL` (app role), `directUrl = DATABASE_MIGRATION_URL` (owner role); on Supabase later these are the transaction and session poolers); RLS and triggers in raw SQL inside migrations |
@@ -48,6 +48,7 @@ CREATE SEQUENCE sync_seq_global;
 
 CREATE FUNCTION trg_sync_bump() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  PERFORM pg_advisory_xact_lock_shared(1801, hashtext(NEW.tenant_id::text));  -- B18
   NEW.sync_seq   := nextval('sync_seq_global');
   NEW.updated_at := now();
   IF TG_OP = 'UPDATE' AND NEW.version = OLD.version THEN
@@ -74,6 +75,14 @@ Per syncable table:
 CREATE TRIGGER sync_bump BEFORE INSERT OR UPDATE ON <table>
   FOR EACH ROW EXECUTE FUNCTION trg_sync_bump();
 CREATE INDEX ON <table> (tenant_id, sync_seq);
+```
+**Feed lock (B18).** A row draws its number before it is committed. Writers hold the lock 1801 of their tenant shared until they end. A pull reads the last number and then waits until nobody holds the lock, so it never moves its token past a row that commits later.
+
+Per table whose edits are merged field by field (`farm`, `unit`, `batch`, `daily_record_entry`, `power_outage`; B18):
+```sql
+ALTER TABLE <table> ADD COLUMN field_versions jsonb NOT NULL DEFAULT '{}';  -- column → version that last changed it
+CREATE TRIGGER track_fields BEFORE UPDATE ON <table>                       -- fires after sync_bump (by name)
+  FOR EACH ROW EXECUTE FUNCTION trg_track_fields();
 ```
 Per append-only table:
 ```sql
@@ -560,9 +569,9 @@ Unique open alert: `CREATE UNIQUE INDEX alert_dedupe ON alert (tenant_id, dedupe
 
 | Table | Columns | Notes |
 |---|---|---|
-| `sync_op_log` | op_id PK, tenant_id, device_id, entity, record_id, status, result jsonb, created_at | TTL 30 days (cron delete) |
-| `conflict_log` | id, tenant_id, entity, record_id, field, prev_value, new_value, device_id, resolved_by, created_at | |
-| `revocation_marker` | id, grantee_tenant_id, grantor_tenant_id, sync_seq, created_at | For `revokedScopes` in pull |
+| `sync_op_log` (B18) | op_id PK, tenant_id, device_id, entity, record_id, status, result jsonb, created_at | Applied ops only: status APPLIED, MERGED or CONFLICT_FLAGGED, `result` `{serverVersion, changed}`. RLS: select and insert. TTL 30 days (`cleanup`, B22) |
+| `conflict_log` (B18) | id, tenant_id, entity, record_id, field, prev_value jsonb, new_value jsonb, device_id, resolved_by NULL, created_at | One row per replaced value. RLS: select, insert, update |
+| `revocation_marker` (B18) | id, grantee_tenant_id, grantor_tenant_id, sync_seq, created_at | For `revokedScopes` in pull. RLS: the grantee reads, the grantor inserts. Written from B32 on |
 | `idempotency_key` | key, user_id, route, request_hash, response jsonb, status_code, created_at | TTL 24 h; kept in Postgres (Redis has no persistence in the prototype) |
 | `job_outbox` | id, queue, job_id UNIQUE, payload jsonb, created_at, sent_at | |
 | `media` (B17) | id (client UUID), tenant_id, purpose, mime, size_bytes, sha256, storage_key NULL, thumb_key NULL, status (UPLOADING, READY, REJECTED), uploaded_by, created_at, updated_at | Size and hash of the file as sent. CHECK: a `storage_key` exactly when READY |

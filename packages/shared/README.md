@@ -9,6 +9,7 @@ Pure TypeScript used by the KhamarPro backend, web portal and Android app (docs/
 | Enums                | Every DomainModel §2 enum as a const object plus a union type; `isEnumValue`, `decodeEnum`                                                                  |
 | Errors               | `ERROR_CATALOGUE` / `WARNING_CATALOGUE` with HTTP status and Bangla/English text; `errorMessage(code, lang)`                                                |
 | Calculations         | Poultry, fish, layer, uniformity, heat stress (THI), feed days, withdrawal, profit, dealer credit, allocation, costing (FIFO/WAVG, landed cost), sync merge |
+| Sync                 | Protocol limits, entity names, op types, result statuses, merge classes, `isRetryableRejection`                                                             |
 | Formatting           | Bangla digits, lakh/crore grouping, `formatMoney`, `formatKg`, `parseLocalizedDecimal`                                                                      |
 
 Money and weights are never JS floats: pass decimal strings or `Decimal`, and round half-up only for display.
@@ -17,7 +18,7 @@ Money and weights are never JS floats: pass decimal strings or `Decimal`, and ro
 
 ```jsonc
 "dependencies": {
-  "@khamarpro/shared": "git+https://github.com/<you>/khamarpro-backend.git#shared-v0.9.0"
+  "@khamarpro/shared": "git+https://github.com/<you>/khamarpro-backend.git#shared-v0.10.0"
 }
 ```
 

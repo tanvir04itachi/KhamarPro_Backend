@@ -1,11 +1,10 @@
 import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { capabilitiesFor } from '@khamarpro/shared';
 
 import { DomainError } from '../../shared/errors/domain-error';
 import { AUTH_PORT, type AuthPort } from '../auth/auth.port';
 import { type AuthedRequest } from '../auth/request';
-import { NO_FARMS, type RequestContext } from '../context/request-context';
+import { memberContext, NO_FARMS } from '../context/request-context';
 import { IS_PUBLIC } from '../decorators/public.decorator';
 import { REQUIRES_TENANT } from '../decorators/tenant.decorator';
 import { resolveLanguage } from '../i18n/language';
@@ -59,16 +58,7 @@ export class TenantContextGuard implements CanActivate {
 
     const member = await this.auth.membership(principal, tenantId.toLowerCase());
     if (!member) throw new DomainError('FORBIDDEN_ROLE', [{ field: 'X-Tenant-Id', issue: 'notAMember' }]);
-    const ctx: RequestContext = {
-      ...principal,
-      tenantId: member.tenantId,
-      tenantType: member.tenantType,
-      role: member.role,
-      capabilities: capabilitiesFor(member.role, { canViewFinance: member.canViewFinance }),
-      farmAccess: member.farmAccess,
-      lang,
-    };
-    req.ctx = ctx;
+    req.ctx = memberContext(principal, member, lang);
     return true;
   }
 }

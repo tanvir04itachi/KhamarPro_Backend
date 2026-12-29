@@ -19,7 +19,7 @@ import {
 import { FarmsRepository } from '../repositories/farms.repository';
 import { type UnitData, type UnitRow, UnitsRepository } from '../repositories/units.repository';
 
-function unitView(u: UnitRow): UnitResponse {
+export function unitView(u: UnitRow): UnitResponse {
   const { areaValue, areaUnit, ...data } = u.data;
   return {
     id: u.id,

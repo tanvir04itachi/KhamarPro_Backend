@@ -187,3 +187,18 @@ export {
   capabilitiesFor,
   isCapability,
 } from './entitlements';
+export {
+  SYNC_PROTOCOL_VERSION,
+  SYNC_MAX_OPS,
+  SYNC_MAX_BODY_BYTES,
+  SYNC_DEFAULT_PAGE,
+  SYNC_MAX_PAGE,
+  SYNC_MAX_CLOCK_SKEW_MS,
+  SYNC_ENTITIES,
+  SyncOpType,
+  SyncOpStatus,
+  SyncMergeClass,
+  type SyncEntity,
+  isSyncEntity,
+  isRetryableRejection,
+} from './sync';

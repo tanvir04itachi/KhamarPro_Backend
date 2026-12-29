@@ -25,6 +25,7 @@ import { DailyRecordsModule } from './modules/daily-records';
 import { FarmsModule } from './modules/farms';
 import { IdentityModule } from './modules/identity/identity.module';
 import { MediaModule } from './modules/media';
+import { SyncModule } from './modules/sync';
 import { TenancyModule } from './modules/tenancy';
 
 /**
@@ -51,6 +52,7 @@ export class AppModule {
         DailyRecordsModule,
         FarmsModule,
         MediaModule,
+        SyncModule,
         TenancyModule,
       ],
       // Guards run in this order (KhamarProBackendArchitecture §5): token, tenant context, role, farm.

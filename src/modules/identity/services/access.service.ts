@@ -1,6 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { type AuthPort, type FarmAccess, type Principal, type TenantMember } from '../../../common/auth';
+import {
+  type AuthPort,
+  type FarmAccess,
+  type Principal,
+  type TenantAccess,
+  type TenantMember,
+} from '../../../common/auth';
 import { TenantPrismaService } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
@@ -50,6 +56,20 @@ export class AccessService implements AuthPort {
     );
     if (!live) throw new DomainError('UNAUTHENTICATED', [{ issue: 'sessionEnded' }]);
     return principal;
+  }
+
+  async tenants(principal: Principal): Promise<TenantAccess> {
+    const known = await this.tx.run({ tenantId: null, userId: principal.userId, role: null }, (db) =>
+      this.access.knownTenantIds(db, principal.userId),
+    );
+    const members: TenantMember[] = [];
+    const ended: string[] = [];
+    for (const tenantId of known) {
+      const member = await this.membership(principal, tenantId);
+      if (member) members.push(member);
+      else ended.push(tenantId);
+    }
+    return { members, ended };
   }
 
   async membership(principal: Principal, tenantId: string): Promise<TenantMember | null> {

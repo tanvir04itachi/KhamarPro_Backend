@@ -9,6 +9,7 @@ import { decodeCursor, type Page, pageLimit, toPage } from '../../../shared/pagi
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { BatchLedgerService } from '../../batches';
 import { FarmDirectoryService } from '../../farms';
+import { type FeedChange, type FeedRange } from '../../sync';
 import {
   assertMayEdit,
   assertTimes,
@@ -91,6 +92,33 @@ export class PowerOutagesService {
       const durationMinutes = times.reduce((n, t) => n + outageMinutes(t, now), 0);
       return Object.assign(new PowerOutageSummaryResponse(), totals, { durationMinutes });
     });
+  }
+
+  async get(ctx: RequestContext, outageId: string): Promise<PowerOutageResponse> {
+    const tenantId = this.tenant(ctx);
+    return this.db.run(toDbContext(ctx), async (tx) => {
+      const outage = await this.outages.find(tx, tenantId, outageId);
+      if (!outage) throw new DomainError('NOT_FOUND');
+      assertCanSeePlace(ctx.farmAccess, { farmId: outage.farmId, unitId: null });
+      return this.view(tx, ctx, tenantId, outage);
+    });
+  }
+
+  /** For the change feed. */
+  async changes(tx: TxClient, ctx: RequestContext, range: FeedRange): Promise<FeedChange[]> {
+    const farmIds = ctx.farmAccess.all ? null : [...ctx.farmAccess.farms.keys()];
+    const rows = await this.outages.changes(tx, range, farmIds);
+    const views = new Map<string, PowerOutageResponse>();
+    for (const farmId of new Set(rows.map((r) => r.outage.farmId))) {
+      const ofFarm = rows.flatMap((r) => (r.outage.farmId === farmId ? [r.outage] : []));
+      for (const v of await this.views(tx, ctx, range.tenantId, farmId, ofFarm)) views.set(v.id, v);
+    }
+    return rows.map(({ seq, outage }) => ({
+      id: outage.id,
+      seq,
+      version: outage.version,
+      row: views.get(outage.id) ?? null,
+    }));
   }
 
   async create(ctx: RequestContext, farmId: string, dto: CreatePowerOutageDto): Promise<PowerOutageResponse> {

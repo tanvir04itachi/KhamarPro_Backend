@@ -1,6 +1,6 @@
 {
   "name": "@khamarpro/shared",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "KhamarPro formulas, money and date value objects, enums, error codes and formatters shared by backend, web and Android",
   "private": true,
   "license": "UNLICENSED",

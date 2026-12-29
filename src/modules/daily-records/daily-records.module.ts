@@ -4,6 +4,7 @@ import { BatchesModule } from '../batches';
 import { CatalogModule } from '../catalog';
 import { FarmsModule } from '../farms';
 import { MediaModule } from '../media';
+import { SyncModule } from '../sync';
 import { BatchDailyRecordsController } from './controllers/batch-daily-records.controller';
 import { DailyRecordsController } from './controllers/daily-records.controller';
 import { LateEntriesController } from './controllers/late-entries.controller';
@@ -17,10 +18,12 @@ import { LateApprovalsService } from './services/late-approvals.service';
 import { MortalityPhotosService } from './services/mortality-photos.service';
 import { PowerOutagesService } from './services/power-outages.service';
 import { PrefillService } from './services/prefill.service';
+import { DailyRecordSyncHandler } from './sync/daily-record.sync-handler';
+import { PowerOutageSyncHandler } from './sync/power-outage.sync-handler';
 
 /** Daily entry, the merged day, edits and late approvals (B15), power outages (B16; DetailedFolderArchitecture: daily-records/). */
 @Module({
-  imports: [BatchesModule, CatalogModule, FarmsModule, MediaModule],
+  imports: [BatchesModule, CatalogModule, FarmsModule, MediaModule, SyncModule],
   controllers: [
     BatchDailyRecordsController,
     DailyRecordsController,
@@ -38,6 +41,8 @@ import { PrefillService } from './services/prefill.service';
     MortalityPhotosService,
     PowerOutagesService,
     PrefillService,
+    DailyRecordSyncHandler,
+    PowerOutageSyncHandler,
   ],
 })
 export class DailyRecordsModule {}

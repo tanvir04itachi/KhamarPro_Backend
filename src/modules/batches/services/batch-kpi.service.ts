@@ -82,7 +82,7 @@ export class BatchKpiService {
   }
 }
 
-function kpiView(kpis: BatchKpis): BatchKpiResponse {
+export function kpiView(kpis: BatchKpis): BatchKpiResponse {
   const { costToDate, ...figures } = kpis;
   const finance = Object.assign(new BatchFinanceKpis(), {
     costToDate,

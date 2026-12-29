@@ -90,6 +90,10 @@ model Tenant {
   powerOutages         PowerOutage[]
   media                Media[]
   mediaUploads         MediaUpload[]
+  syncOps              SyncOpLog[]
+  conflicts            ConflictLog[]
+  revokedFrom          RevocationMarker[]    @relation("RevocationGrantee")
+  revoked              RevocationMarker[]    @relation("RevocationGrantor")
 
   @@map("tenant")
 }
@@ -138,6 +142,7 @@ model AppUser {
   dailyRevisions          DailyRecordRevision[]
   lateRequests            LateEntryApproval[]    @relation("LateRequestedBy")
   lateDecisions           LateEntryApproval[]    @relation("LateDecidedBy")
+  resolvedConflicts       ConflictLog[]
 
   @@map("app_user")
 }
@@ -420,6 +425,8 @@ model Farm {
   version       Int       @default(1)
   /// Set by the sync_bump trigger.
   syncSeq       BigInt    @default(0) @map("sync_seq")
+  /// { column: version of its last change }, set by the track_fields trigger (SyncProtocol §6.1).
+  fieldVersions Json      @default("{}") @map("field_versions")
   createdBy     String?   @map("created_by") @db.Uuid
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
@@ -460,6 +467,8 @@ model Unit {
   version                    Int        @default(1)
   /// Set by the sync_bump trigger.
   syncSeq                    BigInt     @default(0) @map("sync_seq")
+  /// { column: version of its last change }, set by the track_fields trigger (SyncProtocol §6.1).
+  fieldVersions              Json       @default("{}") @map("field_versions")
   createdBy                  String?    @map("created_by") @db.Uuid
   createdAt                  DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt                  DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
@@ -807,6 +816,8 @@ model Batch {
   version            Int         @default(1)
   /// Set by the sync_bump trigger.
   syncSeq            BigInt      @default(0) @map("sync_seq")
+  /// { column: version of its last change }, set by the track_fields trigger (SyncProtocol §6.1).
+  fieldVersions      Json        @default("{}") @map("field_versions")
   createdBy          String?     @map("created_by") @db.Uuid
   createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
@@ -981,6 +992,8 @@ model DailyRecordEntry {
   clientCreatedAt    DateTime?           @map("client_created_at") @db.Timestamptz
   version            Int                 @default(1)
   syncSeq            BigInt              @default(0) @map("sync_seq")
+  /// { column: version of its last change }, set by the track_fields trigger (SyncProtocol §6.1).
+  fieldVersions      Json                @default("{}") @map("field_versions")
   createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz
   updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -1114,6 +1127,8 @@ model PowerOutage {
   version          Int       @default(1)
   /// Set by the sync_bump trigger.
   syncSeq          BigInt    @default(0) @map("sync_seq")
+  /// { column: version of its last change }, set by the track_fields trigger (SyncProtocol §6.1).
+  fieldVersions    Json      @default("{}") @map("field_versions")
   createdBy        String    @map("created_by") @db.Uuid
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
@@ -1194,4 +1209,66 @@ model MediaUpload {
   @@unique([tenantId, mediaId])
   @@index([expiresAt])
   @@map("media_upload")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Offline sync (B18; SyncProtocol, DatabaseSchema §19)
+// ---------------------------------------------------------------------------------------------------
+
+/// Outbox ops that were applied, so the same op again is a DUPLICATE. Kept for 30 days.
+model SyncOpLog {
+  opId      String   @id @map("op_id") @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  deviceId  String   @map("device_id") @db.Uuid
+  entity    String
+  recordId  String   @map("record_id") @db.Uuid
+  /// APPLIED, MERGED or CONFLICT_FLAGGED (CHECK in the migration). A rejected op is not kept: it may be sent again.
+  status    String
+  /// { serverVersion, changed }: `changed` false when the op left the record as it was.
+  result    Json
+  createdAt DateTime @map("created_at") @db.Timestamptz
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@index([tenantId, deviceId, recordId])
+  @@index([createdAt])
+  @@map("sync_op_log")
+}
+
+/// A value that a later op of another device replaced (SyncProtocol §6.1).
+model ConflictLog {
+  id         String   @id @db.Uuid
+  tenantId   String   @map("tenant_id") @db.Uuid
+  entity     String
+  recordId   String   @map("record_id") @db.Uuid
+  field      String
+  prevValue  Json?    @map("prev_value")
+  newValue   Json?    @map("new_value")
+  /// The device whose value won.
+  deviceId   String   @map("device_id") @db.Uuid
+  resolvedBy String?  @map("resolved_by") @db.Uuid
+  createdAt  DateTime @map("created_at") @db.Timestamptz
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id])
+  resolver AppUser? @relation(fields: [resolvedBy], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, entity, recordId, createdAt])
+  @@map("conflict_log")
+}
+
+/// Tells the devices of one tenant to delete what they hold of another (NFR-SEC-10). Written with a
+/// withdrawn consent (B32).
+model RevocationMarker {
+  id              String   @id @db.Uuid
+  granteeTenantId String   @map("grantee_tenant_id") @db.Uuid
+  grantorTenantId String   @map("grantor_tenant_id") @db.Uuid
+  /// Set by a trigger, from the sequence of the change feed.
+  syncSeq         BigInt   @default(0) @map("sync_seq")
+  createdAt       DateTime @map("created_at") @db.Timestamptz
+
+  grantee Tenant @relation("RevocationGrantee", fields: [granteeTenantId], references: [id])
+  grantor Tenant @relation("RevocationGrantor", fields: [grantorTenantId], references: [id])
+
+  @@index([granteeTenantId, syncSeq])
+  @@map("revocation_marker")
 }

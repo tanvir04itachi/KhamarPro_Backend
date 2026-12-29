@@ -76,6 +76,16 @@ export const ERROR_CATALOGUE = define({
     bn: 'সাবস্ক্রিপশনের মেয়াদ শেষ। তথ্য দেখা যাবে, কিন্তু নতুন তথ্য যোগ করা যাবে না।',
     en: 'Your subscription has expired. You can view your data but not add new records.',
   },
+  PARENT_MISSING: {
+    httpStatus: 409,
+    bn: 'এই তথ্যের আগের অংশটি এখনও সার্ভারে পৌঁছায়নি। আবার চেষ্টা হবে।',
+    en: 'Something this record depends on has not reached the server yet. It will be sent again.',
+  },
+  TEMPORARY_UNAVAILABLE: {
+    httpStatus: 503,
+    bn: 'এখন সংরক্ষণ করা যায়নি। একটু পরে আবার চেষ্টা হবে।',
+    en: 'This could not be saved right now. It will be sent again shortly.',
+  },
   NOT_FOUND: { httpStatus: 404, bn: 'খুঁজে পাওয়া যায়নি।', en: 'Not found.' },
   VERSION_CONFLICT: {
     httpStatus: 409,

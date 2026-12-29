@@ -3,6 +3,7 @@ export { PrismaService } from './prisma.service';
 export {
   AUTH_DB_ROLE,
   TenantPrismaService,
+  type CommitHook,
   type DbContext,
   type TxClient,
   type RunOptions,

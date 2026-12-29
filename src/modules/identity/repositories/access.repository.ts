@@ -95,6 +95,17 @@ export class AccessRepository {
     };
   }
 
+  /** Tenants the user ever had a membership in or a grant from, in id order. */
+  async knownTenantIds(db: TxClient, userId: string): Promise<string[]> {
+    const memberships = await db.membership.findMany({ where: { userId }, select: { tenantId: true } });
+    const grants = await db.accessGrant.findMany({
+      where: { granteeUserId: userId },
+      select: { tenantId: true },
+      distinct: ['tenantId'],
+    });
+    return [...new Set([...memberships, ...grants].map((r) => r.tenantId))].sort();
+  }
+
   /** Needs app.tenant_id set to the membership's tenant (farm_access is tenant-isolated). */
   async farmAccess(db: TxClient, membershipId: string): Promise<FarmAccessRow[]> {
     return db.farmAccess.findMany({ where: { membershipId }, select: { farmId: true, unitId: true } });

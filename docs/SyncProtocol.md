@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026) |
+| Version | Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026)) |
 | Source | SRS FR-SYN-01–08, §10.3, NFR-PRF-03, NFR-PRF-07, NFR-PRF-09, NFR-SEC-10 |
 | Implemented by | Backend `sync` module; Mobile `core/sync` |
 
@@ -130,7 +130,8 @@
         "warnings": [{ "code": "CONFLICT_FLAGGED" }], "serverRow": { "…": "…" } }
     ],
     "serverToken": "s_000000000004f2a1",
-    "serverTime": "2026-12-18T09:20:01Z"
+    "serverTime": "2026-12-18T09:20:01Z",
+    "clientTimeSkew": false
   }
 }
 ```
@@ -163,11 +164,12 @@ Retryable rejections: `PARENT_MISSING`, `TEMPORARY_UNAVAILABLE`, `RATE_LIMITED`.
 {
   "data": {
     "changes": [
-      { "entity": "batch", "id": "…", "op": "UPSERT", "version": 4, "seq": 4f2a2, "row": { "…": "…" } },
-      { "entity": "daily_record", "id": "…", "op": "DELETE", "seq": 4f2a3 }
+      { "entity": "batch", "id": "…", "op": "UPSERT", "version": 4, "seq": 324258, "row": { "…": "…" } },
+      { "entity": "daily_record", "id": "…", "op": "DELETE", "version": 2, "seq": 324259 }
     ],
-    "nextToken": "s_000000000004f3c0",
+    "nextToken": "s_000000000004f3c0.9c1e6a0b7d42",
     "hasMore": false,
+    "fullResync": false,
     "revokedScopes": [ { "tenantId": "…", "reason": "CONSENT_REVOKED" } ],
     "catalogVersion": "2026-12-10.3",
     "minAppVersion": "1.0.0"
@@ -327,3 +329,64 @@ Parent entities precede children: animal before identifier/group membership; pre
 | S16 | Payroll approval created offline | Remains draft/pending; server authorization required to post |
 | S17 | Subscription payment attempted offline | No activation; pending until server verification |
 | S18 | Platform support grant expires while cached | Next request denied; next pull purges scope |
+
+---
+
+## 14. As Built in B18 (backend)
+
+Where this section is more exact than the sections above, it describes the running server.
+
+### 14.1 What syncs now
+
+| Entity | Push | Pull | Notes |
+|---|---|---|---|
+| `farm` | INSERT, UPDATE, UPSERT, DELETE | yes | The only entity that can be deleted through the sync |
+| `unit` | INSERT, UPDATE, UPSERT, ACTION | yes | `farmId` in the payload. Status: `{ "action": "CHANGE_STATUS", "status", "note" }` |
+| `batch` | INSERT, UPDATE, UPSERT | yes | `unitId` in the payload. Closing and adjusting stay online |
+| `daily_record` | INSERT, UPDATE, UPSERT | yes | One entry, not the day. `batchId` in the payload |
+| `mortality_detail` | INSERT | inside the entry | `entryId` in the payload. `serverVersion` is that of the entry |
+| `power_outage` | INSERT, UPDATE, UPSERT | yes | `farmId` in the payload |
+| `batch_kpi` | no | yes | Server figures; the id is that of the batch |
+| `daily_record_day` | no | yes | The merged day; the id is `<batchId>:<recordDate>` |
+
+The other entities of §3 and §13 join with the step that builds them. Payload fields and checks are those of the REST request of the same record. An op or entity that is not supported is `VALIDATION_FAILED` with `notSupported`. The feed `itemId` is refused until inventory exists.
+
+### 14.2 Push results
+
+- **Request.** `deviceId` must be the device of the access token (`401`), and `protocolVersion` must be 1 (`400`). No `X-Tenant-Id`: every op names its tenant and is checked against the user's access there. Each op is also checked on its own, so a malformed op is `REJECTED` and the others go on.
+- **Only applied ops are remembered**, in the transaction that saves the record. The same `opId` again is `DUPLICATE`. A rejected op keeps its `opId` and may be sent again. An `opId` used for another record, device or tenant is `VALIDATION_FAILED` with `taken`.
+- **The same record under a new `opId`** is `DUPLICATE` too, when its content is the same.
+- **`PARENT_MISSING`** (retryable): the parent, or the record of an UPDATE, DELETE or ACTION, has not arrived. A farm or unit that exists but is not assigned to the user is `FORBIDDEN_FARM`; REST answers 404 there. A deleted parent is `NOT_FOUND`.
+- **`TEMPORARY_UNAVAILABLE`** (retryable): an unexpected failure. Nothing of the op was saved.
+- **`serverRow`** comes with `MERGED`, `CONFLICT_FLAGGED` and a new batch (its code and template are set by the server). Money is left out without `finance.view`.
+- **`serverToken`** marks the end of the feed. It is **not** a pull token: only `nextToken` is.
+- **`clientTimeSkew`** is `true` when `clientTime` is more than one day off (S8).
+
+### 14.3 Conflicts, field by field
+
+- An UPDATE applies the fields in `changedFields`. Without it, all payload fields that may change are applied. `reason` is passed on and never compared. `baseVersion: null` means version 1, the one the device's own INSERT made.
+- Changes this device made itself since `baseVersion` are no conflict.
+- Somebody else changed **other** fields: `MERGED`.
+- Somebody else changed the **same** field to a different value: the new value is saved, the status is `CONFLICT_FLAGGED`, and the replaced value is kept in `conflict_log`. There is no endpoint that lists conflicts yet.
+- `mortalityDetails` in an edit counts as conflicting when somebody else changed the entry in any way.
+- **Daily entries** of several devices for one day stay apart and are added up (§6.2). The second one is `MERGED` with the warning `CONFLICT_FLAGGED`. A late entry carries the warning `LATE_ENTRY`. `enteredBy`, when sent, must be the signed-in user.
+- **An edit is judged when it arrives.** A worker may correct an entry only on its own day, so a correction made offline and pushed after midnight is `FORBIDDEN_ROLE` with `pastDay`. The device should put edits into the INSERT while that is still in the outbox.
+
+### 14.4 Pull
+
+- One pull covers **all tenants** of the user (memberships and vet access), each with the role, farms and units the user has there. There is no `scope` parameter.
+- The token is `s_<15 hex digits>.<12 hex digits>`: the position in the feed and a fingerprint of the access. When the access changes, or the database is older than the token, the answer has `fullResync: true` and starts from the beginning. The device then deletes its synced rows, **not the outbox**, and applies the pages.
+- `revokedScopes` has the reason `ACCESS_ENDED` (membership or access ended) or `CONSENT_REVOKED`. The second is read from `revocation_marker`; the consent step (B32) writes it.
+- `limit` is 1–500. `seq` is a number. `DELETE` has no `row`.
+- **No change is missed.** A row gets its number before it is committed. The pull therefore waits until the writers that were open have ended, at most about 10 seconds; after that it answers `503 TEMPORARY_UNAVAILABLE`.
+- Within one bootstrap a child can come before a parent that was edited later. The device should check references only when `hasMore` is `false`.
+- For workers and vets, batches closed more than 180 days ago are left out, with their days and figures.
+- Prices and weather join with their steps.
+
+### 14.5 Status
+
+`GET /sync/status` returns `serverTime`, `protocolVersion`, `minAppVersion`, `catalogVersion` and `fullResyncRequired`. The last one needs the stored token in `since`.
+
+### 14.6 Not built yet
+
+The rate limits (30 pushes and 60 pulls per device and minute), deleting `sync_op_log` rows after 30 days (cleanup, B22), and the entities of later steps. Until the cleanup runs, processed op ids are kept without an end.

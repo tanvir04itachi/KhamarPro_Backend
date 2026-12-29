@@ -5,6 +5,7 @@ import { isUUID } from 'class-validator';
 import { type TxClient } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
+import { type FeedRange, inFeedRange } from '../../sync';
 import { type OutageData } from '../domain/power-outage.rules';
 
 export interface OutageRow {
@@ -90,6 +91,20 @@ export class PowerOutagesRepository {
       orderBy: { startAt: 'asc' },
     });
     return other?.id ?? null;
+  }
+
+  /** `farmIds` null = every farm of the tenant. */
+  async changes(
+    db: TxClient,
+    range: FeedRange,
+    farmIds: readonly string[] | null,
+  ): Promise<{ readonly seq: bigint; readonly outage: OutageRow }[]> {
+    const rows = await db.powerOutage.findMany({
+      where: { ...inFeedRange(range), ...(farmIds ? { farmId: { in: [...farmIds] } } : {}) },
+      orderBy: { syncSeq: 'asc' },
+      take: range.limit,
+    });
+    return rows.map((o) => ({ seq: o.syncSeq, outage: toRow(o) }));
   }
 
   async create(

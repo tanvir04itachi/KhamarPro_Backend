@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.9 (29 Dec 2026) — §8 media as built in B17 (1.8 (28 Dec 2026) — `batch.correct_placement` (B14) (1.7 (28 Dec 2026) — §3.2 `farm.create`, §3.5 unit scope as built in B12 (1.6 (27 Dec 2026) — as built in B11: lockout for OTP and recovery codes (§2.2), owner-issued recovery codes (§2.4), `user.view` (§3.2), access grants in the tenant check (§4), invitation limit (§10), token path segments hidden in request logs (§7) (1.5 (27 Dec 2026) — §3 as built in B10: capability names and matrix in `@khamarpro/shared`, view capabilities, guard order, farm-scope 404, live-session check (1.4 (26 Dec 2026) — §2.3 device binding names the `deviceId` body field used by login and refresh (B09) (1.3, 26 Dec 2026: prototype tester-code login (§2.1a) deferred with hosting; not in the code now (1.2, 26 Dec 2026: local build, no hosting: secrets exist only on the developer's machine; hosted-secret, hosting-region and Supabase-hardening rules apply when hosting starts (§12) (1.1, 21 Dec 2026: local-checks policy; 1.0, 12 Dec 2026)))))))) |
+| Version | 1.10 (29 Dec 2026) — §4 and §5.2 the sync as built in B18 (1.9 (29 Dec 2026) — §8 media as built in B17 (1.8 (28 Dec 2026) — `batch.correct_placement` (B14) (1.7 (28 Dec 2026) — §3.2 `farm.create`, §3.5 unit scope as built in B12 (1.6 (27 Dec 2026) — as built in B11: lockout for OTP and recovery codes (§2.2), owner-issued recovery codes (§2.4), `user.view` (§3.2), access grants in the tenant check (§4), invitation limit (§10), token path segments hidden in request logs (§7) (1.5 (27 Dec 2026) — §3 as built in B10: capability names and matrix in `@khamarpro/shared`, view capabilities, guard order, farm-scope 404, live-session check (1.4 (26 Dec 2026) — §2.3 device binding names the `deviceId` body field used by login and refresh (B09) (1.3, 26 Dec 2026: prototype tester-code login (§2.1a) deferred with hosting; not in the code now (1.2, 26 Dec 2026: local build, no hosting: secrets exist only on the developer's machine; hosted-secret, hosting-region and Supabase-hardening rules apply when hosting starts (§12) (1.1, 21 Dec 2026: local-checks policy; 1.0, 12 Dec 2026))))))))) |
 | Source | SRS §3, §6.3, §6.7, §10.5; FR-USR-*, FR-TEN-02/08, BR-10 |
 | Related | `KhamarProBackendArchitecture.md` §5, `DatabaseSchema.md` §1.4 |
 
@@ -158,6 +158,7 @@ If a resource exists but belongs to another tenant or an unassigned farm, return
 2. All queries go through `TenantPrismaService.run(ctx, fn)` which opens a transaction and sets `app.tenant_id`, `app.user_id`, `app.role`.
 3. RLS policies `FORCE`d on every tenant table; app role has `NOBYPASSRLS`.
 4. Integration test suite `test/integration/rls/*.int-spec.ts` runs for **every** tenant table: insert as tenant A, query as tenant B → 0 rows; update/delete as B → 0 rows affected (AC-11). CI fails if a table with `tenant_id` lacks a policy (script queries `pg_policies`).
+5. The sync has no `X-Tenant-Id` (B18). A push checks every op against the user's access in the tenant it names; a pull reads each tenant of the user in its own transaction with that tenant's RLS context, role, farm scope and finance stripping. The device in the body must be that of the token.
 
 ---
 
@@ -176,7 +177,7 @@ dealer invites → consent_request(PENDING) → farmer accepts (scopes may be na
 |---|---|
 | `ConsentGuard` | Cross-tenant request requires `consent` with `revoked_at IS NULL`, not expired, covering the farm, and the scope required by the route (`@RequiresScope('MORTALITY')`) |
 | RLS `consent_read` policies | Same check inside Postgres (defence in depth) |
-| Sync pull | Change feed filtered by active consents; `revokedScopes` returned after revocation |
+| Sync pull | Change feed filtered by active consents; `revokedScopes` returned after revocation. B18 reads `revocation_marker`; the consents and their markers come with B32 |
 | Cache | Consent lookups cached ≤ 60 s; revoke publishes invalidation → effective < 5 min (target < 1 min) |
 
 ### 5.3 What survives revocation
