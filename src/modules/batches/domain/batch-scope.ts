@@ -1,6 +1,6 @@
 import { type Prisma } from '@prisma/client';
 
-import { canSeeFarm, type FarmAccess, unitLimit } from '../../../common/auth';
+import { canSeeFarm, type FarmAccess, type RequestContext, unitLimit } from '../../../common/auth';
 import { DomainError } from '../../../shared/errors/domain-error';
 
 /** Null: no limit. `units` null: the whole farm. */
@@ -16,6 +16,17 @@ export function batchScopeOf(access: FarmAccess, farmId: string | undefined): Ba
   }
   if (access.all) return null;
   return [...access.farms].map(([id, units]) => ({ farmId: id, units: units === 'ALL' ? null : [...units] }));
+}
+
+/** A worker's phone does not keep batches closed longer ago (SyncProtocol §5, NFR-PRF-08). */
+const KEEP_CLOSED_MS = 180 * 24 * 60 * 60 * 1000;
+
+/** The batches whose records go to the devices of a member. */
+export function onDevicesOf(ctx: RequestContext, now: Date): Prisma.BatchWhereInput {
+  const inScope = inBatchScope(batchScopeOf(ctx.farmAccess, undefined));
+  if (ctx.role !== 'WORKER') return inScope;
+  const since = new Date(now.getTime() - KEEP_CLOSED_MS);
+  return { AND: [inScope, { OR: [{ closedAt: null }, { closedAt: { gte: since } }] }] };
 }
 
 export function inBatchScope(scope: BatchScope): Prisma.BatchWhereInput {

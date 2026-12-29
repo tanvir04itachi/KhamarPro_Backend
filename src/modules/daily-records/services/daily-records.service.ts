@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { assertCanSeePlace, type RequestContext, toDbContext } from '../../../common/auth';
+import { assertCanSeePlace, type BatchPlace, type RequestContext, toDbContext } from '../../../common/auth';
 import { createOnce, sameContent, TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
 import { lateEntry } from '../../../shared/calculations';
 import { DomainError } from '../../../shared/errors/domain-error';
@@ -146,6 +146,17 @@ export class DailyRecordsService {
           changedAt: r.changedAt.toISOString(),
         })),
       };
+    });
+  }
+
+  /** Where the batch of an entry stands; null when there is no such entry. */
+  async placeOf(ctx: RequestContext, entryId: string): Promise<BatchPlace | null> {
+    const tenantId = this.tenant(ctx);
+    return this.db.run(toDbContext(ctx), async (tx) => {
+      const entry = await this.records.find(tx, tenantId, entryId);
+      if (!entry) return null;
+      const { farmId, unitId } = await this.ledger.find(tx, tenantId, entry.batchId);
+      return { farmId, unitId };
     });
   }
 

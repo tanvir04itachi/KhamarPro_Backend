@@ -1,11 +1,26 @@
 import { type MediaStatus } from '@prisma/client';
 
-import { type DailyEntryResponse, type PersonResponse } from '../dto/daily-record.response';
+import { type WarningCode } from '../../../shared';
+import {
+  type DailyEntryResponse,
+  type PersonResponse,
+  type SavedDailyEntryResponse,
+} from '../dto/daily-record.response';
 import { type EntryRow } from '../repositories/daily-records.repository';
 
 export type Names = ReadonlyMap<string, string | null>;
 
 export const person = (id: string, names: Names): PersonResponse => ({ id, name: names.get(id) ?? null });
+
+/** What the person who saved an entry should hear about. */
+export function savedEntryWarnings(
+  saved: Pick<SavedDailyEntryResponse, 'lateApprovalStatus' | 'conflictFlag'>,
+): WarningCode[] {
+  return [
+    ...(saved.lateApprovalStatus === 'PENDING' ? (['LATE_ENTRY'] as const) : []),
+    ...(saved.conflictFlag ? (['CONFLICT_FLAGGED'] as const) : []),
+  ];
+}
 
 export function entryView(
   e: EntryRow,

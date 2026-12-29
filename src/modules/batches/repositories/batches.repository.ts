@@ -10,6 +10,7 @@ import {
 import { afterPosition, type TxClient } from '../../../infrastructure/prisma';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
 import { type TemplateSnapshot } from '../../catalog';
+import { type FeedRange, inFeedRange } from '../../sync';
 import { dhakaDate, dhakaStartOfDayUtc, LocalDate } from '../../../shared/money';
 import { type BatchPresence } from '../domain/batch-presence';
 import { type BatchScope, inBatchScope } from '../domain/batch-scope';
@@ -170,6 +171,36 @@ export class BatchesRepository {
       SELECT max(substr(code, length(${prefix}) + 1)::int) AS last FROM batch
        WHERE tenant_id = ${tenantId}::uuid AND starts_with(code, ${prefix})`;
     return (rows[0]?.last ?? 0) + 1;
+  }
+
+  /** Deleted batches too. */
+  async changes(
+    db: TxClient,
+    range: FeedRange,
+    where: Prisma.BatchWhereInput,
+  ): Promise<{ readonly seq: bigint; readonly batch: BatchRow }[]> {
+    const rows = await db.batch.findMany({
+      where: { AND: [inFeedRange(range), where] },
+      include: WITH_GROUP,
+      orderBy: { syncSeq: 'asc' },
+      take: range.limit,
+    });
+    return rows.map((b) => ({ seq: b.syncSeq, batch: toBatch(b) }));
+  }
+
+  /** Batches whose stored figures changed. */
+  async kpiChanges(
+    db: TxClient,
+    range: FeedRange,
+    where: Prisma.BatchWhereInput,
+  ): Promise<{ readonly seq: bigint; readonly version: number; readonly batch: BatchRow }[]> {
+    const rows = await db.batchKpi.findMany({
+      where: { ...inFeedRange(range), batch: { AND: [{ deletedAt: null }, where] } },
+      select: { syncSeq: true, version: true, batch: { include: WITH_GROUP } },
+      orderBy: { syncSeq: 'asc' },
+      take: range.limit,
+    });
+    return rows.map((k) => ({ seq: k.syncSeq, version: k.version, batch: toBatch(k.batch) }));
   }
 
   async create(

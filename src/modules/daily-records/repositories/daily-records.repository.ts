@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { type EntrySource, type LateApprovalStatus, Prisma } from '@prisma/client';
 
 import { type TxClient } from '../../../infrastructure/prisma';
+import { type FeedRange, inFeedRange } from '../../sync';
 import {
   type CauseCount,
   type CausePhotos,
@@ -138,6 +139,35 @@ export class DailyRecordsRepository {
       orderBy: { syncSeq: 'asc' },
     });
     return rows.map(toEntry);
+  }
+
+  async changes(
+    db: TxClient,
+    range: FeedRange,
+    batch: Prisma.BatchWhereInput,
+  ): Promise<{ readonly seq: bigint; readonly entry: EntryRow }[]> {
+    const rows = await db.dailyRecordEntry.findMany({
+      where: { ...inFeedRange(range), batch },
+      include: WITH_DETAILS,
+      orderBy: { syncSeq: 'asc' },
+      take: range.limit,
+    });
+    return rows.map((e) => ({ seq: e.syncSeq, entry: toEntry(e) }));
+  }
+
+  async dayChanges(
+    db: TxClient,
+    range: FeedRange,
+    batch: Prisma.BatchWhereInput,
+  ): Promise<
+    { readonly seq: bigint; readonly version: number; readonly batchId: string; readonly day: DayRow }[]
+  > {
+    const rows = await db.dailyRecord.findMany({
+      where: { ...inFeedRange(range), batch },
+      orderBy: { syncSeq: 'asc' },
+      take: range.limit,
+    });
+    return rows.map((d) => ({ seq: d.syncSeq, version: d.version, batchId: d.batchId, day: toDayRow(d) }));
   }
 
   async create(

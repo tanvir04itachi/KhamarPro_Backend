@@ -3,6 +3,7 @@ import { type AreaUnit, type Prisma, type UnitStatus, type UnitType } from '@pri
 
 import { afterPosition, type TxClient } from '../../../infrastructure/prisma';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
+import { type FeedRange, inFeedRange } from '../../sync';
 
 /** The editable fields of a unit, with decimals as fixed-scale strings. */
 export interface UnitData {
@@ -72,6 +73,30 @@ export class UnitsRepository {
     await db.$queryRaw`
       SELECT 1 FROM unit WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
     return this.find(db, tenantId, id);
+  }
+
+  /** Deleted units too. `places` null = every unit of the tenant; `units` null = the whole farm. */
+  async changes(
+    db: TxClient,
+    range: FeedRange,
+    places: readonly { readonly farmId: string; readonly units: readonly string[] | null }[] | null,
+  ): Promise<{ readonly seq: bigint; readonly unit: UnitRow }[]> {
+    const rows = await db.unit.findMany({
+      where: {
+        ...inFeedRange(range),
+        ...(places
+          ? {
+              OR: places.map((p) => ({
+                farmId: p.farmId,
+                ...(p.units ? { id: { in: [...p.units] } } : {}),
+              })),
+            }
+          : {}),
+      },
+      orderBy: { syncSeq: 'asc' },
+      take: range.limit,
+    });
+    return rows.map((u) => ({ seq: u.syncSeq, unit: toUnit(u) }));
   }
 
   /** Oldest first; `ids` null = every unit of the farm. Returns one row more than `limit`. */

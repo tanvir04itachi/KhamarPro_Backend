@@ -3,6 +3,7 @@ import { type FarmType, Prisma } from '@prisma/client';
 
 import { afterPosition, type TxClient } from '../../../infrastructure/prisma';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
+import { type FeedRange, inFeedRange } from '../../sync';
 import { type PowerBackupDto, type RegistrationDto } from '../dto/farm.dto';
 
 /** The editable fields of a farm, with decimals as fixed-scale strings. */
@@ -103,6 +104,20 @@ export class FarmsRepository {
       take: limit + 1,
     });
     return rows.map(toFarm);
+  }
+
+  /** Deleted farms too; `ids` null = every farm of the tenant. */
+  async changes(
+    db: TxClient,
+    range: FeedRange,
+    ids: readonly string[] | null,
+  ): Promise<{ readonly seq: bigint; readonly farm: FarmRow }[]> {
+    const rows = await db.farm.findMany({
+      where: { ...inFeedRange(range), ...(ids ? { id: { in: [...ids] } } : {}) },
+      orderBy: { syncSeq: 'asc' },
+      take: range.limit,
+    });
+    return rows.map((f) => ({ seq: f.syncSeq, farm: toFarm(f) }));
   }
 
   async create(

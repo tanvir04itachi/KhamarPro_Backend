@@ -50,7 +50,7 @@ function withDetails(base: FarmData, dto: FarmDetailsDto): FarmData {
   };
 }
 
-function farmView(f: FarmRow): FarmResponse {
+export function farmView(f: FarmRow): FarmResponse {
   const { geoLat, geoLng, ...data } = f.data;
   return {
     id: f.id,

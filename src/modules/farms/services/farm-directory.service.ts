@@ -27,6 +27,22 @@ export class FarmDirectoryService implements FarmScopePort {
     return unit?.farmId ?? null;
   }
 
+  /** Where a unit stands, also a deleted one; null when the tenant never had it. */
+  async unitPlace(ctx: RequestContext, unitId: string): Promise<UnitPlace | null> {
+    const { tenantId } = ctx;
+    if (!tenantId) return null;
+    const places = await this.db.run(toDbContext(ctx), (tx) => this.unitPlaces(tx, tenantId, [unitId]));
+    return places.get(unitId) ?? null;
+  }
+
+  /** As unitPlace, for a farm as a whole. */
+  async farmPlace(ctx: RequestContext, farmId: string): Promise<(UnitPlace & { unitId: null }) | null> {
+    const { tenantId } = ctx;
+    if (!tenantId) return null;
+    const farm = await this.db.run(toDbContext(ctx), (tx) => this.farms.findAny(tx, tenantId, farmId));
+    return farm && { farmId, unitId: null, deleted: farm.deletedAt !== null };
+  }
+
   /** Locks a farm that is not deleted; false when there is none. */
   async lockFarm(tx: TxClient, tenantId: string, farmId: string): Promise<boolean> {
     return this.farms.lock(tx, tenantId, farmId);
