@@ -58,6 +58,7 @@ describe('error catalogue (APIEndpoint §2)', () => {
   it('maps codes to statuses and messages', () => {
     expect(httpStatusFor('POPULATION_EXCEEDED')).toBe(422);
     expect(httpStatusFor('NOT_FOUND')).toBe(404);
+    expect(httpStatusFor('MEDIA_TYPE_NOT_ALLOWED')).toBe(400);
     expect(httpStatusFor('INTERNAL_ERROR')).toBe(500);
     expect(httpStatusFor('SERVICE_UNAVAILABLE')).toBe(503);
     expect(errorMessage('POPULATION_EXCEEDED')).toBe('মৃত্যুর সংখ্যা বর্তমান জীবিত সংখ্যার চেয়ে বেশি হতে পারে না।');

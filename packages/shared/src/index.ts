@@ -45,6 +45,8 @@ export {
   EntrySource,
   QtyUnit,
   ItemCategory,
+  MediaPurpose,
+  MediaStatus,
   MovementType,
   CostingMethod,
   HealthEventType,
