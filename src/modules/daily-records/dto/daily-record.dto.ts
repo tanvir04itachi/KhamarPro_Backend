@@ -65,6 +65,19 @@ export class CauseCountDto {
   readonly count!: number;
 }
 
+export class CauseWithPhotosDto extends CauseCountDto {
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Ids of uploads with the purpose MORTALITY; the upload may still follow',
+  })
+  @IsOptionalNotNull()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ArrayUnique((id: unknown) => (typeof id === 'string' ? id.toLowerCase() : id))
+  @IsUUID('all', { each: true })
+  readonly photoMediaIds?: string[];
+}
+
 /** What is entered for a day. In a PATCH, a field left out stays and null clears an optional one. */
 export class EntryFieldsDto {
   @ApiPropertyOptional({ default: 0, example: 3 })
@@ -80,15 +93,6 @@ export class EntryFieldsDto {
   @Min(0)
   @Max(MAX_COUNT)
   readonly culls?: number;
-
-  @ApiPropertyOptional({ type: [CauseCountDto], description: 'Causes of the deaths; may cover only some' })
-  @IsOptionalNotNull()
-  @IsArray()
-  @ArrayMaxSize(20)
-  @ArrayUnique((d: CauseCountDto) => d?.causeId)
-  @ValidateNested({ each: true })
-  @Type(() => CauseCountDto)
-  readonly mortalityDetails?: CauseCountDto[];
 
   @ApiPropertyOptional({ type: [FeedLineDto] })
   @IsOptionalNotNull()
@@ -138,6 +142,18 @@ export class CreateDailyRecordDto extends EntryFieldsDto {
   @IsLocalDate()
   readonly recordDate!: string;
 
+  @ApiPropertyOptional({
+    type: [CauseWithPhotosDto],
+    description: 'Causes of the deaths; may cover only some',
+  })
+  @IsOptionalNotNull()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ArrayUnique((d: CauseWithPhotosDto) => d?.causeId)
+  @ValidateNested({ each: true })
+  @Type(() => CauseWithPhotosDto)
+  readonly mortalityDetails?: CauseWithPhotosDto[];
+
   @ApiPropertyOptional({ enum: MEMBER_SOURCES, default: EntrySource.WEB })
   @IsOptionalNotNull()
   @IsIn(MEMBER_SOURCES)
@@ -161,6 +177,18 @@ export class CreateDailyRecordDto extends EntryFieldsDto {
 }
 
 export class UpdateDailyRecordDto extends EntryFieldsDto {
+  @ApiPropertyOptional({
+    type: [CauseCountDto],
+    description: 'Causes of the deaths; may cover only some. Photos stay as they are',
+  })
+  @IsOptionalNotNull()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ArrayUnique((d: CauseCountDto) => d?.causeId)
+  @ValidateNested({ each: true })
+  @Type(() => CauseCountDto)
+  readonly mortalityDetails?: CauseCountDto[];
+
   @ApiPropertyOptional({ example: 1, description: 'Or If-Match (APIEndpoint §1.6)' })
   @IsOptionalNotNull()
   @IsInt()
@@ -175,7 +203,7 @@ export class UpdateDailyRecordDto extends EntryFieldsDto {
   readonly reason?: string;
 }
 
-export class AddMortalityDetailDto extends CauseCountDto {
+export class AddMortalityDetailDto extends CauseWithPhotosDto {
   @ApiPropertyOptional({ format: 'uuid', description: 'Client id: sending the same one again is safe' })
   @IsOptionalNotNull()
   @IsUUID('all')

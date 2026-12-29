@@ -12,6 +12,7 @@ import { DailyRecordsRepository } from '../repositories/daily-records.repository
 import { type ApprovalRow, LateApprovalsRepository } from '../repositories/late-approvals.repository';
 import { entryView, person } from './daily-record.view';
 import { DayService } from './day.service';
+import { MortalityPhotosService } from './mortality-photos.service';
 
 /** The queue of entries written after the back-date window (BR-05; W-22). */
 @Injectable()
@@ -21,6 +22,7 @@ export class LateApprovalsService {
     private readonly approvals: LateApprovalsRepository,
     private readonly records: DailyRecordsRepository,
     private readonly days: DayService,
+    private readonly photos: MortalityPhotosService,
     private readonly ledger: BatchLedgerService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -100,6 +102,7 @@ export class LateApprovalsService {
     );
     const people = approvals.flatMap((a) => [a.requestedBy, ...(a.decidedBy ? [a.decidedBy] : [])]);
     const names = await this.records.names(tx, [...people, ...[...entries.values()].map((e) => e.enteredBy)]);
+    const media = await this.photos.statuses(tx, tenantId, [...entries.values()]);
     return approvals.map((a) => {
       const entry = entries.get(a.entryId);
       if (!entry) throw new DomainError('NOT_FOUND');
@@ -108,7 +111,7 @@ export class LateApprovalsService {
         status: a.status,
         batchCode: a.batch.code,
         batchName: a.batch.name,
-        entry: entryView(entry, names),
+        entry: entryView(entry, names, media),
         requestedBy: person(a.requestedBy, names),
         decidedBy: a.decidedBy ? person(a.decidedBy, names) : null,
         decidedAt: a.decidedAt?.toISOString() ?? null,

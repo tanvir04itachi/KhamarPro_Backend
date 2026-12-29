@@ -3,6 +3,7 @@ import { type NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 
+import { CHUNK_BYTES } from '../modules/media';
 import { createValidationPipe } from '../common/pipes/validation.pipe';
 import { type AppConfig } from '../config/configuration';
 
@@ -35,6 +36,8 @@ export function configureHttpApp(app: NestExpressApplication, config: AppConfig)
   app.useLogger(app.get(Logger));
   app.setGlobalPrefix(API_PREFIX, { exclude: [{ path: 'docs', method: RequestMethod.GET }] });
   app.useGlobalPipes(createValidationPipe());
+  // Chunks of an upload (APIEndpoint §27); every other route takes JSON.
+  app.useBodyParser('raw', { type: 'application/octet-stream', limit: CHUNK_BYTES });
   app.disable('x-powered-by');
   // Behind a reverse proxy (none while the project runs locally): read the client IP from X-Forwarded-For.
   if (config.trustProxy) app.set('trust proxy', 1);

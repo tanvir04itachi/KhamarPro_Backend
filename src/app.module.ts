@@ -17,12 +17,14 @@ import { HealthModule } from './infrastructure/health/health.module';
 import { LoggingModule } from './infrastructure/logging/logging.module';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { RedisModule } from './infrastructure/redis/redis.module';
+import { StorageModule } from './infrastructure/storage';
 import { SmsModule } from './integrations/sms/sms.module';
 import { BatchesModule } from './modules/batches';
 import { CatalogModule } from './modules/catalog';
 import { DailyRecordsModule } from './modules/daily-records';
 import { FarmsModule } from './modules/farms';
 import { IdentityModule } from './modules/identity/identity.module';
+import { MediaModule } from './modules/media';
 import { TenancyModule } from './modules/tenancy';
 
 /**
@@ -41,12 +43,14 @@ export class AppModule {
         PrismaModule,
         RedisModule,
         HealthModule,
+        StorageModule,
         SmsModule,
         IdentityModule,
         BatchesModule,
         CatalogModule,
         DailyRecordsModule,
         FarmsModule,
+        MediaModule,
         TenancyModule,
       ],
       // Guards run in this order (KhamarProBackendArchitecture §5): token, tenant context, role, farm.

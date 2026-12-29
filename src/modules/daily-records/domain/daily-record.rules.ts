@@ -119,6 +119,24 @@ export function sumByCause(details: readonly CauseCount[]): CauseCount[] {
     .sort((a, b) => (a.causeId < b.causeId ? -1 : 1));
 }
 
+/** The photos taken for one cause. */
+export interface CausePhotos {
+  readonly causeId: string;
+  readonly mediaIds: readonly string[];
+}
+
+/** One list per cause, each photo once, causes without photos left out, in a stable order. */
+export function photosByCause(details: readonly CausePhotos[]): CausePhotos[] {
+  const photos = new Map<string, Set<string>>();
+  for (const d of details) {
+    if (d.mediaIds.length === 0) continue;
+    photos.set(d.causeId, new Set([...(photos.get(d.causeId) ?? []), ...d.mediaIds]));
+  }
+  return [...photos]
+    .map(([causeId, ids]) => ({ causeId, mediaIds: [...ids].sort() }))
+    .sort((a, b) => (a.causeId < b.causeId ? -1 : 1));
+}
+
 /** The signed rows that turn `from` into `to`; details are append-only. */
 export function causeCorrections(from: readonly CauseCount[], to: readonly CauseCount[]): CauseCount[] {
   return sumByCause([...to, ...from.map((d) => ({ causeId: d.causeId, count: -d.count }))]);

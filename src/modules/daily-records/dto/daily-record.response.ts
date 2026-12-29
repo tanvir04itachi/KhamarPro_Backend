@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { EntrySource, LateApprovalStatus } from '@prisma/client';
+import { EntrySource, LateApprovalStatus, MediaStatus } from '@prisma/client';
 
 const nullable = { type: String, nullable: true } as const;
 
@@ -16,9 +16,17 @@ export class FeedLineResponse {
   @ApiProperty({ example: '62.500' }) readonly kg!: string;
 }
 
+export class PhotoResponse {
+  @ApiProperty({ format: 'uuid', description: 'Read it with GET /media/{mediaId}' })
+  readonly mediaId!: string;
+  @ApiProperty({ enum: MediaStatus, description: 'UPLOADING also when nothing arrived yet' })
+  readonly status!: MediaStatus;
+}
+
 export class CauseCountResponse {
   @ApiProperty({ format: 'uuid' }) readonly causeId!: string;
   @ApiProperty() readonly count!: number;
+  @ApiProperty({ type: [PhotoResponse] }) readonly photos!: readonly PhotoResponse[];
 }
 
 export class DailyEntryResponse {
