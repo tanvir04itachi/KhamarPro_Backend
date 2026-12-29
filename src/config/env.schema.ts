@@ -44,6 +44,10 @@ export const envSchema = z
     ),
     CRON_MODE: z.enum(['in-process', 'external']).default('in-process'),
     CRON_SECRET: optionalString,
+    MIN_APP_VERSION: z
+      .string()
+      .regex(/^\d+\.\d+\.\d+$/, 'use MAJOR.MINOR.PATCH')
+      .default('1.0.0'),
     PUBLIC_API_URL: httpUrl.default('http://localhost:3000'),
     WEB_APP_URL: httpUrl.default('http://localhost:3001'),
     CORS_ORIGINS: csv().pipe(z.array(httpUrl)),

@@ -7,6 +7,8 @@ export interface AppConfig {
   readonly port: number;
   readonly processRoles: readonly ProcessRole[];
   readonly version: string;
+  /** Older Android apps must update (GET /sync/status). */
+  readonly minAppVersion: string;
   readonly publicApiUrl: string;
   readonly webAppUrl: string;
   readonly corsOrigins: readonly string[];
@@ -29,6 +31,7 @@ export function toAppConfig(env: Env, packageVersion: string): AppConfig {
     port: env.PORT,
     processRoles: env.PROCESS_ROLES,
     version: sha ? `${packageVersion}+${sha.slice(0, 12)}` : packageVersion,
+    minAppVersion: env.MIN_APP_VERSION,
     publicApiUrl: env.PUBLIC_API_URL,
     webAppUrl: env.WEB_APP_URL,
     corsOrigins: env.CORS_ORIGINS,

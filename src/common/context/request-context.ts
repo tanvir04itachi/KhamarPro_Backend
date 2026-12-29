@@ -1,4 +1,10 @@
-import { type Capability, type Language, type Role, type TenantType } from '@khamarpro/shared';
+import {
+  type Capability,
+  capabilitiesFor,
+  type Language,
+  type Role,
+  type TenantType,
+} from '@khamarpro/shared';
 
 import { type DbContext } from '../../infrastructure/prisma';
 
@@ -39,6 +45,19 @@ export interface RequestContext extends Principal {
   readonly capabilities: ReadonlySet<Capability>;
   readonly farmAccess: FarmAccess;
   readonly lang: Language;
+}
+
+/** What a member may do in one tenant. */
+export function memberContext(principal: Principal, member: TenantMember, lang: Language): RequestContext {
+  return {
+    ...principal,
+    tenantId: member.tenantId,
+    tenantType: member.tenantType,
+    role: member.role,
+    capabilities: capabilitiesFor(member.role, { canViewFinance: member.canViewFinance }),
+    farmAccess: member.farmAccess,
+    lang,
+  };
 }
 
 export const NO_FARMS: FarmAccess = { all: false, farms: new Map() };

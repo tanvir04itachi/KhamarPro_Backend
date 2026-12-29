@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { Injectable } from '@nestjs/common';
 import { type Prisma } from '@prisma/client';
 
@@ -19,6 +21,9 @@ export const AUTH_DB_ROLE = 'AUTH';
 
 export type TxClient = Prisma.TransactionClient;
 
+/** Runs at the end of a transaction, inside it, with what the transaction returns. */
+export type CommitHook = (tx: TxClient, result: unknown) => Promise<void>;
+
 export interface RunOptions {
   readonly timeoutMs?: number;
   readonly isolationLevel?: Prisma.TransactionIsolationLevel;
@@ -31,21 +36,39 @@ export interface RunOptions {
  */
 @Injectable()
 export class TenantPrismaService {
+  private readonly hooks = new AsyncLocalStorage<{ readonly hook: CommitHook; done: boolean }>();
+
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Runs `write`, a service call that makes one transaction, and lets `hook` add rows to that same
+   * transaction: both are saved or neither. The hook runs again when the service repeats a transaction that
+   * was rolled back (createOnce).
+   */
+  async withCommitHook<T>(hook: CommitHook, write: () => Promise<T>): Promise<T> {
+    return this.hooks.run({ hook, done: false }, write);
+  }
+
   async run<T>(ctx: DbContext, fn: (tx: TxClient) => Promise<T>, options: RunOptions = {}): Promise<T> {
-    return this.prisma.$transaction(
+    const pending = this.hooks.getStore();
+    // A second transaction would be saved without the hook's rows, or the hook would run twice.
+    if (pending?.done) throw new Error('withCommitHook: the call makes more than one transaction');
+    const value = await this.prisma.$transaction(
       async (tx) => {
         await tx.$executeRaw`
           SELECT set_config('app.tenant_id', ${ctx.tenantId ?? ''}, true),
                  set_config('app.user_id',   ${ctx.userId ?? ''}, true),
                  set_config('app.role',      ${ctx.role ?? ''}, true)`;
-        return fn(tx);
+        const result = await fn(tx);
+        if (pending) await pending.hook(tx, result);
+        return result;
       },
       {
         timeout: options.timeoutMs ?? 10_000,
         ...(options.isolationLevel ? { isolationLevel: options.isolationLevel } : {}),
       },
     );
+    if (pending) pending.done = true;
+    return value;
   }
 }

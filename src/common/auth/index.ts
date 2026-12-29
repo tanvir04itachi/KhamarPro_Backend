@@ -1,5 +1,5 @@
 /** Request context, guards and decorators for feature modules (B10). */
-export { AUTH_PORT, type AuthPort } from './auth.port';
+export { AUTH_PORT, type AuthPort, type TenantAccess } from './auth.port';
 export { BATCH_SCOPE_PORT, type BatchPlace, type BatchScopePort } from './batch-scope.port';
 export { FARM_SCOPE_PORT, type FarmScopePort } from './farm-scope.port';
 export { assertCanSeePlace } from './assert-place';
@@ -10,6 +10,7 @@ export {
   type FarmAccess,
   type RequestContext,
   NO_FARMS,
+  memberContext,
   canSeeFarm,
   canSeeUnit,
   unitLimit,

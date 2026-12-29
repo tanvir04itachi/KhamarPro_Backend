@@ -106,6 +106,7 @@ describe('JwtAuthGuard', () => {
     authenticate: (token) =>
       token === 'good' ? Promise.resolve(PRINCIPAL) : Promise.reject(new DomainError('TOKEN_EXPIRED')),
     membership: () => Promise.resolve(null),
+    tenants: () => Promise.resolve({ members: [], ended: [] }),
   };
   const guard = new JwtAuthGuard(new Reflector(), port);
 
@@ -159,6 +160,7 @@ describe('TenantContextGuard', () => {
   const port: AuthPort = {
     authenticate: () => Promise.resolve(PRINCIPAL),
     membership: (_p, tenantId) => Promise.resolve(tenantId === TENANT ? member : null),
+    tenants: () => Promise.resolve({ members: [member], ended: [] }),
   };
   const guard = new TenantContextGuard(new Reflector(), port);
 
