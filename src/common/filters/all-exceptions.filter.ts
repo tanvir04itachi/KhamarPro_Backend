@@ -38,6 +38,13 @@ function classifyHttp(exception: HttpException): Classified {
   return { code, status: code === 'INTERNAL_ERROR' ? 500 : status, details: [] };
 }
 
+/** The 4xx status of an error from the Express body parser (http-errors), e.g. a body over the limit. */
+function bodyParserStatus(exception: unknown): number | null {
+  if (!(exception instanceof Error) || !('expose' in exception) || !('status' in exception)) return null;
+  const { expose, status } = exception;
+  return expose === true && typeof status === 'number' && status >= 400 && status < 500 ? status : null;
+}
+
 /**
  * Every error leaves the API as { error: { code, message, messageEn, details, requestId } }
  * (APIEndpoint §2). No stack traces, SQL or provider responses reach the client (CodingStandards §4).
@@ -52,10 +59,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const res = http.getResponse<Response>();
 
     let classified: Classified;
+    const parserStatus = bodyParserStatus(exception);
     if (exception instanceof DomainError) {
       classified = { code: exception.code, status: exception.httpStatus, details: exception.details };
     } else if (exception instanceof HttpException) {
       classified = classifyHttp(exception);
+    } else if (parserStatus !== null) {
+      classified = classifyHttp(new HttpException('', parserStatus));
     } else {
       classified = { code: 'INTERNAL_ERROR', status: 500, details: [] };
     }
