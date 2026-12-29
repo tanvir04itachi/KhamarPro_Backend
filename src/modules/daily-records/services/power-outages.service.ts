@@ -10,6 +10,7 @@ import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { BatchLedgerService } from '../../batches';
 import { FarmDirectoryService } from '../../farms';
 import { type FeedChange, type FeedRange } from '../../sync';
+import { writtenOn } from '../domain/daily-record.rules';
 import {
   assertMayEdit,
   assertTimes,
@@ -172,7 +173,8 @@ export class PowerOutagesService {
         ]);
       }
       const editor = { userId: ctx.userId, mayEditPast: ctx.capabilities.has('daily.update_past') };
-      assertMayEdit({ ...outage, endAt: outage.data.endAt }, editor, now);
+      const editedAt = dto.clientEditedAt === undefined ? null : new Date(dto.clientEditedAt);
+      assertMayEdit({ ...outage, endAt: outage.data.endAt }, editor, writtenOn(editedAt, now));
       const data = withFields(outage.data, dto);
       if (sameContent(outage.data, data)) return this.view(tx, ctx, tenantId, outage);
       assertTimes(data, now);

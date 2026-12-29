@@ -17,6 +17,7 @@ describe('Sync push (B18) over HTTP', () => {
   let owner: Phone;
   let worker: Phone;
   let second: Phone;
+  let evening: Phone;
   let accountant: Phone;
   let farmId: string;
   let tenant: string;
@@ -34,6 +35,7 @@ describe('Sync push (B18) over HTTP', () => {
     owner = await world.signUp();
     worker = await world.signUp();
     second = await world.signUp();
+    evening = await world.signUp();
     accountant = await world.signUp();
     tenant = owner.tenantId;
     farmId = (await world.create(owner, '/farms', FARM)).id;
@@ -304,6 +306,91 @@ describe('Sync push (B18) over HTTP', () => {
         serverVersion: 2,
       });
       expect(await population(id)).toBe(998);
+    });
+
+    describe('a correction made offline that arrives after midnight', () => {
+      // It is 01:00 on the 28th; 22:00 on the 27th was still the day of the entry.
+      const EVENING = '2026-12-27T16:00:00Z';
+      const yesterday = async (): Promise<{ batchId: string; id: string }> => {
+        const batchId = await newBatch();
+        const entry = record(batchId, { recordDate: '2026-12-27', mortality: 5 });
+        expect((await world.one(worker, entry)).status).toBe('APPLIED');
+        return { batchId, id: entry['id'] as string };
+      };
+      const correct = (id: string, payload: Body) =>
+        op(tenant, 'daily_record', 'UPDATE', id, payload, { baseVersion: 1, changedFields: ['mortality'] });
+
+      it('is accepted by the day it was made, without a reason', async () => {
+        const { batchId, id } = await yesterday();
+        const result = await world.one(worker, correct(id, { mortality: 2, clientEditedAt: EVENING }));
+        expect(result).toMatchObject({ status: 'APPLIED', serverVersion: 2 });
+        expect(await population(batchId)).toBe(998);
+        expect(await world.admin.dailyRecordRevision.count({ where: { entryId: id } })).toBe(1);
+      });
+
+      it.each([
+        ['without the time', undefined],
+        ['made after midnight', '2026-12-27T18:30:00Z'],
+        ['from the future', '2026-12-29T16:00:00Z'],
+        ['older than 14 days', '2026-12-10T16:00:00Z'],
+      ])('is still refused %s', async (_name, clientEditedAt) => {
+        const { batchId, id } = await yesterday();
+        expect(await world.one(worker, correct(id, { mortality: 2, clientEditedAt }))).toMatchObject({
+          status: 'REJECTED',
+          error: { code: 'FORBIDDEN_ROLE', details: [{ field: 'id', issue: 'pastDay' }] },
+        });
+        expect(await population(batchId)).toBe(995);
+      });
+
+      it('stays limited to the own entry', async () => {
+        const { id } = await yesterday();
+        expect(await world.one(second, correct(id, { mortality: 2, clientEditedAt: EVENING }))).toMatchObject(
+          {
+            error: { code: 'FORBIDDEN_ROLE', details: [{ issue: 'notOwnEntry' }] },
+          },
+        );
+      });
+
+      it('replaces a later correction of the owner, and keeps that value', async () => {
+        const { batchId, id } = await yesterday();
+        await world.one(owner, correct(id, { mortality: 4, reason: 'গণনা' }));
+        const result = await world.one(worker, correct(id, { mortality: 2, clientEditedAt: EVENING }));
+        expect(result).toMatchObject({ status: 'CONFLICT_FLAGGED', serverVersion: 3 });
+        expect(await conflictsOf(id)).toMatchObject([{ field: 'mortality', prevValue: 4, newValue: 2 }]);
+        expect(await population(batchId)).toBe(998);
+      });
+
+      it('counts for a cause of death too', async () => {
+        const { id: entryId } = await yesterday();
+        const cause = (clientCreatedAt?: string) =>
+          op(tenant, 'mortality_detail', 'INSERT', uuid7(), {
+            entryId,
+            causeId: CAUSE,
+            count: 1,
+            clientCreatedAt,
+          });
+        expect(await world.one(worker, cause())).toMatchObject({ error: { code: 'FORBIDDEN_ROLE' } });
+        expect((await world.one(worker, cause(EVENING))).status).toBe('APPLIED');
+      });
+
+      it('counts for a power outage too', async () => {
+        const { id: ownFarm } = await world.create(owner, '/farms', FARM);
+        await world.join(owner, evening, 'WORKER', [ownFarm]);
+        const id = uuid7();
+        const times = { startAt: '2026-12-26T10:00:00Z', endAt: '2026-12-26T11:00:00Z' };
+        await world.one(evening, op(tenant, 'power_outage', 'INSERT', id, { farmId: ownFarm, ...times }));
+        await world.admin.powerOutage.update({ where: { id }, data: { createdAt: '2026-12-27T15:00:00Z' } });
+        const fix = (payload: Body) =>
+          op(tenant, 'power_outage', 'UPDATE', id, payload, {
+            baseVersion: 2,
+            changedFields: ['generatorMinutes'],
+          });
+        expect(await world.one(evening, fix({ generatorMinutes: 30 }))).toMatchObject({
+          error: { code: 'FORBIDDEN_ROLE', details: [{ issue: 'pastDay' }] },
+        });
+        const made = await world.one(evening, fix({ generatorMinutes: 30, clientEditedAt: EVENING }));
+        expect(made.status).toBe('APPLIED');
+      });
     });
 
     it('ends an outage that another worker started', async () => {

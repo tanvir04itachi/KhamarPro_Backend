@@ -255,7 +255,7 @@ export class DailyRecordsService {
     );
   }
 
-  /** M-44: an owner or manager with a reason for a past day; a worker only their own entry of today. */
+  /** M-44: an owner or manager with a reason for a past day; a worker only their own, on its day. */
   async update(
     ctx: RequestContext,
     entryId: string,
@@ -264,16 +264,17 @@ export class DailyRecordsService {
   ): Promise<SavedDailyEntryResponse> {
     const tenantId = this.tenant(ctx);
     const now = this.clock.now();
+    const editedOn = this.dayOf(dto.clientEditedAt, now);
     const wanted = dto.mortalityDetails ? causesOf(dto.mortalityDetails) : undefined;
     if (wanted) await this.assertCauses(wanted);
     return this.db.run(toDbContext(ctx), async (tx) => {
-      const { batch, entry } = await this.editable(tx, ctx, tenantId, entryId, now);
+      const { batch, entry } = await this.editable(tx, ctx, tenantId, entryId, { now, editedOn });
       if (entry.version !== version) {
         throw new DomainError('VERSION_CONFLICT', [
           { field: 'version', issue: 'stale', current: entry.version },
         ]);
       }
-      const isPast = entry.recordDate !== dhakaDate(now).toString();
+      const isPast = entry.recordDate !== editedOn.toString();
       if (isPast && dto.reason === undefined) {
         throw new DomainError('VALIDATION_FAILED', [{ field: 'reason', issue: 'required' }]);
       }
@@ -319,7 +320,8 @@ export class DailyRecordsService {
     await this.assertCauses([added]);
     return createOnce(() =>
       this.db.run(toDbContext(ctx), async (tx) => {
-        const { batch, entry } = await this.editable(tx, ctx, tenantId, entryId, now);
+        const editedOn = this.dayOf(dto.clientCreatedAt, now);
+        const { batch, entry } = await this.editable(tx, ctx, tenantId, entryId, { now, editedOn });
         const existing = await this.records.findDetail(tx, tenantId, id);
         if (existing) {
           if (!sameContent(existing, { entryId, ...added, mediaIds })) {
@@ -354,13 +356,18 @@ export class DailyRecordsService {
     return { batch, entry };
   }
 
+  /** The day of a correction: that of the phone, when it was offline (SyncProtocol §14.3). */
+  private dayOf(onDevice: string | undefined, now: Date): LocalDate {
+    return writtenOn(onDevice === undefined ? null : new Date(onDevice), now);
+  }
+
   /** Locks the batch, then reads the entry again and checks who may change it (DomainModel §8.1). */
   private async editable(
     tx: TxClient,
     ctx: RequestContext,
     tenantId: string,
     entryId: string,
-    now: Date,
+    { now, editedOn }: { readonly now: Date; readonly editedOn: LocalDate },
   ): Promise<{ readonly batch: BatchRow; readonly entry: EntryRow }> {
     const seen = await this.visible(tx, ctx, tenantId, entryId);
     const batch = await this.ledger.lock(tx, tenantId, seen.batch.id);
@@ -368,7 +375,7 @@ export class DailyRecordsService {
     if (!entry) throw new DomainError('NOT_FOUND');
     if (!ctx.capabilities.has('daily.update_past')) {
       const own = entry.enteredBy === ctx.userId;
-      if (!own || entry.recordDate !== dhakaDate(now).toString()) {
+      if (!own || entry.recordDate !== editedOn.toString()) {
         throw new DomainError('FORBIDDEN_ROLE', [{ field: 'id', issue: own ? 'pastDay' : 'notOwnEntry' }]);
       }
     }

@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026)) |
+| Version | Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026))) |
 | Source | SRS FR-SYN-01–08, §10.3, NFR-PRF-03, NFR-PRF-07, NFR-PRF-09, NFR-SEC-10 |
 | Implemented by | Backend `sync` module; Mobile `core/sync` |
 
@@ -370,7 +370,8 @@ The other entities of §3 and §13 join with the step that builds them. Payload 
 - Somebody else changed the **same** field to a different value: the new value is saved, the status is `CONFLICT_FLAGGED`, and the replaced value is kept in `conflict_log`. There is no endpoint that lists conflicts yet.
 - `mortalityDetails` in an edit counts as conflicting when somebody else changed the entry in any way.
 - **Daily entries** of several devices for one day stay apart and are added up (§6.2). The second one is `MERGED` with the warning `CONFLICT_FLAGGED`. A late entry carries the warning `LATE_ENTRY`. `enteredBy`, when sent, must be the signed-in user.
-- **An edit is judged when it arrives.** A worker may correct an entry only on its own day, so a correction made offline and pushed after midnight is `FORBIDDEN_ROLE` with `pastDay`. The device should put edits into the INSERT while that is still in the outbox.
+- **A correction is judged by the day it was made,** not the day it arrives (owner's decision, 30 Dec 2026). A worker may correct only their own entry, on its own day. The device sends the time of the correction in the payload: `clientEditedAt` with an UPDATE of `daily_record` or `power_outage`, `clientCreatedAt` with a `mortality_detail`. The server believes a time in the last 14 days that is not in the future; otherwise, or without it, the time of arrival counts and a past day is `FORBIDDEN_ROLE` with `pastDay`. **The device must always send it.** It is a remark: never listed in `changedFields`, never compared.
+- A correction that arrives late still counts as the last write. When somebody else corrected the same field in between, it is `CONFLICT_FLAGGED` and the replaced value is kept. A closed batch stays closed (`BATCH_CLOSED`).
 
 ### 14.4 Pull
 

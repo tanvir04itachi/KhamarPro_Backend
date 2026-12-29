@@ -36,18 +36,19 @@ export function outageMinutes(data: Pick<OutageData, 'startAt' | 'endAt'>, now: 
 /**
  * Whoever works on the farm may end an outage that is still going on: the evening worker notes the start,
  * the morning worker the end. Afterwards a worker corrects only their own record, on the day it was
- * written or ended, as with daily entries (DomainModel §8.1); owners and managers any.
+ * written or ended, as with daily entries (DomainModel §8.1); owners and managers any. `editedOn` is the
+ * day of the correction itself, which may arrive later (writtenOn).
  */
 export function assertMayEdit(
   outage: { readonly createdBy: string; readonly createdAt: Date; readonly endAt: Date | null },
   editor: { readonly userId: string; readonly mayEditPast: boolean },
-  now: Date,
+  editedOn: LocalDate,
 ): void {
   if (editor.mayEditPast || outage.endAt === null) return;
   if (outage.createdBy !== editor.userId) {
     throw new DomainError('FORBIDDEN_ROLE', [{ field: 'id', issue: 'notOwnEntry' }]);
   }
-  const today = dhakaDate(now).toString();
+  const today = editedOn.toString();
   if (![outage.createdAt, outage.endAt].some((at) => dhakaDate(at).toString() === today)) {
     throw new DomainError('FORBIDDEN_ROLE', [{ field: 'id', issue: 'pastDay' }]);
   }
