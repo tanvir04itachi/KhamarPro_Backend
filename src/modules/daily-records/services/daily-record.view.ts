@@ -1,3 +1,5 @@
+import { type MediaStatus } from '@prisma/client';
+
 import { type DailyEntryResponse, type PersonResponse } from '../dto/daily-record.response';
 import { type EntryRow } from '../repositories/daily-records.repository';
 
@@ -5,13 +7,22 @@ export type Names = ReadonlyMap<string, string | null>;
 
 export const person = (id: string, names: Names): PersonResponse => ({ id, name: names.get(id) ?? null });
 
-export function entryView(e: EntryRow, names: Names): DailyEntryResponse {
+export function entryView(
+  e: EntryRow,
+  names: Names,
+  media: ReadonlyMap<string, MediaStatus>,
+): DailyEntryResponse {
+  const photosOf = (causeId: string) =>
+    (e.photos.find((p) => p.causeId === causeId)?.mediaIds ?? []).map((mediaId) => ({
+      mediaId,
+      status: media.get(mediaId) ?? ('UPLOADING' as const),
+    }));
   return {
     id: e.id,
     batchId: e.batchId,
     recordDate: e.recordDate,
     ...e.data,
-    mortalityDetails: e.details,
+    mortalityDetails: e.details.map((d) => ({ ...d, photos: photosOf(d.causeId) })),
     feedKg: e.feedKg,
     source: e.source,
     enteredBy: person(e.enteredBy, names),

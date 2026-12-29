@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | API v1 / Doc 1.13 (28 Dec 2026) — §9.3 power outages as built in B16, with a summary endpoint (API v1 / Doc 1.12 (28 Dec 2026) — §9 daily records and late approvals as built in B15; §8.3 the start date stays on or before the first record (API v1 / Doc 1.11 (28 Dec 2026) — §8.3 batches as built in B14; §6.2 `ACTIVE` belongs to batches (API v1 / Doc 1.10 (28 Dec 2026) — §7.1 catalog as built in B13 (API v1 / Doc 1.9 (28 Dec 2026) — §6.2 farms and units as built in B12; §4 invitations check farms and take `unitIds` (API v1 / Doc 1.8 (27 Dec 2026) — §3.5 recovery-code login and the account lockout as built in B11; §4 as built in B11, with `POST /invitations/{token}/signup` for invited numbers without an account; §1.1 `X-Tenant-Id` also accepts an active access grant (API v1 / Doc 1.7 (27 Dec 2026) — §1.1 header rules as built in B10: missing or non-member `X-Tenant-Id`, `X-Device-Id` mismatch, ended sessions; §2 `TOKEN_EXPIRED`, `FORBIDDEN_ROLE`, `FORBIDDEN_FARM` notes (API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE)))))))))) |
+| Version | API v1 / Doc 1.14 (29 Dec 2026) — §27 media uploads and §9 photos of deaths as built in B17; `MEDIA_TYPE_NOT_ALLOWED` in §2 (API v1 / Doc 1.13 (28 Dec 2026) — §9.3 power outages as built in B16, with a summary endpoint (API v1 / Doc 1.12 (28 Dec 2026) — §9 daily records and late approvals as built in B15; §8.3 the start date stays on or before the first record (API v1 / Doc 1.11 (28 Dec 2026) — §8.3 batches as built in B14; §6.2 `ACTIVE` belongs to batches (API v1 / Doc 1.10 (28 Dec 2026) — §7.1 catalog as built in B13 (API v1 / Doc 1.9 (28 Dec 2026) — §6.2 farms and units as built in B12; §4 invitations check farms and take `unitIds` (API v1 / Doc 1.8 (27 Dec 2026) — §3.5 recovery-code login and the account lockout as built in B11; §4 as built in B11, with `POST /invitations/{token}/signup` for invited numbers without an account; §1.1 `X-Tenant-Id` also accepts an active access grant (API v1 / Doc 1.7 (27 Dec 2026) — §1.1 header rules as built in B10: missing or non-member `X-Tenant-Id`, `X-Device-Id` mismatch, ended sessions; §2 `TOKEN_EXPIRED`, `FORBIDDEN_ROLE`, `FORBIDDEN_FARM` notes (API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE))))))))))) |
 | Base URL | Now (local): `http://localhost:3000/api/v1` (Android emulator `http://10.0.2.2:3000/api/v1`, phone on the same Wi-Fi `http://<LAN IP>:3000/api/v1`) and `/api/v1` on the web origin (browser, proxied by the Next.js rewrite). Hosted prototype (deferred): `https://<api>.onrender.com/api/v1`. Launch: `https://api.khamarpro.com/api/v1` |
 | Style | REST, JSON, OpenAPI 3.1 generated from NestJS decorators (NFR-MNT-05) |
 | Consumers | React Native (Expo) mobile app, Next.js web portal, SMS gateway webhooks, payment gateway webhooks |
@@ -200,6 +200,7 @@ The release column records implementation sequencing only. Every retained SRS v1
 | `SHARES_NOT_100` | 422 | Ownership shares ≠ 100% | §7.3 |
 | `LEDGER_ENTRY_IMMUTABLE` | 409 | Attempt to edit/delete dealer ledger entry | BR-11 |
 | `PRICE_INSUFFICIENT_REPORTS` | 200 (empty) | Fewer than 3 reports, no verified source | BR-14, AC-20 |
+| `MEDIA_TYPE_NOT_ALLOWED` | 400 | An upload of a type that is not allowed, or whose content is not what was announced, unreadable or too long (§27) | NFR-SEC-09 |
 | `UPGRADE_REQUIRED` | 426 | App too old | |
 | `RATE_LIMITED` | 429 | | NFR-SEC-06 |
 | `INTERNAL_ERROR` | 500 | Unexpected server error; the response carries `requestId` and no internal detail — (Doc 1.2) | |
@@ -559,7 +560,7 @@ Errors: `UNIT_OCCUPIED`, `PLAN_LIMIT_REACHED`.
 | POST | `/batches/{batchId}/daily-records` | Create an entry; several of one day are merged (FR-SYN-05) | Farm roles, WORKER, FIELD_AGENT* | MVP (B15) | FR-DLY-01–03,08 / M-40 |
 | GET | `/daily-records/{id}` | One entry with its causes and its edits | Assigned | MVP (B15) | M-44 |
 | PATCH | `/daily-records/{id}` | Edit (worker: own, same day; past days: farm roles with reason) | see SRS §3.2 | MVP (B15) | M-44 |
-| POST | `/daily-records/{id}/mortality-details` | `{ id?, count, causeId }`; photos with media (B17) | Farm roles, WORKER | MVP (B15) | FR-DLY-02 / M-42 |
+| POST | `/daily-records/{id}/mortality-details` | `{ id?, count, causeId, photoMediaIds? }` | Farm roles, WORKER | MVP (B15) | FR-DLY-02 / M-42 |
 | POST | `/daily-records/{id}/confirm` | Owner confirms agent/dealer entry (not built: comes with agents) | OWNER, MANAGER | MVP | FR-DLY-14, BR-15 |
 | GET | `/approvals/late-entries?status=&limit=&cursor=` | Entries beyond the back-date window, oldest first; default `PENDING` | OWNER, MANAGER | MVP (B15) | W-22 |
 | POST | `/approvals/late-entries/{id}/approve` · `/reject` | `{ note }`; required to reject | OWNER, MANAGER | MVP (B15) | BR-05 |
@@ -576,7 +577,7 @@ Errors: `UNIT_OCCUPIED`, `PLAN_LIMIT_REACHED`.
   "recordDate": "2026-12-18",
   "mortality": 3,
   "culls": 0,
-  "mortalityDetails": [ { "count": 3, "causeId": "0193d000-…" } ],
+  "mortalityDetails": [ { "count": 3, "causeId": "0193d000-…", "photoMediaIds": ["0193c2…"] } ],
   "feed": [ { "feedName": "স্টার্টার", "qty": "2.5", "qtyUnit": "BAG", "kgPerUnit": "25" } ],
   "waterL": null,
   "tempC": "33.0",
@@ -605,10 +606,11 @@ As built in B15:
 - **Same id again** returns the saved entry; other content is `409 DUPLICATE_CLIENT_ID`.
 - **Feed.** `qtyUnit` is `KG`, `G`, `BAG` or `SCOOP`. `kgPerUnit` is required for `BAG` and `SCOOP` and refused for the others. `itemId` and `lotId` are refused until inventory exists; feed is not yet taken from stock.
 - **Causes** are catalog ids (`GET /catalog/mortality-causes`), each once. They may explain fewer deaths than `mortality`, never more (`moreThanMortality`).
+- **Photos (B17).** `photoMediaIds` (up to 10 per cause) names uploads with the purpose `MORTALITY` (§27), also ones that have not arrived yet. Answers show `photos: [{ mediaId, status }]` per cause; `status` is `UPLOADING` until the file is there. The file of another member is `400` `notFound`. `PATCH` does not take photos: the ones of a cause stay.
 - **Merging.** Deaths, culls and feed add up; the last reading of water, temperature and humidity wins; tasks are united; several notes are joined with the author's name. Entries from two devices set `conflictFlag` and the warning `CONFLICT_FLAGGED`.
 - **Late** (`isLate`) means written after its day. The day of writing is that of `clientCreatedAt` when this lies in the last 14 days, so entries sent after days offline are not late; otherwise it is the time on the server.
 - **Beyond the window** (`tenant.settings.backdateWindowDays`, default 3): `lateReason` is required (`422 BACKDATE_WINDOW_EXCEEDED`). The entry of a worker is `PENDING`, comes with the warning `LATE_ENTRY` and does not count. The entry of an owner or manager is approved at once and stays in the queue's history.
-- **Not yet:** the warnings `MORTALITY_HIGH` and feed deviation and the event `daily_record.created` (alerts step); sources `AGENT`, `DEALER`, `SMS`, `IMPORT`; photos (B17).
+- **Not yet:** the warnings `MORTALITY_HIGH` and feed deviation and the event `daily_record.created` (alerts step); sources `AGENT`, `DEALER`, `SMS`, `IMPORT`.
 
 ### 9.2 Prefill, edit and approval (as built in B15)
 
@@ -1078,13 +1080,23 @@ Resumable, chunked (FR-SYN-06). Images are compressed on device before upload (m
 
 | Method | Path | Purpose | Release |
 |---|---|---|---|
-| POST | `/media/uploads` | Init `{ id, fileName, mimeType, sizeBytes, sha256, purpose: MORTALITY\|SYMPTOM\|RECEIPT\|CONSENT\|LOSS\|PREPARATION\|AVATAR }` → `{ uploadId, chunkSize, uploadedChunks[] }` | MVP |
-| PUT | `/media/uploads/{uploadId}/chunks/{index}` | Binary chunk (default 256 KB) | MVP |
-| POST | `/media/uploads/{uploadId}/complete` | Verify hash, scan type/size, move to storage → `{ mediaId }` | MVP |
-| GET | `/media/{mediaId}` | Short-lived signed URL (redirect 302) | MVP |
-| GET | `/media/{mediaId}/thumb` | Thumbnail | MVP |
+| POST | `/media/uploads` | Start or continue `{ id, fileName?, mimeType, sizeBytes, sha256, purpose: MORTALITY\|SYMPTOM\|RECEIPT\|CONSENT\|LOSS\|PREPARATION\|AVATAR }` → `{ uploadId, mediaId, status, chunkSize, totalChunks, uploadedChunks[] }` | MVP (B17) |
+| PUT | `/media/uploads/{uploadId}/chunks/{index}` | One chunk (256 KB, the last one the rest) as `application/octet-stream` → `{ uploadedChunks[] }` | MVP (B17) |
+| POST | `/media/uploads/{uploadId}/complete` | Verify hash, check type and size, move to storage → `{ mediaId }` | MVP (B17) |
+| GET | `/media/{mediaId}` | Short-lived signed URL (redirect 302) | MVP (B17) |
+| GET | `/media/{mediaId}/thumb` | Thumbnail (JPEG, 320 px), the same way; images only | MVP (B17) |
 
-Allowed: `image/jpeg`, `image/png`, `image/webp`, `video/mp4` (≤ 30 s, ≤ 15 MB), `application/pdf` (≤ 10 MB). Rejected types → `400 MEDIA_TYPE_NOT_ALLOWED` (NFR-SEC-09).
+Allowed: `image/jpeg`, `image/png`, `image/webp` (≤ 10 MB), `video/mp4` (≤ 30 s, ≤ 15 MB), `application/pdf` (≤ 10 MB). Rejected types → `400 MEDIA_TYPE_NOT_ALLOWED` (NFR-SEC-09).
+
+As built in B17:
+
+- **`id`** is the client's id of the file; records name it, before or after the upload. The same request again continues the upload: send the chunks missing in `uploadedChunks`, in any order. `status: READY` means nothing is left to send. Other content under the id is `409 DUPLICATE_CLIENT_ID`.
+- **`purpose`** decides who may upload and see the file. Only `MORTALITY` works so far (upload: `daily.create`); the others are `400` `notSupportedYet` until their records are built.
+- **`complete`** answers `400` with `chunks` `missing` (and the list) or `sha256` `mismatch` (send all again). `MEDIA_TYPE_NOT_ALLOWED` with `contentMismatch`, `unreadable` or `tooLong` is final: the upload is `REJECTED`. Repeating a finished upload is safe.
+- **Stored image:** written anew, upright, at most 4096 px, without metadata (place, device); only `LOSS` keeps it as evidence. More than 50 megapixels is `unreadable`. Videos and PDFs are stored as sent, with their metadata.
+- **Access** follows the record that names the file: its farm and unit, and `daily.view` for deaths. Until a record of the uploader names it, only the uploader sees it (`404` for others). A file that is not there yet is `404` `notReady` with its `status`.
+- **Link:** works for 5 minutes and needs no login. Locally the `Location` is a path of this API (`/api/v1/storage/file?…`), so it works from an emulator or a phone too, and it answers `Range` requests.
+- **Not yet:** the limit of 120 chunks per minute (§35), deleting abandoned uploads (cleanup job, B22).
 
 ---
 

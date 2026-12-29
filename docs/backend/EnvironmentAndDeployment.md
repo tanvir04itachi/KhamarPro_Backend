@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.5 (28 Dec 2026) — `db:seed` as built in B13 (1.4 (26 Dec 2026) — **no Docker**: native PostgreSQL 18 + Memurai, `npm run db:setup`, integration tests on throwaway local databases; the hosted prototype mode (`APP_ENV=prototype`, `OTP_MODE`, Supabase storage settings) is removed from the code and kept only as part of the deferred hosting plan (1.3, 26 Dec 2026: **local build only**: no hosting, no deploy; GitHub stores the full source and runs no workflows (`GitWorkflow.md` A0). §1–§3 apply now; §4–§10 are deferred until hosting starts; 1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: free-tier prototype)) |
+| Version | 1.6 (29 Dec 2026) — the `s3` storage driver comes with hosting (B17) (1.5 (28 Dec 2026) — `db:seed` as built in B13 (1.4 (26 Dec 2026) — **no Docker**: native PostgreSQL 18 + Memurai, `npm run db:setup`, integration tests on throwaway local databases; the hosted prototype mode (`APP_ENV=prototype`, `OTP_MODE`, Supabase storage settings) is removed from the code and kept only as part of the deferred hosting plan (1.3, 26 Dec 2026: **local build only**: no hosting, no deploy; GitHub stores the full source and runs no workflows (`GitWorkflow.md` A0). §1–§3 apply now; §4–§10 are deferred until hosting starts; 1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: free-tier prototype))) |
 | Source | SRS §2.4, §6.2, NFR-MNT-02/03, §10.2 |
 | Environments now | `local` (your machine: native PostgreSQL 18 and Memurai, no Docker) and `test` (local check run; integration tests use throwaway databases on the same PostgreSQL). There is no hosted environment. |
 | Deferred | `prototype` (Render + Supabase, free; its code is not in the repo now and is added when hosting starts) and `staging` / `production` (paid). Plans kept in §4–§10 and `../FreeTierDeployment.md`. `APP_ENV` accepts `local`, `test` and `production` (the launch target, validated strictly). |
@@ -102,7 +102,7 @@ Validated at boot by `src/config/env.schema.ts`; the process exits with a clear 
 | `DATABASE_ADMIN_URL` | `postgresql://postgres:…@localhost:5432/postgres` | — | Local superuser. Read only by `npm run db:setup` and the integration tests, never by the app |
 | `DATABASE_REPLICA_URL` | — | — | Unset → reports use the primary |
 | `REDIS_URL` | `redis://localhost:6379/0` | host's Redis URL | |
-| `STORAGE_DRIVER` | `local` | `s3` | `local` \| `s3`; `local` is refused in production. A `supabase` driver belongs to the deferred prototype plan |
+| `STORAGE_DRIVER` | `local` | `s3` | `local` \| `s3`; `local` is refused in production. The `s3` driver is not in the code yet (B17): it needs an account and settings that come with hosting, and the process does not start with it. A `supabase` driver belongs to the deferred prototype plan |
 | `STORAGE_LOCAL_DIR` | `./.storage` | — | |
 | `STORAGE_BUCKET_MEDIA` / `STORAGE_BUCKET_EXPORTS` | `media` / `exports` | same | Folder names under `./.storage/` locally |
 | `JWT_PRIVATE_KEY` / `JWT_PUBLIC_KEY` | from `keys/` | host secret env (PEM, `\n` escaped) | RS256 |

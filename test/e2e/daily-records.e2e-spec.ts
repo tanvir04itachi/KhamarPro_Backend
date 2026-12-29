@@ -532,7 +532,7 @@ describe('Daily records (B15) over HTTP', () => {
       const body = { id: uuid7(), causeId: CAUSES[0], count: 2 };
       for (let i = 0; i < 2; i += 1) {
         const res = await add(body).expect(201);
-        expect(res.body.data.mortalityDetails).toEqual([{ causeId: CAUSES[0], count: 2 }]);
+        expect(res.body.data.mortalityDetails).toEqual([{ causeId: CAUSES[0], count: 2, photos: [] }]);
       }
       await add({ ...body, count: 1 }).expect(409);
       await add({ causeId: CAUSES[1], count: 2 }).expect(400);

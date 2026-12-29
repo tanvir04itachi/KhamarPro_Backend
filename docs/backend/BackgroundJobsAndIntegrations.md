@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.2 (26 Dec 2026) — no Docker: Redis is the local Memurai (1.1, 26 Dec 2026: local build, no hosting: the free-tier settings apply to the local process; the external cron tick is deferred; 1.0, 12 Dec 2026) |
+| Version | 1.3 (29 Dec 2026) — `media-process` is done inside `complete` since B17; `cleanup` also removes the chunks of abandoned uploads (1.2 (26 Dec 2026) — no Docker: Redis is the local Memurai (1.1, 26 Dec 2026: local build, no hosting: the free-tier settings apply to the local process; the external cron tick is deferred; 1.0, 12 Dec 2026)) |
 | Source | SRS §4.14, 4.18, 4.19, 4.25, FR-ADV-04/06, §10.1, §10.4, §10.6, NFR-AVL-05 |
 | Related | `KhamarProBackendArchitecture.md` §6, §10, §11 |
 
@@ -36,7 +36,7 @@ All queues use BullMQ on Redis. Defaults: `attempts: 5`, exponential backoff sta
 | `billing-renewal` | cron | `renew:{subscriptionId}:{dueDate}:{offset}` | 5 | 4 | — |
 | `analytics-ingest` | `/analytics/events` | batch | 5 | 5 | — |
 | `churn-flags` | cron | `churn:{date}` | 1 | 5 | — |
-| `media-process` | upload complete | `media:{mediaId}` | 5 | 4 | — |
+| `media-process` (not needed so far: B17 checks and converts inside `complete`) | upload complete | `media:{mediaId}` | 5 | 4 | — |
 | `partition-maintenance` (launch only) | cron | `partman:{date}` | 1 | 5 | — |
 | `cleanup` | cron | `cleanup:{kind}:{date}` | 1 | 5 | — |
 
@@ -69,7 +69,7 @@ All queues use BullMQ on Redis. Defaults: `attempts: 5`, exponential backoff sta
 | `0 2 * * *` | `churn-flags` | No record 3 days on active batch; no new batch 21 days after close | FR-OPS-06 |
 | `0 2 * * 1` | Weekly churn-risk list to dealers/agents/support | | §16.5 |
 | `0 3 * * *` | `partition-maintenance` (launch only) | pg_partman | §6.6 |
-| `30 3 * * *` | `cleanup` | Expire `sync_op_log` > 30 d, idempotency keys > 24 h, abandoned uploads > 24 h, OTP > 1 d, `cron_run` > 30 d; prototype also `analytics_event` > 90 d, `notification` > 90 d, `exports/` files > 7 d (free-limit budget) | |
+| `30 3 * * *` | `cleanup` | Expire `sync_op_log` > 30 d, idempotency keys > 24 h, abandoned uploads (`media_upload.expires_at`) with their chunks, OTP > 1 d, `cron_run` > 30 d; prototype also `analytics_event` > 90 d, `notification` > 90 d, `exports/` files > 7 d (free-limit budget) | |
 | `0 4 * * *` | Expense allocation recompute for active batches | | FR-FIN-02 |
 | `0 5 1 * *` | SMS usage rollover | | FR-NOT-03 |
 

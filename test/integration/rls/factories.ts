@@ -112,6 +112,15 @@ const newEntry = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>
   return row;
 };
 
+const mediaRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => ({
+  id: uuid7(),
+  purpose: 'MORTALITY',
+  mime: 'image/jpeg',
+  size_bytes: 300_000,
+  sha256: randomBytes(32).toString('hex'),
+  uploaded_by: await newUser(ctx),
+});
+
 /** Table name → factory. */
 export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
   membership: async (ctx) => ({ id: uuid7(), user_id: await newUser(ctx), role: 'WORKER' }),
@@ -216,6 +225,15 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
     fuel_litres: '4',
     fuel_cost: '440',
     created_by: await newUser(ctx),
+  }),
+  media: mediaRow,
+  media_upload: async (ctx) => ({
+    id: uuid7(),
+    media_id: await ctx.insert('media', { tenant_id: ctx.tenantId, ...(await mediaRow(ctx)) }),
+    chunk_size: 262_144,
+    total_chunks: 2,
+    received: [0],
+    expires_at: new Date(Date.now() + 86_400_000),
   }),
   invitation: () =>
     Promise.resolve({

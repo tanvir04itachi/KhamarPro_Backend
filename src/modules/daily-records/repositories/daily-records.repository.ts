@@ -4,10 +4,12 @@ import { type EntrySource, type LateApprovalStatus, Prisma } from '@prisma/clien
 import { type TxClient } from '../../../infrastructure/prisma';
 import {
   type CauseCount,
+  type CausePhotos,
   type Day,
   type EntryData,
   type FeedLine,
   feedTotalKg,
+  photosByCause,
   sumByCause,
 } from '../domain/daily-record.rules';
 
@@ -18,6 +20,7 @@ export interface EntryRow {
   readonly data: EntryData;
   readonly feedKg: string;
   readonly details: readonly CauseCount[];
+  readonly photos: readonly CausePhotos[];
   readonly source: EntrySource;
   readonly deviceId: string;
   readonly enteredBy: string;
@@ -42,7 +45,7 @@ export interface RevisionRow {
 }
 
 const WITH_DETAILS = {
-  details: { select: { causeId: true, count: true } },
+  details: { select: { causeId: true, count: true, mediaIds: true } },
 } satisfies Prisma.DailyRecordEntryInclude;
 type EntryRecord = Prisma.DailyRecordEntryGetPayload<{ include: typeof WITH_DETAILS }>;
 type DayRecord = Prisma.DailyRecordGetPayload<object>;
@@ -68,6 +71,7 @@ const toEntry = (e: EntryRecord): EntryRow => ({
   },
   feedKg: e.feedKg.toFixed(3),
   details: sumByCause(e.details),
+  photos: photosByCause(e.details),
   source: e.source,
   deviceId: e.deviceId,
   enteredBy: e.enteredBy,
@@ -173,10 +177,10 @@ export class DailyRecordsRepository {
     db: TxClient,
     tenantId: string,
     id: string,
-  ): Promise<({ entryId: string } & CauseCount) | null> {
+  ): Promise<({ entryId: string } & CauseCount & CausePhotos) | null> {
     return db.mortalityDetail.findFirst({
       where: { tenantId, id },
-      select: { entryId: true, causeId: true, count: true },
+      select: { entryId: true, causeId: true, count: true, mediaIds: true },
     });
   }
 
@@ -188,13 +192,14 @@ export class DailyRecordsRepository {
       readonly recordDate: string;
       readonly id: string;
     },
-    rows: readonly (CauseCount & { readonly id: string })[],
+    rows: readonly (CauseCount & CausePhotos & { readonly id: string })[],
     by: { readonly createdBy: string; readonly createdAt: Date },
   ): Promise<void> {
     if (rows.length === 0) return;
     await db.mortalityDetail.createMany({
       data: rows.map((d) => ({
         ...d,
+        mediaIds: [...d.mediaIds],
         ...by,
         tenantId: entry.tenantId,
         batchId: entry.batchId,
@@ -202,6 +207,19 @@ export class DailyRecordsRepository {
         entryId: entry.id,
       })),
     });
+  }
+
+  /** The batches in which the uploader of a photo recorded it. */
+  async placesOfPhoto(
+    db: TxClient,
+    tenantId: string,
+    photo: { readonly id: string; readonly uploadedBy: string },
+  ): Promise<{ farmId: string; unitId: string }[]> {
+    const rows = await db.mortalityDetail.findMany({
+      where: { tenantId, mediaIds: { has: photo.id }, createdBy: photo.uploadedBy },
+      select: { batch: { select: { farmId: true, unitId: true } } },
+    });
+    return rows.map((r) => r.batch);
   }
 
   async addRevision(

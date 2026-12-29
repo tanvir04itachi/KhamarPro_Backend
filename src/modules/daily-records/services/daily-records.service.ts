@@ -16,7 +16,9 @@ import {
   backdateWindowDays,
   type CauseCount,
   causeCorrections,
+  type CausePhotos,
   type EntryData,
+  photosByCause,
   sumByCause,
   toFeedLine,
   writtenOn,
@@ -37,6 +39,7 @@ import { DailyRecordsRepository, type EntryRow } from '../repositories/daily-rec
 import { LateApprovalsRepository } from '../repositories/late-approvals.repository';
 import { entryView, person } from './daily-record.view';
 import { counts, DayService } from './day.service';
+import { MortalityPhotosService } from './mortality-photos.service';
 
 const EMPTY: EntryData = {
   mortality: 0,
@@ -68,6 +71,16 @@ function withFields(base: EntryData, dto: EntryFieldsDto): EntryData {
 const causesOf = (details: readonly CauseCount[] | undefined): CauseCount[] =>
   sumByCause((details ?? []).map((d) => ({ causeId: d.causeId.toLowerCase(), count: d.count })));
 
+const photosOf = (
+  details: readonly { readonly causeId: string; readonly photoMediaIds?: readonly string[] }[] | undefined,
+): CausePhotos[] =>
+  photosByCause(
+    (details ?? []).map((d) => ({
+      causeId: d.causeId.toLowerCase(),
+      mediaIds: (d.photoMediaIds ?? []).map((id) => id.toLowerCase()),
+    })),
+  );
+
 /**
  * Daily entries (FR-DLY-01..03, -07..10; wireframes M-40, M-42, M-44, M-45, W-21). Several entries of one
  * day stay separate rows and are merged into the day (FR-SYN-05).
@@ -79,6 +92,7 @@ export class DailyRecordsService {
     private readonly records: DailyRecordsRepository,
     private readonly approvals: LateApprovalsRepository,
     private readonly days: DayService,
+    private readonly photos: MortalityPhotosService,
     private readonly ledger: BatchLedgerService,
     private readonly catalog: CatalogService,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -106,9 +120,12 @@ export class DailyRecordsService {
         tx,
         entries.map((e) => e.enteredBy),
       );
+      const media = await this.photos.statuses(tx, tenantId, entries);
       const items = page.items.map((day) => ({
         ...day,
-        entries: entries.filter((e) => e.recordDate === day.recordDate).map((e) => entryView(e, names)),
+        entries: entries
+          .filter((e) => e.recordDate === day.recordDate)
+          .map((e) => entryView(e, names, media)),
       }));
       return { ...page, items };
     });
@@ -121,7 +138,7 @@ export class DailyRecordsService {
       const revisions = await this.records.revisions(tx, tenantId, entryId);
       const names = await this.records.names(tx, [entry.enteredBy, ...revisions.map((r) => r.changedBy)]);
       return {
-        ...entryView(entry, names),
+        ...entryView(entry, names, await this.photos.statuses(tx, tenantId, [entry])),
         revisions: revisions.map((r) => ({
           changes: r.changes,
           reason: r.reason,
@@ -145,6 +162,7 @@ export class DailyRecordsService {
     const clientCreatedAt = dto.clientCreatedAt ? new Date(dto.clientCreatedAt) : null;
     const data = withFields(EMPTY, dto);
     const details = causesOf(dto.mortalityDetails);
+    const photos = photosOf(dto.mortalityDetails);
     assertExplained(details, data.mortality);
     await this.assertCauses(details);
 
@@ -156,11 +174,15 @@ export class DailyRecordsService {
           const same =
             existing.batchId === batchId &&
             existing.recordDate === recordDate.toString() &&
-            sameContent({ data, details }, { data: existing.data, details: existing.details });
+            sameContent(
+              { data, details, photos },
+              { data: existing.data, details: existing.details, photos: existing.photos },
+            );
           if (!same) throw new DomainError('DUPLICATE_CLIENT_ID', [{ field: 'id', issue: 'taken' }]);
           return this.saved(tx, tenantId, batch, existing);
         }
         this.ledger.assertRecordable(batch, now);
+        await this.photos.assertAttachable(tx, ctx, tenantId, photos);
         assertRecordDate(recordDate, LocalDate.parse(batch.data.startDate), dhakaDate(batch.closedAt ?? now));
         const windowDays = backdateWindowDays(await this.ledger.tenantSettings(tx, tenantId));
         const late = lateEntry(recordDate, writtenOn(clientCreatedAt, now), windowDays);
@@ -202,6 +224,7 @@ export class DailyRecordsService {
           { tenantId, batchId, recordDate: recordDate.toString(), id },
           details,
           now,
+          photos,
         );
         if (status) {
           await this.approvals.create(tx, {
@@ -279,6 +302,8 @@ export class DailyRecordsService {
     const now = this.clock.now();
     const id = dto.id?.toLowerCase() ?? uuid7(now.getTime());
     const [added] = causesOf([dto]);
+    const photos = photosOf([dto]);
+    const mediaIds = photos[0]?.mediaIds ?? [];
     if (!added) throw new DomainError('VALIDATION_FAILED', [{ field: 'count', issue: 'min' }]);
     await this.assertCauses([added]);
     return createOnce(() =>
@@ -286,14 +311,15 @@ export class DailyRecordsService {
         const { batch, entry } = await this.editable(tx, ctx, tenantId, entryId, now);
         const existing = await this.records.findDetail(tx, tenantId, id);
         if (existing) {
-          if (!sameContent(existing, { entryId, ...added })) {
+          if (!sameContent(existing, { entryId, ...added, mediaIds })) {
             throw new DomainError('DUPLICATE_CLIENT_ID', [{ field: 'id', issue: 'taken' }]);
           }
           return this.saved(tx, tenantId, batch, entry);
         }
         assertExplained([...entry.details, added], entry.data.mortality);
+        await this.photos.assertAttachable(tx, ctx, tenantId, photos);
         const place = { tenantId, batchId: batch.id, recordDate: entry.recordDate, id: entryId };
-        await this.records.addDetails(tx, place, [{ id, ...added }], {
+        await this.records.addDetails(tx, place, [{ id, ...added, mediaIds }], {
           createdBy: ctx.userId,
           createdAt: now,
         });
@@ -352,7 +378,7 @@ export class DailyRecordsService {
     const { day, population } = await this.days.rebuild(tx, tenantId, batch, date);
     const entry = await this.records.find(tx, tenantId, entryId);
     if (!entry) throw new DomainError('NOT_FOUND');
-    return this.savedView(tx, entry, population, day.conflictFlag);
+    return this.savedView(tx, tenantId, entry, population, day.conflictFlag);
   }
 
   /** An entry that this request did not change (a repeated request). */
@@ -364,17 +390,19 @@ export class DailyRecordsService {
   ): Promise<SavedDailyEntryResponse> {
     const { population } = await this.ledger.figures(tx, tenantId, batch);
     const day = await this.records.day(tx, tenantId, batch.id, entry.recordDate);
-    return this.savedView(tx, entry, population, day?.conflictFlag ?? false);
+    return this.savedView(tx, tenantId, entry, population, day?.conflictFlag ?? false);
   }
 
   private async savedView(
     tx: TxClient,
+    tenantId: string,
     entry: EntryRow,
     populationAfter: number,
     dayFlag: boolean,
   ): Promise<SavedDailyEntryResponse> {
     const names = await this.records.names(tx, [entry.enteredBy]);
-    return { ...entryView(entry, names), populationAfter, conflictFlag: dayFlag && counts(entry) };
+    const media = await this.photos.statuses(tx, tenantId, [entry]);
+    return { ...entryView(entry, names, media), populationAfter, conflictFlag: dayFlag && counts(entry) };
   }
 
   private async addDetails(
@@ -383,8 +411,13 @@ export class DailyRecordsService {
     entry: Parameters<DailyRecordsRepository['addDetails']>[1],
     rows: readonly CauseCount[],
     now: Date,
+    photos: readonly CausePhotos[] = [],
   ): Promise<void> {
-    const withIds = rows.map((d) => ({ id: uuid7(now.getTime()), ...d }));
+    const withIds = rows.map((d) => ({
+      id: uuid7(now.getTime()),
+      ...d,
+      mediaIds: photos.find((p) => p.causeId === d.causeId)?.mediaIds ?? [],
+    }));
     await this.records.addDetails(tx, entry, withIds, { createdBy: ctx.userId, createdAt: now });
   }
 

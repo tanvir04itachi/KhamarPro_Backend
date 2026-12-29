@@ -88,6 +88,8 @@ model Tenant {
   dailyRecordRevisions DailyRecordRevision[]
   lateEntryApprovals   LateEntryApproval[]
   powerOutages         PowerOutage[]
+  media                Media[]
+  mediaUploads         MediaUpload[]
 
   @@map("tenant")
 }
@@ -128,6 +130,7 @@ model AppUser {
   verifiedProducts        Product[]
   batchesCreated          Batch[]
   powerOutagesRecorded    PowerOutage[]
+  mediaUploaded           Media[]
   stockingLinesCreated    StockingLine[]
   batchAdjustmentsCreated BatchAdjustment[]
   dailyEntries            DailyRecordEntry[]
@@ -1032,6 +1035,8 @@ model MortalityDetail {
   entryId    String   @map("entry_id") @db.Uuid
   causeId    String   @map("cause_id") @db.Uuid
   count      Int
+  /// Photos (B17). No foreign key: a record may arrive before its photos (SyncProtocol §9).
+  mediaIds   String[] @default([]) @map("media_ids") @db.Uuid
   createdBy  String   @map("created_by") @db.Uuid
   createdAt  DateTime @map("created_at") @db.Timestamptz
 
@@ -1042,6 +1047,7 @@ model MortalityDetail {
   creator AppUser          @relation(fields: [createdBy], references: [id], onDelete: Restrict)
 
   @@index([tenantId, batchId, recordDate, entryId])
+  @@index([mediaIds], type: Gin)
   @@map("mortality_detail")
 }
 
@@ -1119,4 +1125,73 @@ model PowerOutage {
   @@index([tenantId, farmId, startAt, id])
   @@index([tenantId, syncSeq])
   @@map("power_outage")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Media (DatabaseSchema §19, B17).
+// ---------------------------------------------------------------------------------------------------
+
+enum MediaPurpose {
+  MORTALITY
+  SYMPTOM
+  RECEIPT
+  CONSENT
+  LOSS
+  PREPARATION
+  AVATAR
+
+  @@map("media_purpose")
+}
+
+enum MediaStatus {
+  UPLOADING
+  READY
+  REJECTED
+
+  @@map("media_status")
+}
+
+/// An uploaded file. Who may see it follows the record that names it (SecurityAndAccessControl §8).
+model Media {
+  /// The client's id, which records use before the upload ends.
+  id         String       @id @db.Uuid
+  tenantId   String       @map("tenant_id") @db.Uuid
+  purpose    MediaPurpose
+  mime       String
+  /// Size and hash of the file as sent; a stored image is re-encoded and differs.
+  sizeBytes  Int          @map("size_bytes")
+  sha256     String
+  storageKey String?      @map("storage_key")
+  /// Images only.
+  thumbKey   String?      @map("thumb_key")
+  status     MediaStatus  @default(UPLOADING)
+  uploadedBy String       @map("uploaded_by") @db.Uuid
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt  DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant   Tenant       @relation(fields: [tenantId], references: [id])
+  uploader AppUser      @relation(fields: [uploadedBy], references: [id], onDelete: Restrict)
+  upload   MediaUpload?
+
+  @@unique([tenantId, id])
+  @@map("media")
+}
+
+/// The chunks received so far. The chunks themselves lie in the storage.
+model MediaUpload {
+  id          String   @id @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  mediaId     String   @map("media_id") @db.Uuid
+  chunkSize   Int      @map("chunk_size")
+  totalChunks Int      @map("total_chunks")
+  received    Int[]    @default([])
+  /// Moves with every request; the cleanup job (B22) may delete an unfinished upload after it.
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  media  Media  @relation(fields: [tenantId, mediaId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, mediaId])
+  @@index([expiresAt])
+  @@map("media_upload")
 }

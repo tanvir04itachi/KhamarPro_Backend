@@ -11,12 +11,12 @@ import { RLS_FACTORIES, type RlsFactoryContext } from './factories';
 import { insertRow } from './sql';
 
 /**
- * B15 and B16 tables beyond plain tenant isolation (the generator covers that): value checks, append-only causes
+ * B15, B16 and B17 tables beyond plain tenant isolation (the generator covers that): value checks, append-only causes
  * and edits, and keys that keep a child row on the batch and day of its entry.
  */
 const TENANT = uuid7();
 
-describe('Daily record tables (B15, B16) as khamar_app', () => {
+describe('Daily record tables (B15–B17) as khamar_app', () => {
   let db: TestDatabase;
   let admin: PrismaClient;
   let app: PrismaClient;
@@ -66,6 +66,14 @@ describe('Daily record tables (B15, B16) as khamar_app', () => {
     ['power_outage', { end_at: '2026-12-02T05:30:00Z' }, /power_outage_times_check/],
     ['power_outage', { generator_minutes: -1 }, /power_outage_amounts_check/],
     ['power_outage', { fuel_cost: '-0.01' }, /power_outage_amounts_check/],
+    ['mortality_detail', { media_ids: null }, /mortality_detail_media_check/],
+    ['media', { size_bytes: 0 }, /media_file_check/],
+    ['media', { sha256: 'ABC' }, /media_file_check/],
+    ['media', { status: 'READY' }, /media_stored_check/],
+    ['media', { storage_key: 'k' }, /media_stored_check/],
+    ['media_upload', { received: [2] }, /media_upload_chunks_check/],
+    ['media_upload', { received: [-1] }, /media_upload_chunks_check/],
+    ['media_upload', { received: null }, /media_upload_chunks_check/],
   ])('refuses %s %j', async (table, over, constraint) => {
     await expect(insert(table, over)).rejects.toThrow(constraint);
   });

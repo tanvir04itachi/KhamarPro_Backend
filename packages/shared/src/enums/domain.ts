@@ -246,6 +246,21 @@ export type SubscriptionState = EnumValue<typeof SubscriptionState>;
 export const PlanType = values('FREE', 'PER_BATCH', 'MONTHLY', 'ANNUAL', 'SPONSORED');
 export type PlanType = EnumValue<typeof PlanType>;
 
+/** What an uploaded file shows (APIEndpoint §27). */
+export const MediaPurpose = values(
+  'MORTALITY',
+  'SYMPTOM',
+  'RECEIPT',
+  'CONSENT',
+  'LOSS',
+  'PREPARATION',
+  'AVATAR',
+);
+export type MediaPurpose = EnumValue<typeof MediaPurpose>;
+
+export const MediaStatus = values('UPLOADING', 'READY', 'REJECTED');
+export type MediaStatus = EnumValue<typeof MediaStatus>;
+
 /** Alert types (DomainModel §6). */
 export const AlertType = values(
   'MORTALITY_SPIKE',

@@ -138,6 +138,11 @@ export const ERROR_CATALOGUE = define({
     bn: 'এখনও যথেষ্ট দামের তথ্য পাওয়া যায়নি।',
     en: 'There are not enough price reports yet.',
   },
+  MEDIA_TYPE_NOT_ALLOWED: {
+    httpStatus: 400,
+    bn: 'এই ফাইলটি নেওয়া যাচ্ছে না। ছবি (JPG, PNG, WebP), ৩০ সেকেন্ডের ভিডিও (MP4) বা PDF দিন।',
+    en: 'This file cannot be accepted. Use a photo (JPG, PNG, WebP), a 30-second video (MP4) or a PDF.',
+  },
   UPGRADE_REQUIRED: { httpStatus: 426, bn: 'অ্যাপটি আপডেট করুন।', en: 'Please update the app.' },
   RATE_LIMITED: {
     httpStatus: 429,
