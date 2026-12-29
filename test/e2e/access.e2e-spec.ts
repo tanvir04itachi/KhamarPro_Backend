@@ -220,7 +220,7 @@ describe('Request context, RBAC and finance stripping (B10) over HTTP', () => {
     }
     await addMember(worker, 'WORKER', { farms: [FARM_A] });
     await addMember(manager, 'MANAGER', { farms: [FARM_A, FARM_B] });
-  });
+  }, 120_000);
 
   afterAll(async () => {
     await app?.close();

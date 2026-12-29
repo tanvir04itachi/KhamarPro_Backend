@@ -381,7 +381,7 @@ At milestone M2 the mobile app can record offline and sync.
 
 ### B18 — Sync push/pull
 - **Branch:** `feature/b18-sync`
-- **Commits:** `feat(shared): sync protocol names, limits and error codes` · `db(sync): sync_op_log, conflict_log, revocation_marker` · `feat(sync): push, pull and status with a handler registry` · `feat(sync): sync farms, units, batches and daily records` · `test(sync): cover AC-03, AC-04 and the protocol scenarios` · `docs: offline sync (B18)`
+- **Commits:** `feat(shared): sync protocol names, limits and error codes` · `db(sync): sync_op_log, conflict_log, revocation_marker` · `feat(sync): push, pull and status with a handler registry` · `feat(sync): sync farms, units, batches and daily records` · `test(sync): cover AC-03, AC-04 and the protocol scenarios` · `docs: offline sync (B18)` · `test(access): allow 120 s for the setup`
 - **Refs:** FR-SYN-01–05; NFR-PRF-03; NFR-SEC-10; AC-03, AC-04
 - **Done 29 Dec 2026** (PROJECT_LOG Entry 42; `../SyncProtocol.md` §14). Farms, units, batches, daily entries, causes of death and power outages sync. Every later entity registers with `SyncRegistryService` in its own step. Not in B18: the rate limits, the cleanup of the op log (B22), consents and their markers (B32; the pull reads them already), a list of conflicts, the Zod schemas of SH07.
 - ⛳ **Milestone M2 — "Record offline and sync"** (mobile can integrate).
