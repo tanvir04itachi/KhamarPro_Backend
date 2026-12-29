@@ -195,6 +195,15 @@ export class UpdateDailyRecordDto extends EntryFieldsDto {
   @Min(1)
   readonly version?: number;
 
+  @ApiPropertyOptional({
+    example: '2026-12-18T14:10:00Z',
+    description: 'When it was corrected on the device; decides whether that was still the same day',
+  })
+  @IsOptionalNotNull()
+  @IsISO8601({ strict: true })
+  @Matches(/T.*(Z|[+-]\d{2}:\d{2})$/)
+  readonly clientEditedAt?: string;
+
   @ApiPropertyOptional({ example: 'ভুল সংখ্যা সংশোধন', description: 'Required for a past day' })
   @IsOptionalNotNull()
   @IsString()
@@ -208,6 +217,15 @@ export class AddMortalityDetailDto extends CauseWithPhotosDto {
   @IsOptionalNotNull()
   @IsUUID('all')
   readonly id?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-12-18T14:10:00Z',
+    description: 'When the cause was added on the device; decides whether that was still the same day',
+  })
+  @IsOptionalNotNull()
+  @IsISO8601({ strict: true })
+  @Matches(/T.*(Z|[+-]\d{2}:\d{2})$/)
+  readonly clientCreatedAt?: string;
 }
 
 export class ListDailyRecordsQuery extends PaginationQuery {

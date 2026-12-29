@@ -67,7 +67,7 @@ export class DailyRecordSyncHandler implements OnModuleInit {
           'clientCreatedAt',
           'lateReason',
         ],
-        remarks: ['reason'],
+        remarks: ['reason', 'clientEditedAt'],
         // Causes are rows of their own.
         columns: { mortalityDetails: ['*'] },
         read: (ctx, id) => this.records.get(ctx, id),

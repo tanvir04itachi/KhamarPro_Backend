@@ -62,6 +62,15 @@ export class UpdatePowerOutageDto extends OutageDetailsDto {
   @Min(1)
   readonly version?: number;
 
+  @ApiPropertyOptional({
+    example: '2026-12-18T14:10:00Z',
+    description: 'When it was corrected on the device; decides whether that was still the same day',
+  })
+  @IsOptionalNotNull()
+  @IsISO8601({ strict: true })
+  @Matches(ZONED)
+  readonly clientEditedAt?: string;
+
   @ApiPropertyOptional({ example: '2027-05-12T11:30:00+06:00' })
   @IsOptionalNotNull()
   @IsISO8601({ strict: true })

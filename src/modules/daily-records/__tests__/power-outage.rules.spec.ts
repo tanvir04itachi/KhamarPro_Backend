@@ -120,7 +120,14 @@ describe('assertMayEdit', () => {
     ['may not touch an ended one of somebody else', 'other', today, today, false, 'notOwnEntry'],
     ['as a manager corrects any', 'other', earlier, earlier, true, null],
   ])('%s', (_name, createdBy, createdAt, endAt, mayEditPast, issue) => {
-    const edit = () => assertMayEdit({ createdBy, createdAt, endAt }, { userId: 'me', mayEditPast }, NOW);
+    const edit = () =>
+      assertMayEdit({ createdBy, createdAt, endAt }, { userId: 'me', mayEditPast }, day('2026-12-28'));
     expect(issueOf(edit)).toBe(issue);
+  });
+
+  it('judges a correction by the day it was made, not the day it arrives', () => {
+    const outageOf = { createdBy: 'me', createdAt: earlier, endAt: earlier };
+    const edit = () => assertMayEdit(outageOf, { userId: 'me', mayEditPast: false }, day('2026-12-27'));
+    expect(issueOf(edit)).toBeNull();
   });
 });

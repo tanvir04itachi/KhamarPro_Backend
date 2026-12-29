@@ -34,7 +34,7 @@ export class PowerOutageSyncHandler implements OnModuleInit {
       edit: {
         capability: 'daily.update_today',
         fixed: ['id', 'version', 'farmId'],
-        remarks: [],
+        remarks: ['clientEditedAt'],
         read: (ctx, id) => this.outages.get(ctx, id),
         write: (ctx, id, changes, version) =>
           this.outages.update(ctx, id, validateDto(UpdatePowerOutageDto, changes), version),
