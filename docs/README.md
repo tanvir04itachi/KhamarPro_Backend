@@ -6,7 +6,7 @@
 
 This folder holds every Markdown document the team needs to build **KhamarPro**, the offline-first integrated farm, livestock, ERP, and SaaS platform for Bangladesh.
 
-**Status: Final** — document set 1.0 is aligned to SRS v1.0 and is the baseline for development (15 Dec 2026); current set version 1.14. Changes are recorded in `../PROJECT_LOG.md`.
+**Status: Final** — document set 1.0 is aligned to SRS v1.0 and is the baseline for development (15 Dec 2026); current set version 1.15. Changes are recorded in `../PROJECT_LOG.md`.
 
 > **Current delivery mode (since 26 Dec 2026): local build, no hosting.** The whole project (backend, web portal, Android app) is built, run and tested on the developer's machine. Nothing is deployed: no Render, Supabase, Vercel, UptimeRobot, Firebase App Distribution or Google Play. GitHub only stores the code: each repository holds the full source (code, tests, docs, scripts and tooling files; never secrets or machine-local tool files) and runs no GitHub Actions. Hosting (`FreeTierDeployment.md`) is deferred until the owner decides to deploy; where a document still describes hosting, that part is marked deferred.
 
@@ -142,6 +142,7 @@ Build order: backend B01–B02, then SH01–SH05 in the backend repo (one to two
 | 1.12 | 28 Dec 2026 | **B15 daily records built.** `APIEndpoint.md` §8.3 and §9, `Backend/DatabaseSchema.md` §7, `Backend/DetailedFolderArchitecture.md`, `SharedPackage.md` and `Backend/GitWorkflow.md` B15 describe daily entries, the merged day, corrections, causes of death, the pre-filled form and the approval of late entries. |
 | 1.13 | 28 Dec 2026 | **B16 power outages built.** `APIEndpoint.md` §9.3, `Backend/DatabaseSchema.md` §7, `Backend/DetailedFolderArchitecture.md` and `Backend/GitWorkflow.md` B16 describe the outage and generator log, its totals and how the batches share the fuel cost. |
 | 1.14 | 29 Dec 2026 | **B17 media uploads built.** `APIEndpoint.md` §2, §9 and §27, `Backend/DatabaseSchema.md` §7 and §19, `Backend/DetailedFolderArchitecture.md`, `Backend/SecurityAndAccessControl.md` §8, `Backend/EnvironmentAndDeployment.md`, `Backend/BackgroundJobsAndIntegrations.md`, `SharedPackage.md` and `Backend/GitWorkflow.md` B17 describe resumable uploads, the checks, who may see a file and photos of deaths. |
+| 1.15 | 29 Dec 2026 | **B18 offline sync built.** `SyncProtocol.md` §14 describes the running server; `APIEndpoint.md` §2 and §26, `SharedPackage.md`, `Backend/DatabaseSchema.md` §1.3 and §19, `Backend/DetailedFolderArchitecture.md`, `Backend/SecurityAndAccessControl.md` §4 and §5, `Backend/EnvironmentAndDeployment.md`, `Backend/TestingStrategy.md` and `Backend/GitWorkflow.md` B18 follow it. The protocol version stays 1. |
 
 ### SRS v1.0 synchronization rule
 

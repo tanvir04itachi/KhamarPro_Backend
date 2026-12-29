@@ -4,6 +4,16 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B18 offline sync (29 Dec 2026)
+
+- `POST /sync/push`: up to 500 outbox ops in order, each in its own transaction with its line in `sync_op_log`. An op sent twice is applied once (AC-03), and a rejected op does not stop the others. Farms, units, batches, daily entries, causes of death and power outages follow the same rules as in REST.
+- Edits are merged field by field (FR-SYN-05): the last write wins, and a value of another device that it replaces is kept in `conflict_log`. Daily entries of several devices are added up (AC-04).
+- `GET /sync/pull`: everything of the user's tenants, farms and units that changed after a token, in pages. Money needs `finance.view`. When the access changes the device starts again and is told what to delete (FR-SYN-04, NFR-SEC-10).
+- `GET /sync/status`: server time, protocol, app and catalog version, and whether a stored token still works.
+- `MIN_APP_VERSION` (default 1.0.0).
+- Migration `20261229120000_sync`: `sync_op_log`, `conflict_log`, `revocation_marker`; `field_versions` on five tables; the change feed no longer skips rows that commit late.
+- `@khamarpro/shared` 0.10.0: `sync/`, `PARENT_MISSING`, `TEMPORARY_UNAVAILABLE`.
+
 ### Added — B17 media uploads (29 Dec 2026)
 
 - `/media/uploads`: photos, videos (30 s) and PDFs in chunks of 256 KB. An interrupted upload continues with the missing chunks (FR-SYN-06). The hash, the type by its first bytes and the size are checked; a refused file is `400 MEDIA_TYPE_NOT_ALLOWED` (NFR-SEC-09).

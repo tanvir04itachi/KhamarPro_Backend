@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.12 (29 Dec 2026) — `infrastructure/storage/` and `modules/media/` as built in B17 (1.11 (28 Dec 2026) — power outages in `modules/daily-records/`; `batch-presence.ts` in the batches module (B16) (1.10 (28 Dec 2026) — `modules/daily-records/` and the batches public API as built in B15; `common/auth/assert-place.ts` (1.9 (28 Dec 2026) — batches module as built in B14 (1.8 (28 Dec 2026) — `prisma/seed/` and `modules/catalog/` as built in B13 (1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`)))))))))) |
+| Version | 1.13 (29 Dec 2026) — `modules/sync/` and the `sync/` folders of farms, batches and daily records as built in B18; `validate-dto.ts` (1.12 (29 Dec 2026) — `infrastructure/storage/` and `modules/media/` as built in B17 (1.11 (28 Dec 2026) — power outages in `modules/daily-records/`; `batch-presence.ts` in the batches module (B16) (1.10 (28 Dec 2026) — `modules/daily-records/` and the batches public API as built in B15; `common/auth/assert-place.ts` (1.9 (28 Dec 2026) — batches module as built in B14 (1.8 (28 Dec 2026) — `prisma/seed/` and `modules/catalog/` as built in B13 (1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`))))))))))) |
 | Repo | `khamarpro-backend` |
 | Related | `KhamarProBackendArchitecture.md`, `CodingStandards.md` |
 
@@ -348,8 +348,8 @@ modules/batches/
 ├── repositories/
 │   ├── batches.repository.ts
 │   └── batch-kpi.repository.ts        # batch_kpi, batch_adjustment
-├── sync/                               # later (B18)
-│   └── batch.sync-handler.ts          # implements SyncEntityHandler; calls BatchesService
+├── sync/                               # B18
+│   └── batch.sync-handler.ts          # registers handler and feeds (batch, batch_kpi) with SyncRegistryService; calls BatchesService
 ├── events/                             # later
 │   ├── batch-created.event.ts
 │   └── batch-closed.event.ts
@@ -403,7 +403,7 @@ modules/
 │   └── runners/       # one file per report code
 ├── traceability/      # R1.0 trace codes, public trace, compliance register (R1.0)
 ├── billing/           # plans, subscriptions, entitlements, checkout, webhooks, invoices, partner codes
-├── sync/              # push/pull controllers, handler registry, change feed, conflict log
+├── sync/              # B18: push, pull, status; SyncRegistryService: modules register how their entity is written and read; field merge, op log, conflict log. Handlers: farms/sync, batches/sync, daily-records/sync
 ├── media/             # B17: resumable upload, checks, thumbnails, links; MediaDirectoryService: modules register who sees the files of a purpose
 ├── imports/           # R1.0 xlsx import + opening balances (MVP)
 ├── audit/             # audit writer, viewer
@@ -458,6 +458,7 @@ jobs/
 | Add an external provider | `integrations/<kind>/<provider>.adapter.ts` implementing the port |
 | Add a PDF | `integrations/pdf/templates/<name>.hbs` + runner in `reports` or owning module |
 | Add a table | `prisma/schema.prisma` + migration with RLS + sync trigger + `DatabaseSchema.md` |
+| Make an entity sync | `modules/<owner>/sync/<entity>.sync-handler.ts` registering with `SyncRegistryService`; name in `packages/shared/src/sync/protocol.ts`; `track_fields` trigger if it is edited; `SyncProtocol.md` §14 |
 | Add an error code | `shared/errors/error-codes.ts` + `common/i18n/{bn,en}.json` + `APIEndpoint.md §2` |
 | Add an admin screen API | `modules/<owner>/controllers/admin-*.controller.ts` mounted under `/admin` via `admin` module |
 

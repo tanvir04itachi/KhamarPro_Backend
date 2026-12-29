@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.3 (26 Dec 2026) — no Docker: integration tests create a throwaway database on the developer's native PostgreSQL 18 instead of Testcontainers; Redis tests use the local Memurai (1.2, 26 Dec 2026: tests are tracked on GitHub again (full source) but run only on the developer's machine; no hosted environment to test against (`GitWorkflow.md` A0, A4); 1.1, 21 Dec 2026: tests local only; 1.0, 12 Dec 2026) |
+| Version | 1.4 (29 Dec 2026) — the AC-04 sync test as built in B18 (1.3 (26 Dec 2026) — no Docker: integration tests create a throwaway database on the developer's native PostgreSQL 18 instead of Testcontainers; Redis tests use the local Memurai (1.2, 26 Dec 2026: tests are tracked on GitHub again (full source) but run only on the developer's machine; no hosted environment to test against (`GitWorkflow.md` A0, A4); 1.1, 21 Dec 2026: tests local only; 1.0, 12 Dec 2026)) |
 | Source | SRS §13 (AC-01–AC-24), NFR-MNT-01/02, NFR-SEC-07, NFR-PRF-* |
 | Tools | Jest, Supertest, the local PostgreSQL 18 and Memurai (no Docker), k6, OWASP ZAP |
 
@@ -46,7 +46,7 @@ Jest `coverageThreshold` and the Vitest thresholds enforce these; the local chec
 | AC-01 | TV-01 in `packages/shared/test/vectors.test.ts`: FCR 1.50, livability 96.0%, EPEF 365.7; here `batch-kpi.service.spec.ts` checks the service feeds the shared functions correctly | Unit |
 | AC-02 | TV-01: profit 35,800, cost/kg 116.35; plus `GET /batches/:id/profit` e2e with seeded data | Unit + E2E |
 | AC-03 | `sync/push.e2e-spec.ts`: 20 records, interrupted after 12, retry all → exactly 20 rows | E2E |
-| AC-04 | `sync/merge.int-spec.ts`: two devices 3 + 2 → aggregate 5, `conflict_flag=true` | Integration |
+| AC-04 | `sync/push.e2e-spec.ts`: two devices 3 + 2 → aggregate 5, `conflictFlag` true | E2E |
 | AC-05 | `daily-records.e2e-spec.ts`: mortality > population → 422 `POPULATION_EXCEEDED` | E2E |
 | AC-06 | `sales.e2e-spec.ts`: 7-day verified withdrawal, sale on day 5 → 422; owner override with reason → 201 + audit row | E2E |
 | AC-07 | `health/schedule.int-spec.ts`: schedule from template; reminder jobs at D-1 and D (FixedClock) | Integration |

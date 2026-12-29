@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | API v1 / Doc 1.14 (29 Dec 2026) — §27 media uploads and §9 photos of deaths as built in B17; `MEDIA_TYPE_NOT_ALLOWED` in §2 (API v1 / Doc 1.13 (28 Dec 2026) — §9.3 power outages as built in B16, with a summary endpoint (API v1 / Doc 1.12 (28 Dec 2026) — §9 daily records and late approvals as built in B15; §8.3 the start date stays on or before the first record (API v1 / Doc 1.11 (28 Dec 2026) — §8.3 batches as built in B14; §6.2 `ACTIVE` belongs to batches (API v1 / Doc 1.10 (28 Dec 2026) — §7.1 catalog as built in B13 (API v1 / Doc 1.9 (28 Dec 2026) — §6.2 farms and units as built in B12; §4 invitations check farms and take `unitIds` (API v1 / Doc 1.8 (27 Dec 2026) — §3.5 recovery-code login and the account lockout as built in B11; §4 as built in B11, with `POST /invitations/{token}/signup` for invited numbers without an account; §1.1 `X-Tenant-Id` also accepts an active access grant (API v1 / Doc 1.7 (27 Dec 2026) — §1.1 header rules as built in B10: missing or non-member `X-Tenant-Id`, `X-Device-Id` mismatch, ended sessions; §2 `TOKEN_EXPIRED`, `FORBIDDEN_ROLE`, `FORBIDDEN_FARM` notes (API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE))))))))))) |
+| Version | API v1 / Doc 1.15 (29 Dec 2026) — §26 sync as built in B18; `PARENT_MISSING` and `TEMPORARY_UNAVAILABLE` in §2 (API v1 / Doc 1.14 (29 Dec 2026) — §27 media uploads and §9 photos of deaths as built in B17; `MEDIA_TYPE_NOT_ALLOWED` in §2 (API v1 / Doc 1.13 (28 Dec 2026) — §9.3 power outages as built in B16, with a summary endpoint (API v1 / Doc 1.12 (28 Dec 2026) — §9 daily records and late approvals as built in B15; §8.3 the start date stays on or before the first record (API v1 / Doc 1.11 (28 Dec 2026) — §8.3 batches as built in B14; §6.2 `ACTIVE` belongs to batches (API v1 / Doc 1.10 (28 Dec 2026) — §7.1 catalog as built in B13 (API v1 / Doc 1.9 (28 Dec 2026) — §6.2 farms and units as built in B12; §4 invitations check farms and take `unitIds` (API v1 / Doc 1.8 (27 Dec 2026) — §3.5 recovery-code login and the account lockout as built in B11; §4 as built in B11, with `POST /invitations/{token}/signup` for invited numbers without an account; §1.1 `X-Tenant-Id` also accepts an active access grant (API v1 / Doc 1.7 (27 Dec 2026) — §1.1 header rules as built in B10: missing or non-member `X-Tenant-Id`, `X-Device-Id` mismatch, ended sessions; §2 `TOKEN_EXPIRED`, `FORBIDDEN_ROLE`, `FORBIDDEN_FARM` notes (API v1 / Doc 1.6 (26 Dec 2026) — §2: `PROTOTYPE_TESTERS_ONLY`, `TESTER_CODE_LOCKED` and `SMS_DISABLED` are deferred with hosting and no longer in the code (`@khamarpro/shared` 0.2.0) (Doc 1.5, 26 Dec 2026: §3.1–§3.4 as built in B09: number formats, limit order and `retryAfterSec`, OTP attempt limit, signup token binding, `notCurrent` data-ownership check, cookie `kp_refresh`, refresh outcomes. No endpoint added (Doc 1.4, 26 Dec 2026: prototype mode (§1.9, §3.1a, tester codes, `/admin/prototype-testers`) is deferred with hosting and not in the code; `GET /health` no longer returns `otpMode` (§33). No other endpoint changed (Doc 1.3, 26 Dec 2026: local build, no hosting: local base URLs; hosted-only notes marked deferred; Doc 1.2, 13 Dec 2026: §2 adds NOT_FOUND, INTERNAL_ERROR, SERVICE_UNAVAILABLE)))))))))))) |
 | Base URL | Now (local): `http://localhost:3000/api/v1` (Android emulator `http://10.0.2.2:3000/api/v1`, phone on the same Wi-Fi `http://<LAN IP>:3000/api/v1`) and `/api/v1` on the web origin (browser, proxied by the Next.js rewrite). Hosted prototype (deferred): `https://<api>.onrender.com/api/v1`. Launch: `https://api.khamarpro.com/api/v1` |
 | Style | REST, JSON, OpenAPI 3.1 generated from NestJS decorators (NFR-MNT-05) |
 | Consumers | React Native (Expo) mobile app, Next.js web portal, SMS gateway webhooks, payment gateway webhooks |
@@ -201,6 +201,8 @@ The release column records implementation sequencing only. Every retained SRS v1
 | `LEDGER_ENTRY_IMMUTABLE` | 409 | Attempt to edit/delete dealer ledger entry | BR-11 |
 | `PRICE_INSUFFICIENT_REPORTS` | 200 (empty) | Fewer than 3 reports, no verified source | BR-14, AC-20 |
 | `MEDIA_TYPE_NOT_ALLOWED` | 400 | An upload of a type that is not allowed, or whose content is not what was announced, unreadable or too long (§27) | NFR-SEC-09 |
+| `PARENT_MISSING` | 409 | Sync op whose parent or record has not arrived; send it again later (§26) | FR-SYN-03 |
+| `TEMPORARY_UNAVAILABLE` | 503 | The sync cannot do it at the moment; send it again later (§26) | FR-SYN-03 |
 | `UPGRADE_REQUIRED` | 426 | App too old | |
 | `RATE_LIMITED` | 429 | | NFR-SEC-06 |
 | `INTERNAL_ERROR` | 500 | Unexpected server error; the response carries `requestId` and no internal detail — (Doc 1.2) | |
@@ -1023,18 +1025,19 @@ Public page: see §34.
 
 ## 26. Offline Sync
 
-Full protocol: `SyncProtocol.md`. Summary:
+Full protocol: `SyncProtocol.md`; what the server does today is in its §14. Built in B18. The three calls need a login and no `X-Tenant-Id`: they cover every tenant of the user. Summary:
 
 | Method | Path | Purpose | Release |
 |---|---|---|---|
 | POST | `/sync/push` | Push outbox operations (idempotent by op ID and record ID) | MVP |
-| GET | `/sync/pull?since=<token>&limit=500&scope=` | Incremental changes for the user's farms (and consented farms) | MVP |
-| GET | `/sync/status` | Server time, minimum app version, catalog version, forced re-bootstrap flag | MVP |
+| GET | `/sync/pull?since=<token>&limit=500` | Incremental changes for the user's farms (and consented farms) | MVP |
+| GET | `/sync/status?since=<token>` | Server time, protocol version, minimum app version, catalog version, `fullResyncRequired` for the token | MVP |
 
 ### 26.1 `POST /sync/push`
 ```json
 {
   "deviceId": "…",
+  "protocolVersion": 1,
   "clientTime": "2026-12-18T09:20:00Z",
   "ops": [
     { "opId": "0193…a1", "entity": "daily_record", "op": "UPSERT", "id": "0193c1…",
@@ -1048,29 +1051,35 @@ Full protocol: `SyncProtocol.md`. Summary:
 {
   "data": {
     "results": [
-      { "opId": "0193…a1", "status": "APPLIED", "serverVersion": 1, "warnings": [] },
-      { "opId": "0193…a2", "status": "DUPLICATE" }
+      { "opId": "0193…a1", "status": "APPLIED", "id": "0193c1…", "serverVersion": 1, "warnings": [] },
+      { "opId": "0193…a2", "status": "DUPLICATE", "id": "…", "serverVersion": 2 }
     ],
-    "serverToken": "s_000000000004f2a1"
+    "serverToken": "s_000000000004f2a1",
+    "serverTime": "2026-12-18T09:20:01Z",
+    "clientTimeSkew": false
   }
 }
 ```
-Per-op `status`: `APPLIED`, `DUPLICATE`, `MERGED`, `CONFLICT_FLAGGED`, `REJECTED` (with `error.code`). One rejected op never fails the batch.
+Per-op `status`: `APPLIED`, `DUPLICATE`, `MERGED`, `CONFLICT_FLAGGED`, `REJECTED` (with `error.code`). One rejected op never fails the batch. At most 500 ops and 2 MB. Another device than that of the token is `401`; an unknown `protocolVersion` is `400`. `serverToken` is not a pull token.
 
 ### 26.2 `GET /sync/pull`
 ```json
 {
   "data": {
     "changes": [
-      { "entity": "batch", "id": "…", "op": "UPSERT", "version": 4, "row": { "…": "…" } },
-      { "entity": "daily_record", "id": "…", "op": "DELETE" }
+      { "entity": "batch", "id": "…", "op": "UPSERT", "version": 4, "seq": 324258, "row": { "…": "…" } },
+      { "entity": "daily_record", "id": "…", "op": "DELETE", "version": 2, "seq": 324259 }
     ],
-    "nextToken": "s_000000000004f3c0",
+    "nextToken": "s_000000000004f3c0.9c1e6a0b7d42",
     "hasMore": true,
-    "revokedScopes": [ { "tenantId": "…", "reason": "CONSENT_REVOKED" } ]
+    "fullResync": false,
+    "revokedScopes": [ { "tenantId": "…", "reason": "CONSENT_REVOKED" } ],
+    "catalogVersion": "2026-12-10.3",
+    "minAppVersion": "1.0.0"
   }
 }
 ```
+`fullResync: true` means the token no longer fits (the access changed): delete the synced rows, keep the outbox, and apply from this page on. `reason` is `CONSENT_REVOKED` or `ACCESS_ENDED`.
 
 ---
 
