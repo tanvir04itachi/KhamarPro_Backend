@@ -8,6 +8,8 @@ import {
   FarmType as DbFarmType,
   FundingType as DbFundingType,
   ItemCategory as DbItemCategory,
+  MediaPurpose as DbMediaPurpose,
+  MediaStatus as DbMediaStatus,
   Role as DbRole,
   SpeciesCategory as DbSpeciesCategory,
   SpeciesGroup as DbSpeciesGroup,
@@ -26,6 +28,8 @@ import {
   FarmType,
   FundingType,
   ItemCategory,
+  MediaPurpose,
+  MediaStatus,
   Role,
   SpeciesCategory,
   SpeciesGroup,
@@ -62,7 +66,9 @@ describe('database enums', () => {
     ['CultureMode', DbCultureMode, CultureMode],
     ['FundingType', DbFundingType, FundingType],
     ['EntrySource', DbEntrySource, EntrySource],
-  ])('match the enum %s (B13–B15)', (_name, db, shared) => {
+    ['MediaPurpose', DbMediaPurpose, MediaPurpose],
+    ['MediaStatus', DbMediaStatus, MediaStatus],
+  ])('match the enum %s (B13–B17)', (_name, db, shared) => {
     expect(Object.values(db).sort()).toEqual(Object.values(shared).sort());
   });
 
