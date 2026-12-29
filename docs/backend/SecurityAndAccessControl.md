@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.8 (28 Dec 2026) — `batch.correct_placement` (B14) (1.7 (28 Dec 2026) — §3.2 `farm.create`, §3.5 unit scope as built in B12 (1.6 (27 Dec 2026) — as built in B11: lockout for OTP and recovery codes (§2.2), owner-issued recovery codes (§2.4), `user.view` (§3.2), access grants in the tenant check (§4), invitation limit (§10), token path segments hidden in request logs (§7) (1.5 (27 Dec 2026) — §3 as built in B10: capability names and matrix in `@khamarpro/shared`, view capabilities, guard order, farm-scope 404, live-session check (1.4 (26 Dec 2026) — §2.3 device binding names the `deviceId` body field used by login and refresh (B09) (1.3, 26 Dec 2026: prototype tester-code login (§2.1a) deferred with hosting; not in the code now (1.2, 26 Dec 2026: local build, no hosting: secrets exist only on the developer's machine; hosted-secret, hosting-region and Supabase-hardening rules apply when hosting starts (§12) (1.1, 21 Dec 2026: local-checks policy; 1.0, 12 Dec 2026))))))) |
+| Version | 1.9 (29 Dec 2026) — §8 media as built in B17 (1.8 (28 Dec 2026) — `batch.correct_placement` (B14) (1.7 (28 Dec 2026) — §3.2 `farm.create`, §3.5 unit scope as built in B12 (1.6 (27 Dec 2026) — as built in B11: lockout for OTP and recovery codes (§2.2), owner-issued recovery codes (§2.4), `user.view` (§3.2), access grants in the tenant check (§4), invitation limit (§10), token path segments hidden in request logs (§7) (1.5 (27 Dec 2026) — §3 as built in B10: capability names and matrix in `@khamarpro/shared`, view capabilities, guard order, farm-scope 404, live-session check (1.4 (26 Dec 2026) — §2.3 device binding names the `deviceId` body field used by login and refresh (B09) (1.3, 26 Dec 2026: prototype tester-code login (§2.1a) deferred with hosting; not in the code now (1.2, 26 Dec 2026: local build, no hosting: secrets exist only on the developer's machine; hosted-secret, hosting-region and Supabase-hardening rules apply when hosting starts (§12) (1.1, 21 Dec 2026: local-checks policy; 1.0, 12 Dec 2026)))))))) |
 | Source | SRS §3, §6.3, §6.7, §10.5; FR-USR-*, FR-TEN-02/08, BR-10 |
 | Related | `KhamarProBackendArchitecture.md` §5, `DatabaseSchema.md` §1.4 |
 
@@ -218,9 +218,9 @@ The shared dealer ledger stays visible to both parties (AC-17) because it is the
 ## 8. Media Security (NFR-SEC-09)
 
 - Allowed MIME types verified by magic bytes, not extension.
-- Images re-encoded server-side (strips payloads); max dimensions 4096 px.
+- Images re-encoded server-side (strips payloads and metadata; `LOSS` keeps its metadata as evidence); max dimensions 4096 px, larger ones are shrunk; at most 10 MB and 50 megapixels.
 - Video ≤ 15 MB and ≤ 30 s; PDF ≤ 10 MB.
-- Buckets are private (Supabase Storage `media`, `exports`); access via signed URLs (5 min) after authorization check on the owning record. Only the `downloads` bucket (APK) is public.
+- Buckets are private (Supabase Storage `media`, `exports`); access via signed URLs (5 min) after authorization check on the owning record. Only a record written by the uploader counts, so naming the file of somebody else does not open it. Only the `downloads` bucket (APK) is public.
 - Object keys are random (`tenant/<tenantId>/<yyyy>/<mm>/<uuid>`), never user-provided names.
 
 ---

@@ -4,6 +4,20 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B17 media uploads (29 Dec 2026)
+
+- `/media/uploads`: photos, videos (30 s) and PDFs in chunks of 256 KB. An interrupted upload continues with the missing chunks (FR-SYN-06). The hash, the type by its first bytes and the size are checked; a refused file is `400 MEDIA_TYPE_NOT_ALLOWED` (NFR-SEC-09).
+- Images are written anew without metadata, at most 4096 px, with a thumbnail. New dependency: `sharp`.
+- `GET /media/{id}` and `…/thumb` redirect to a link that works for 5 minutes. Who sees the record sees its files.
+- `photoMediaIds` on the causes of death (FR-DLY-02), also before the upload has ended.
+- `StoragePort` with the local driver. `STORAGE_DRIVER=s3` stops the start until hosting begins.
+- Migration `20261229090000_media`: `media`, `media_upload`, `mortality_detail.media_ids`.
+- `@khamarpro/shared` 0.9.0: `MediaPurpose`, `MediaStatus`, `MEDIA_TYPE_NOT_ALLOWED`.
+
+### Fixed — B17
+
+- A request body over the limit answered 500; now it is 413 `VALIDATION_FAILED`.
+
 ### Added — B16 power outages (28 Dec 2026)
 
 - `/farms/{farmId}/power-outages`: record a power cut with generator time, fuel and cost, also while it is still going on; list newest first. `GET …/summary` adds up a period.
