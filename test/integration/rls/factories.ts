@@ -235,6 +235,25 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
     received: [0],
     expires_at: new Date(Date.now() + 86_400_000),
   }),
+  sync_op_log: () =>
+    Promise.resolve({
+      op_id: uuid7(),
+      device_id: uuid7(),
+      entity: 'farm',
+      record_id: uuid7(),
+      status: 'APPLIED',
+      result: { serverVersion: 1, changed: true },
+      created_at: new Date(),
+    }),
+  conflict_log: () =>
+    Promise.resolve({
+      id: uuid7(),
+      entity: 'farm',
+      record_id: uuid7(),
+      field: 'name',
+      device_id: uuid7(),
+      created_at: new Date(),
+    }),
   invitation: () =>
     Promise.resolve({
       id: uuid7(),
