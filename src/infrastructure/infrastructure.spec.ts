@@ -46,6 +46,9 @@ describe('redactUrl', () => {
     expect(redactUrl('/api/v1/invitations/inv_x/signup?a=1')).toBe(
       '/api/v1/invitations/[REDACTED]/signup?a=1',
     );
+    expect(redactUrl('/api/v1/storage/file?key=a&sig=AbC_1&x=2')).toBe(
+      '/api/v1/storage/file?key=a&sig=[REDACTED]&x=2',
+    );
     expect(redactUrl(undefined)).toBe('');
   });
 });
