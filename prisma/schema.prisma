@@ -89,6 +89,8 @@ model Tenant {
   lateEntryApprovals   LateEntryApproval[]
   powerOutages         PowerOutage[]
   samples              Sample[]
+  healthEvents         HealthEvent[]
+  scheduleTasks        ScheduleTask[]
   media                Media[]
   suppliers            Supplier[]
   inventoryItems       InventoryItem[]
@@ -151,6 +153,11 @@ model AppUser {
   createdAdjustments      StockAdjustment[]      @relation("AdjustmentCreator")
   decidedAdjustments      StockAdjustment[]      @relation("AdjustmentDecider")
   samples                 Sample[]
+  healthEvents            HealthEvent[]          @relation("HealthEventCreator")
+  healthAdministered      HealthEvent[]          @relation("HealthEventAdministrator")
+  healthCancelled         HealthEvent[]          @relation("HealthEventCanceller")
+  tasksDone               ScheduleTask[]         @relation("TaskDoneBy")
+  tasksRescheduled        ScheduleTask[]         @relation("TaskRescheduledBy")
   mediaUploaded           Media[]
   stockingLinesCreated    StockingLine[]
   batchAdjustmentsCreated BatchAdjustment[]
@@ -741,7 +748,8 @@ model Product {
 
   verifier AppUser? @relation(fields: [verifiedBy], references: [id], onDelete: Restrict)
 
-  items InventoryItem[]
+  items        InventoryItem[]
+  healthEvents HealthEvent[]
 
   @@unique([type, name])
   @@map("product")
@@ -866,6 +874,8 @@ model Batch {
   mortalityDetails MortalityDetail[]
   lateApprovals    LateEntryApproval[]
   samples          Sample[]
+  healthEvents     HealthEvent[]
+  scheduleTasks    ScheduleTask[]
   kpi              BatchKpi?
 
   @@unique([tenantId, id])
@@ -1347,6 +1357,7 @@ model InventoryItem {
   movements        StockMovement[]
   stockAdjustments StockAdjustment[]
   balances         StockBalance[]
+  healthEvents     HealthEvent[]
 
   @@unique([tenantId, id])
   @@index([tenantId, syncSeq])
@@ -1442,6 +1453,7 @@ model StockLot {
   farm         Farm            @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
   purchaseLine PurchaseLine?   @relation(fields: [tenantId, purchaseLineId], references: [tenantId, id], onDelete: Restrict)
   movements    StockMovement[]
+  healthEvents HealthEvent[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, purchaseLineId])
@@ -1734,4 +1746,150 @@ model CronRun {
 
   @@id([job, slot])
   @@map("cron_run")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Health (DatabaseSchema §10, B23): what is due for a batch, and what was given to it.
+// ---------------------------------------------------------------------------------------------------
+
+enum ScheduleItemType {
+  VACCINATION
+  TREATMENT
+  SAMPLING
+  CHECK
+
+  @@map("schedule_item_type")
+}
+
+enum TaskStatus {
+  PENDING
+  DONE
+  SKIPPED
+
+  @@map("task_status")
+}
+
+enum HealthEventType {
+  VACCINATION
+  TREATMENT
+  DISEASE
+  POST_MORTEM
+  LAB
+  PREVENTIVE
+
+  @@map("health_event_type")
+}
+
+enum HealthRoute {
+  DRINKING_WATER
+  FEED
+  EYE_DROP
+  NOSE_DROP
+  SPRAY
+  INJECTION
+  WING_WEB
+  POND_WATER
+  OTHER
+
+  @@map("health_route")
+}
+
+/// One task of the schedule of a batch, made from the template it copied (FR-HLT-02).
+model ScheduleTask {
+  id               String           @id @db.Uuid
+  tenantId         String           @map("tenant_id") @db.Uuid
+  batchId          String           @map("batch_id") @db.Uuid
+  /// `code` of the schedule item in the template.
+  itemKey          String           @map("item_key")
+  /// Age of the batch in the template; tells the repeats of an item apart.
+  day              Int
+  kind             ScheduleItemType
+  nameBn           String           @map("name_bn")
+  nameEn           String           @map("name_en")
+  note             String?
+  /// As the template gives it; never moved by hand.
+  plannedDate      DateTime         @map("planned_date") @db.Date
+  dueDate          DateTime         @map("due_date") @db.Date
+  /// Last suitable day of the template; NULL when it names none.
+  dueUntil         DateTime?        @map("due_until") @db.Date
+  status           TaskStatus       @default(PENDING)
+  /// Done or skipped.
+  doneAt           DateTime?        @map("done_at") @db.Timestamptz
+  doneBy           String?          @map("done_by") @db.Uuid
+  healthEventId    String?          @map("health_event_id") @db.Uuid
+  skipReason       String?          @map("skip_reason")
+  rescheduleReason String?          @map("reschedule_reason")
+  rescheduledAt    DateTime?        @map("rescheduled_at") @db.Timestamptz
+  rescheduledBy    String?          @map("rescheduled_by") @db.Uuid
+  version          Int              @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq          BigInt           @default(0) @map("sync_seq")
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant      Tenant       @relation(fields: [tenantId], references: [id])
+  batch       Batch        @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  finisher    AppUser?     @relation("TaskDoneBy", fields: [doneBy], references: [id], onDelete: Restrict)
+  rescheduler AppUser?     @relation("TaskRescheduledBy", fields: [rescheduledBy], references: [id], onDelete: Restrict)
+  healthEvent HealthEvent? @relation(fields: [tenantId, healthEventId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([batchId, itemKey, day])
+  @@unique([tenantId, healthEventId])
+  @@index([tenantId, dueDate, id])
+  @@index([tenantId, batchId, dueDate])
+  @@index([tenantId, syncSeq])
+  @@map("schedule_task")
+}
+
+/// A vaccination, treatment or preventive measure (FR-HLT-04). Never changed, only cancelled.
+model HealthEvent {
+  id                  String          @id @db.Uuid
+  tenantId            String          @map("tenant_id") @db.Uuid
+  batchId             String          @map("batch_id") @db.Uuid
+  type                HealthEventType
+  eventDate           DateTime        @map("event_date") @db.Date
+  productId           String?         @map("product_id") @db.Uuid
+  itemId              String?         @map("item_id") @db.Uuid
+  /// The lot the user chose; without one the oldest are used (see stock_movement).
+  lotId               String?         @map("lot_id") @db.Uuid
+  /// As it was called that day.
+  productName         String          @map("product_name")
+  /// Of the vaccine or medicine, as on the label.
+  batchNo             String?         @map("batch_no")
+  expiryDate          DateTime?       @map("expiry_date") @db.Date
+  dose                Decimal?        @db.Decimal(12, 3)
+  doseUnit            String?         @map("dose_unit")
+  route               HealthRoute?
+  qty                 Decimal?        @db.Decimal(14, 3)
+  qtyUnit             QtyUnit?        @map("qty_unit")
+  /// Days of a treatment after the first one; withdrawal counts from their end (B24).
+  durationDays        Int?            @map("duration_days")
+  negativeStockReason String?         @map("negative_stock_reason")
+  notes               String?
+  administeredBy      String          @map("administered_by") @db.Uuid
+  clientCreatedAt     DateTime?       @map("client_created_at") @db.Timestamptz
+  cancelledAt         DateTime?       @map("cancelled_at") @db.Timestamptz
+  cancelledBy         String?         @map("cancelled_by") @db.Uuid
+  cancelReason        String?         @map("cancel_reason")
+  version             Int             @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq             BigInt          @default(0) @map("sync_seq")
+  createdBy           String          @map("created_by") @db.Uuid
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  batch         Batch          @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  product       Product?       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  item          InventoryItem? @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict)
+  lot           StockLot?      @relation(fields: [tenantId, lotId], references: [tenantId, id], onDelete: Restrict)
+  administrator AppUser        @relation("HealthEventAdministrator", fields: [administeredBy], references: [id], onDelete: Restrict)
+  creator       AppUser        @relation("HealthEventCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  canceller     AppUser?       @relation("HealthEventCanceller", fields: [cancelledBy], references: [id], onDelete: Restrict)
+  task          ScheduleTask?
+
+  @@unique([tenantId, id])
+  @@index([tenantId, batchId, eventDate, id])
+  @@index([tenantId, syncSeq])
+  @@map("health_event")
 }
