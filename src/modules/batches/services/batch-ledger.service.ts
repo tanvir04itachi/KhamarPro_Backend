@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { type TxClient } from '../../../infrastructure/prisma';
 import { assertRecordable, assertTotals, unitsLeft } from '../domain/batch.rules';
+import { FEED_DAYS_WINDOW } from '../../../shared/calculations';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { type LocalDate } from '../../../shared/money';
 import { type BatchKpis } from '../domain/batch-kpis';
@@ -74,6 +75,11 @@ export class BatchLedgerService {
     to: LocalDate,
   ): Promise<BatchPresence[]> {
     return this.batches.onFarm(tx, tenantId, farmId, from, to);
+  }
+
+  /** Per running batch of a farm: the average of its last 3 recorded days (FR-INV-04). */
+  dailyFeedKg(tx: TxClient, tenantId: string, farmId: string): Promise<string[]> {
+    return this.batches.dailyFeedKg(tx, tenantId, farmId, FEED_DAYS_WINDOW);
   }
 
   tenantSettings(tx: TxClient, tenantId: string): Promise<unknown> {

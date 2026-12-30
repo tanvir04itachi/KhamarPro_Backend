@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { type BatchTemplate, type BatchTemplateVersion, SpeciesGroup } from '@prisma/client';
+import {
+  type BatchTemplate,
+  type BatchTemplateVersion,
+  type ItemCategory,
+  SpeciesGroup,
+} from '@prisma/client';
 import { speciesGroupOf } from '@khamarpro/shared';
 
 import { DomainError } from '../../../shared/errors/domain-error';
@@ -63,6 +68,19 @@ export class CatalogService {
       thresholds: v.thresholds as Record<string, unknown>,
       feedPhases: v.feedPhases as unknown as FeedPhase[],
     };
+  }
+
+  /** Of a product in the catalog; null when there is none. */
+  productType(id: string): Promise<ItemCategory | null> {
+    return this.catalog.productType(id);
+  }
+
+  /** Feed for fewer days than this is low (FR-INV-04; the default of the LOW_STOCK alert). */
+  async lowFeedDays(): Promise<string> {
+    const rule = (await this.catalog.alertDefaults()).find((r) => r.type === 'LOW_STOCK');
+    const days = (rule?.params as Record<string, unknown> | undefined)?.['feedDaysBelow'];
+    if (typeof days !== 'string') throw new Error('The catalog has no LOW_STOCK default');
+    return days;
   }
 
   async symptoms(filter?: SpeciesFilter): Promise<SymptomResponse[]> {

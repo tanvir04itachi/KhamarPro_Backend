@@ -3,6 +3,7 @@ import { Module } from '@nestjs/common';
 import { BATCH_SCOPE_PORT } from '../../common/auth';
 import { CatalogModule } from '../catalog';
 import { FarmsModule } from '../farms';
+import { SuppliersModule } from '../suppliers';
 import { SyncModule } from '../sync';
 import { BatchesController } from './controllers/batches.controller';
 import { BatchKpiRepository } from './repositories/batch-kpi.repository';
@@ -16,7 +17,7 @@ import { BatchSyncHandler } from './sync/batch.sync-handler';
 
 /** Batches from placement to closing (B14; DetailedFolderArchitecture: batches/). */
 @Module({
-  imports: [CatalogModule, FarmsModule, SyncModule],
+  imports: [CatalogModule, FarmsModule, SuppliersModule, SyncModule],
   controllers: [BatchesController],
   providers: [
     BatchesRepository,

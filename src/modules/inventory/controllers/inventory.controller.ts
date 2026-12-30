@@ -1,0 +1,143 @@
+import { Body, Controller, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+
+import { Capability, Ctx, type RequestContext } from '../../../common/auth';
+import { Envelope } from '../../../common/http/envelope';
+import { expectedVersion } from '../../../common/http/if-match';
+import { IdParamPipe } from '../../../common/pipes/id-param.pipe';
+import { type Page } from '../../../shared/pagination/cursor';
+import { CreateItemDto, ItemResponse, ListItemsQuery, UpdateItemDto } from '../dto/item.dto';
+import { CreatePurchaseDto, ListPurchasesQuery, PurchaseResponse } from '../dto/purchase.dto';
+import {
+  ExpiringLotResponse,
+  ExpiringQuery,
+  LotResponse,
+  LotsQuery,
+  MovementResponse,
+  MovementsQuery,
+  StockQuery,
+  StockResponse,
+} from '../dto/stock.dto';
+import { ItemsService } from '../services/items.service';
+import { PurchasesService } from '../services/purchases.service';
+import { StockService } from '../services/stock.service';
+
+const paged = (page: Page<unknown>): Envelope<unknown> =>
+  new Envelope(page.items, { nextCursor: page.nextCursor, limit: page.limit, total: null });
+
+/** Items, purchases and stock (APIEndpoint §13). The services check the farm access. */
+@ApiTags('inventory')
+@ApiBearerAuth()
+@ApiHeader({ name: 'X-Tenant-Id', required: true })
+@Controller('inventory')
+export class InventoryController {
+  constructor(
+    private readonly items: ItemsService,
+    private readonly purchases: PurchasesService,
+    private readonly stock: StockService,
+  ) {}
+
+  @Get('items')
+  @Capability('stock.view')
+  @ApiOperation({ summary: 'Item master of the tenant, oldest first (M-50, W-25)' })
+  @ApiResponse({ status: 200, type: [ItemResponse] })
+  async listItems(@Ctx() ctx: RequestContext, @Query() query: ListItemsQuery): Promise<Envelope<unknown>> {
+    return paged(await this.items.list(ctx, query));
+  }
+
+  @Post('items')
+  @Capability('stock.manage')
+  @ApiOperation({ summary: 'Add an item (OWNER, MANAGER; FR-INV-01)' })
+  @ApiResponse({ status: 201, type: ItemResponse })
+  createItem(@Ctx() ctx: RequestContext, @Body() dto: CreateItemDto): Promise<ItemResponse> {
+    return this.items.create(ctx, dto);
+  }
+
+  @Patch('items/:itemId')
+  @Capability('stock.manage')
+  @ApiHeader({ name: 'If-Match', required: false, description: 'The version, unless sent in the body' })
+  @ApiOperation({
+    summary: 'Edit an item (OWNER, MANAGER)',
+    description: 'The unit cannot change once something was bought (400 hasStock).',
+  })
+  @ApiResponse({ status: 200, type: ItemResponse })
+  updateItem(
+    @Ctx() ctx: RequestContext,
+    @Param('itemId', IdParamPipe) itemId: string,
+    @Body() dto: UpdateItemDto,
+    @Headers('if-match') ifMatch?: string,
+  ): Promise<ItemResponse> {
+    return this.items.update(ctx, itemId, dto, expectedVersion(ifMatch, dto.version));
+  }
+
+  @Get('items/:itemId/lots')
+  @Capability('stock.view')
+  @ApiOperation({ summary: 'Lots in stock, in the order they are used up; at most 200 (M-47)' })
+  @ApiResponse({ status: 200, type: [LotResponse] })
+  lots(
+    @Ctx() ctx: RequestContext,
+    @Param('itemId', IdParamPipe) itemId: string,
+    @Query() query: LotsQuery,
+  ): Promise<LotResponse[]> {
+    return this.stock.lots(ctx, itemId, query.farmId);
+  }
+
+  @Get('stock')
+  @Capability('stock.view')
+  @ApiOperation({ summary: 'Stock of a farm with its value and the days of feed left (AC-10, M-46, W-24)' })
+  @ApiResponse({ status: 200, type: StockResponse })
+  overview(@Ctx() ctx: RequestContext, @Query() query: StockQuery): Promise<StockResponse> {
+    return this.stock.overview(ctx, query.farmId);
+  }
+
+  @Get('expiring')
+  @Capability('stock.view')
+  @ApiOperation({ summary: 'Lots that expire soon or have expired, soonest first; at most 200 (M-51)' })
+  @ApiResponse({ status: 200, type: [ExpiringLotResponse] })
+  expiring(@Ctx() ctx: RequestContext, @Query() query: ExpiringQuery): Promise<ExpiringLotResponse[]> {
+    return this.stock.expiring(ctx, query);
+  }
+
+  @Get('movements')
+  @Capability('stock.view')
+  @ApiOperation({ summary: 'What came in and went out, newest day first (W-27)' })
+  @ApiResponse({ status: 200, type: [MovementResponse] })
+  async movements(@Ctx() ctx: RequestContext, @Query() query: MovementsQuery): Promise<Envelope<unknown>> {
+    return paged(await this.stock.movements(ctx, query));
+  }
+
+  @Get('purchases')
+  @Capability('supplier.view')
+  @ApiOperation({ summary: 'Purchases, newest day first (W-26)' })
+  @ApiResponse({ status: 200, type: [PurchaseResponse] })
+  async listPurchases(
+    @Ctx() ctx: RequestContext,
+    @Query() query: ListPurchasesQuery,
+  ): Promise<Envelope<unknown>> {
+    return paged(await this.purchases.list(ctx, query));
+  }
+
+  @Post('purchases')
+  @Capability('stock.manage')
+  @ApiOperation({
+    summary: 'Record a purchase (OWNER, MANAGER; FR-INV-02, M-48)',
+    description:
+      'Fills the stock in the same step. Transport and discount are shared by line value. A purchase is ' +
+      'never changed.',
+  })
+  @ApiResponse({ status: 201, type: PurchaseResponse })
+  createPurchase(@Ctx() ctx: RequestContext, @Body() dto: CreatePurchaseDto): Promise<PurchaseResponse> {
+    return this.purchases.create(ctx, dto);
+  }
+
+  @Get('purchases/:purchaseId')
+  @Capability('supplier.view')
+  @ApiOperation({ summary: 'One purchase' })
+  @ApiResponse({ status: 200, type: PurchaseResponse })
+  purchase(
+    @Ctx() ctx: RequestContext,
+    @Param('purchaseId', IdParamPipe) purchaseId: string,
+  ): Promise<PurchaseResponse> {
+    return this.purchases.get(ctx, purchaseId);
+  }
+}

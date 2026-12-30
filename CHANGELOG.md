@@ -4,6 +4,17 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B20 inventory items and purchases (30 Dec 2026)
+
+- `/suppliers`: add, edit and list suppliers. A batch can name the one it came from (`sourceSupplierId`, FR-BAT-01).
+- `/inventory/items`: feed, medicine, vaccines and other goods with their unit, pack size and catalog product (FR-INV-01).
+- `/inventory/purchases`: a bill fills the stock in one step. Transport and discount are shared by line value (landed cost), and the extra cost of buying on credit is shown (FR-INV-02, FR-INV-13). A purchase is never changed.
+- `/inventory/stock`: stock of a farm with its value and the days of feed left (FR-INV-04, AC-10). Also lots, movements and what expires soon.
+- Suppliers, items and purchases sync both ways; lots, movements and stock go to the phones.
+- Stock is not used up yet: that is B21.
+- Migration `20261230150000_inventory`: seven tables; `batch.source_supplier_id`.
+- `@khamarpro/shared` 0.12.0: `toStockUnit`, `PACK_UNITS`, sync entities of the inventory.
+
 ### Added — B19 growth sampling (30 Dec 2026)
 
 - `POST` and `GET /batches/{batchId}/samples`: weigh some animals, all together or one by one (FR-SMP-01). Average weight, uniformity (CV), deviation from the template curve and biomass are computed. A sample is never changed; when a day is weighed again the later one counts.

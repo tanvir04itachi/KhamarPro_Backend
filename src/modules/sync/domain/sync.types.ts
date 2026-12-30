@@ -23,8 +23,17 @@ export interface SyncOp {
   readonly payload: Payload;
 }
 
-/** Tables with a version. All but `sample`, which is only added, have the track_fields trigger too. */
-export type TrackedTable = 'farm' | 'unit' | 'batch' | 'daily_record_entry' | 'power_outage' | 'sample';
+/** Tables with a version. `sample` and `purchase` are only added to; the others have track_fields too. */
+export type TrackedTable =
+  | 'farm'
+  | 'unit'
+  | 'batch'
+  | 'daily_record_entry'
+  | 'power_outage'
+  | 'sample'
+  | 'supplier'
+  | 'inventory_item'
+  | 'purchase';
 
 /** What every saved record has, whether the service returns a row or a view. */
 export interface Saved {
