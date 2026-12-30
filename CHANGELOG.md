@@ -4,6 +4,13 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B24 withdrawal periods (30 Dec 2026)
+
+- Health records keep the withdrawal days known at that time, the last day of the period and whether an expert approved it (FR-HLT-07, FR-HLT-18). Unknown is shown as unknown, never as zero.
+- `GET /batches/{batchId}/withdrawal-status?date=`: approved data blocks a sale; everything else asks for a vet.
+- `withdrawalBlockedUntil` in the batch figures, also offline.
+- Migration `20261231090000_withdrawal`: three columns of `health_event` and an index.
+
 ### Added — B23 schedules and health records (30 Dec 2026)
 
 - Every new batch gets its vaccination, treatment, weighing and check tasks from the template. Task lists per batch and across farms: today, this week, overdue.
