@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026))) |
+| Version | Sync protocol v1 / Doc 1.3 (30 Dec 2026) — §14.1 weight samples sync (B19). The protocol version stays 1 (Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026)))) |
 | Source | SRS FR-SYN-01–08, §10.3, NFR-PRF-03, NFR-PRF-07, NFR-PRF-09, NFR-SEC-10 |
 | Implemented by | Backend `sync` module; Mobile `core/sync` |
 
@@ -346,6 +346,7 @@ Where this section is more exact than the sections above, it describes the runni
 | `daily_record` | INSERT, UPDATE, UPSERT | yes | One entry, not the day. `batchId` in the payload |
 | `mortality_detail` | INSERT | inside the entry | `entryId` in the payload. `serverVersion` is that of the entry |
 | `power_outage` | INSERT, UPDATE, UPSERT | yes | `farmId` in the payload |
+| `sample` | INSERT, UPSERT | yes | `batchId` in the payload. Only added, never changed. The row holds what was weighed; age, target and biomass are left to the device, because they follow the batch |
 | `batch_kpi` | no | yes | Server figures; the id is that of the batch |
 | `daily_record_day` | no | yes | The merged day; the id is `<batchId>:<recordDate>` |
 
@@ -355,7 +356,7 @@ The other entities of §3 and §13 join with the step that builds them. Payload 
 
 - **Request.** `deviceId` must be the device of the access token (`401`), and `protocolVersion` must be 1 (`400`). No `X-Tenant-Id`: every op names its tenant and is checked against the user's access there. Each op is also checked on its own, so a malformed op is `REJECTED` and the others go on.
 - **Only applied ops are remembered**, in the transaction that saves the record. The same `opId` again is `DUPLICATE`. A rejected op keeps its `opId` and may be sent again. An `opId` used for another record, device or tenant is `VALIDATION_FAILED` with `taken`.
-- **The same record under a new `opId`** is `DUPLICATE` too, when its content is the same.
+- **The same record under a new `opId`** is `DUPLICATE` too, when its content is the same. Only a `mortality_detail` answers `APPLIED` again; nothing is saved twice.
 - **`PARENT_MISSING`** (retryable): the parent, or the record of an UPDATE, DELETE or ACTION, has not arrived. A farm or unit that exists but is not assigned to the user is `FORBIDDEN_FARM`; REST answers 404 there. A deleted parent is `NOT_FOUND`.
 - **`TEMPORARY_UNAVAILABLE`** (retryable): an unexpected failure. Nothing of the op was saved.
 - **`serverRow`** comes with `MERGED`, `CONFLICT_FLAGGED` and a new batch (its code and template are set by the server). Money is left out without `finance.view`.
