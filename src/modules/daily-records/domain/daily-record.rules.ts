@@ -1,11 +1,6 @@
-import {
-  DEFAULT_BACKDATE_WINDOW_DAYS,
-  feedLineKg,
-  type FeedUnit,
-  mergeDailyMortality,
-} from '../../../shared/calculations';
+import { feedLineKg, type FeedUnit, mergeDailyMortality } from '../../../shared/calculations';
 import { DomainError } from '../../../shared/errors/domain-error';
-import { dhakaDate, type LocalDate, sum, toFixedString } from '../../../shared/money';
+import { sum, toFixedString } from '../../../shared/money';
 
 export interface FeedLine {
   readonly feedName: string | null;
@@ -56,47 +51,6 @@ export function toFeedLine(line: {
     kgPerUnit: given === null ? null : toFixedString(given, 3),
     kg: toFixedString(feedLineKg({ qty: line.qty, qtyUnit: line.qtyUnit, kgPerUnit: given }), 3),
   };
-}
-
-const MAX_BACKDATE_WINDOW_DAYS = 365;
-
-/** Days back an entry needs no approval: tenant setting `backdateWindowDays`, default 3 (BR-05). */
-export function backdateWindowDays(settings: unknown): number {
-  const value: unknown = (settings as { backdateWindowDays?: unknown } | null | undefined)
-    ?.backdateWindowDays;
-  return typeof value === 'number' &&
-    Number.isInteger(value) &&
-    value >= 0 &&
-    value <= MAX_BACKDATE_WINDOW_DAYS
-    ? value
-    : DEFAULT_BACKDATE_WINDOW_DAYS;
-}
-
-/** Longest time a phone may stay offline (SyncProtocol §1); an older claim is not believed. */
-const OFFLINE_DAYS = 14;
-
-/**
- * The Dhaka day an entry or a correction was written. A phone without a connection sends it days later, so
- * its own time counts, but only inside the offline period and never in the future.
- */
-export function writtenOn(onDevice: Date | null, now: Date): LocalDate {
-  const age = onDevice ? now.getTime() - onDevice.getTime() : -1;
-  const believable = age >= 0 && age <= OFFLINE_DAYS * 86_400_000;
-  return dhakaDate(believable && onDevice ? onDevice : now);
-}
-
-/** A day of the batch: from placement to today, or to the closing day. */
-export function assertRecordDate(date: LocalDate, first: LocalDate, last: LocalDate): void {
-  if (date.isBefore(first)) {
-    throw new DomainError('VALIDATION_FAILED', [
-      { field: 'recordDate', issue: 'beforePlacement', startDate: first.toString() },
-    ]);
-  }
-  if (date.isAfter(last)) {
-    throw new DomainError('VALIDATION_FAILED', [
-      { field: 'recordDate', issue: 'tooLate', last: last.toString() },
-    ]);
-  }
 }
 
 /** Causes explain deaths of the same entry, so they never add up to more. */

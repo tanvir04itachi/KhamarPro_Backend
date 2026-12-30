@@ -2,5 +2,6 @@
 export { BatchesModule } from './batches.module';
 export { BatchLedgerService } from './services/batch-ledger.service';
 export { type BatchRow } from './repositories/batches.repository';
-export { type BatchPresence, dailyPopulations } from './domain/batch-presence';
+export { type BatchPresence, dailyPopulations, populationOn, type Removal } from './domain/batch-presence';
+export { assertRecordDate, backdateWindowDays, writtenOn } from './domain/record-date';
 export { type BatchScope, batchScopeOf, inBatchScope, onDevicesOf } from './domain/batch-scope';

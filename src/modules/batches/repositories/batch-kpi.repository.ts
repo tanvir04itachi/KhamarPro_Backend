@@ -2,9 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { type TxClient } from '../../../infrastructure/prisma';
-import { toDecimal, toFixedString } from '../../../shared/money';
+import { LocalDate, toDecimal, toFixedString } from '../../../shared/money';
 import { type BatchTotals } from '../domain/batch.rules';
 import { type BatchKpis } from '../domain/batch-kpis';
+import { type Removal } from '../domain/batch-presence';
 
 export type AdjustmentKind = 'CLOSE_REMAINDER' | 'POST_CLOSE' | 'PLACEMENT';
 
@@ -56,12 +57,14 @@ export class BatchKpiRepository {
       where,
       _sum: { mortality: true, culls: true, lost: true, feedKg: true },
     });
+    const samples = await this.latestSamples(db, tenantId, batchIds);
     const daysOf = new Map(days.map((r) => [r.batchId, r._sum]));
     const adjustedOf = new Map(adjusted.map((r) => [r.batchId, r._sum]));
     return new Map(
       batchIds.map((id) => {
         const d = daysOf.get(id);
         const a = adjustedOf.get(id);
+        const latestSample = samples.get(id);
         return [
           id,
           {
@@ -73,20 +76,55 @@ export class BatchKpiRepository {
               toDecimal(d?.feedKg?.toFixed() ?? 0).plus(toDecimal(a?.feedKg?.toFixed() ?? 0)),
               3,
             ),
+            ...(latestSample ? { latestSample } : {}),
           },
         ];
       }),
     );
   }
 
-  /** The first day somebody recorded; the batch cannot have been placed later. */
+  /** Of the latest day; when a day was weighed again, the sample that was saved last. */
+  private async latestSamples(
+    db: TxClient,
+    tenantId: string,
+    batchIds: readonly string[],
+  ): Promise<ReadonlyMap<string, NonNullable<BatchTotals['latestSample']>>> {
+    const rows = await db.$queryRaw<{ batchId: string; sampleDate: string; avgWeightKg: string }[]>`
+      SELECT DISTINCT ON (batch_id)
+             batch_id::text AS "batchId", sample_date::text AS "sampleDate", avg_weight_kg::text AS "avgWeightKg"
+        FROM sample
+       WHERE tenant_id = ${tenantId}::uuid AND batch_id = ANY(${[...batchIds]}::uuid[])
+       ORDER BY batch_id, sample_date DESC, sync_seq DESC`;
+    return new Map(rows.map(({ batchId, ...sample }) => [batchId, sample]));
+  }
+
+  async removals(db: TxClient, tenantId: string, batchId: string): Promise<Removal[]> {
+    const days = await db.dailyRecord.findMany({
+      where: { tenantId, batchId, OR: [{ mortality: { gt: 0 } }, { culls: { gt: 0 } }] },
+      select: { recordDate: true, mortality: true, culls: true },
+    });
+    return days.map((d) => ({
+      date: LocalDate.parse(d.recordDate.toISOString().slice(0, 10)),
+      count: d.mortality + d.culls,
+    }));
+  }
+
+  /** The first day somebody recorded or weighed; the batch cannot have been placed later. */
   async firstRecordDate(db: TxClient, tenantId: string, batchId: string): Promise<string | null> {
     const first = await db.dailyRecord.findFirst({
       where: { tenantId, batchId },
       orderBy: { recordDate: 'asc' },
       select: { recordDate: true },
     });
-    return first?.recordDate.toISOString().slice(0, 10) ?? null;
+    const weighed = await db.sample.findFirst({
+      where: { tenantId, batchId },
+      orderBy: { sampleDate: 'asc' },
+      select: { sampleDate: true },
+    });
+    const days = [first?.recordDate, weighed?.sampleDate].flatMap((d) =>
+      d ? [d.toISOString().slice(0, 10)] : [],
+    );
+    return days.sort()[0] ?? null;
   }
 
   async findAdjustment(db: TxClient, tenantId: string, id: string): Promise<AdjustmentRow | null> {
@@ -121,7 +159,12 @@ export class BatchKpiRepository {
 
   /** Stores the figures as of the last write, for sync and reports. */
   async save(db: TxClient, tenantId: string, batchId: string, kpis: BatchKpis): Promise<void> {
-    const row = { ...kpis, asOf: new Date(`${kpis.asOf}T00:00:00Z`) };
+    const column = (date: string): Date => new Date(`${date}T00:00:00Z`);
+    const row = {
+      ...kpis,
+      asOf: column(kpis.asOf),
+      latestSampleDate: kpis.latestSampleDate && column(kpis.latestSampleDate),
+    };
     await db.batchKpi.upsert({
       where: { batchId },
       create: { tenantId, batchId, ...row },

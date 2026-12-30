@@ -1,5 +1,11 @@
 import { type LocalDate } from '../../../shared/money';
 
+/** Animals that died or were culled on a day. */
+export interface Removal {
+  readonly date: LocalDate;
+  readonly count: number;
+}
+
 /** When a batch stood on its farm, and what left it day by day. */
 export interface BatchPresence {
   readonly id: string;
@@ -10,7 +16,7 @@ export interface BatchPresence {
   /** The closing day; null while the batch runs. */
   readonly closedOn: LocalDate | null;
   readonly initialQty: number;
-  readonly removals: readonly { readonly date: LocalDate; readonly count: number }[];
+  readonly removals: readonly Removal[];
 }
 
 /**
@@ -28,3 +34,7 @@ export function dailyPopulations(batch: BatchPresence, from: LocalDate, to: Loca
   }
   return populations;
 }
+
+/** Living units at the end of a day, from the daily records. */
+export const populationOn = (initialQty: number, removals: readonly Removal[], day: LocalDate): number =>
+  removals.reduce((left, r) => (r.date.isAfter(day) ? left : left - r.count), initialQty);
