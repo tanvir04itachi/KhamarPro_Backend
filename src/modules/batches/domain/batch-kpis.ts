@@ -73,6 +73,8 @@ export interface BatchKpis {
   /** Fish: specific growth rate, % per day over the same time. */
   readonly sgr: string | null;
   readonly biomassKg: string | null;
+  /** The last day blocked by approved withdrawal data; may be past (FR-HLT-07). */
+  readonly withdrawalBlockedUntil: string | null;
   readonly feedCost: string;
   readonly healthCost: string;
   /** Placement, feed and medicine; expenses add theirs later. */
@@ -157,6 +159,7 @@ export function computeKpis(input: KpiInput): BatchKpis {
     sgr: growthRate && toFixedString(growthRate, 2),
     biomassKg: weight === null ? null : toFixedString(biomassKg(left, toDecimal(weight)), 3),
     feedCost: toFixedString(totals.feedCost, 2),
+    withdrawalBlockedUntil: totals.withdrawalBlockedUntil ?? null,
     healthCost: toFixedString(totals.healthCost, 2),
     costToDate: toFixedString(sum([input.placementCost, totals.feedCost, totals.healthCost]), 2),
   };

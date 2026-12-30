@@ -48,6 +48,8 @@ describe('Health tables (B23) as khamar_app', () => {
     await db?.stop();
   });
 
+  /** Given on 11 December. */
+  const WITHDRAWAL = { withdrawal_days: 7, withdrawal_until: '2026-12-18', withdrawal_verified: true };
   const CANCEL = `UPDATE health_event SET cancelled_at = now(), cancelled_by = created_by, cancel_reason = 'x'
                    WHERE id = $1::uuid`;
 
@@ -65,6 +67,13 @@ describe('Health tables (B23) as khamar_app', () => {
     ['health_event', { qty: null, qty_unit: null }, /health_event_stock_check/],
     ['health_event', { item_id: null, negative_stock_reason: 'x' }, /health_event_stock_check/],
     ['health_event', { cancel_reason: 'x' }, /health_event_cancel_check/],
+    ['health_event', { withdrawal_days: 7 }, /health_event_withdrawal_check/],
+    ['health_event', { withdrawal_until: '2026-12-18' }, /health_event_withdrawal_check/],
+    ['health_event', { withdrawal_verified: true }, /health_event_withdrawal_check/],
+    ['health_event', { ...WITHDRAWAL, withdrawal_verified: null }, /health_event_withdrawal_check/],
+    ['health_event', { ...WITHDRAWAL, withdrawal_until: '2026-12-17' }, /health_event_withdrawal_check/],
+    ['health_event', { ...WITHDRAWAL, duration_days: 3 }, /health_event_withdrawal_check/],
+    ['health_event', { ...WITHDRAWAL, withdrawal_days: -1 }, /health_event_withdrawal_check/],
   ])('refuses %s %j', async (table, over, constraint) => {
     await expect(insert(table, over)).rejects.toThrow(constraint);
   });
@@ -93,8 +102,9 @@ describe('Health tables (B23) as khamar_app', () => {
   });
 
   it('only cancels a health record, and once', async () => {
-    const id = await insert('health_event');
-    for (const change of ["product_name = 'y'", 'qty = 3', "event_date = '2026-12-12'"]) {
+    const id = await insert('health_event', WITHDRAWAL);
+    const shorter = "withdrawal_days = 1, withdrawal_until = '2026-12-12'";
+    for (const change of ["product_name = 'y'", 'qty = 3', "event_date = '2026-12-12'", shorter]) {
       await expect(exec(`UPDATE health_event SET ${change} WHERE id = $1::uuid`, id)).rejects.toThrow(
         /APPEND_ONLY/,
       );

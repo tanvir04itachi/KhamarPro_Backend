@@ -12,9 +12,10 @@ import { ScheduleTasksRepository } from './repositories/schedule-tasks.repositor
 import { HealthEventsService } from './services/health-events.service';
 import { SchedulePlanService } from './services/schedule-plan.service';
 import { ScheduleTasksService } from './services/schedule-tasks.service';
+import { WithdrawalService } from './services/withdrawal.service';
 import { HealthSyncHandler } from './sync/health.sync-handler';
 
-/** Schedules, tasks and what was given (B23; DetailedFolderArchitecture: health/). */
+/** Schedules, tasks and what was given (B23), withdrawal (B24; DetailedFolderArchitecture: health/). */
 @Module({
   imports: [BatchesModule, CatalogModule, InventoryModule, SyncModule],
   controllers: [BatchHealthController, HealthEventsController, ScheduleTasksController],
@@ -24,6 +25,7 @@ import { HealthSyncHandler } from './sync/health.sync-handler';
     HealthEventsService,
     SchedulePlanService,
     ScheduleTasksService,
+    WithdrawalService,
     HealthSyncHandler,
   ],
 })

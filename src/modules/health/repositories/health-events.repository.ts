@@ -7,6 +7,7 @@ import { DomainError } from '../../../shared/errors/domain-error';
 import { LocalDate } from '../../../shared/money';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
 import { type FeedRange, inFeedRange } from '../../sync';
+import { type GivenProduct } from '../domain/withdrawal.rules';
 import { fromColumn, toColumn } from './schedule-tasks.repository';
 
 export interface HealthEventData {
@@ -24,6 +25,9 @@ export interface HealthEventData {
   readonly qty: string | null;
   readonly qtyUnit: QtyUnit | null;
   readonly durationDays: number | null;
+  readonly withdrawalDays: number | null;
+  readonly withdrawalUntil: string | null;
+  readonly withdrawalVerified: boolean | null;
   readonly administeredBy: string;
   readonly negativeStockReason: string | null;
   readonly notes: string | null;
@@ -52,6 +56,9 @@ const toRow = (e: Prisma.HealthEventGetPayload<{ include: typeof WITH_LINKS }>) 
     qty: e.qty?.toFixed(3) ?? null,
     qtyUnit: e.qtyUnit,
     durationDays: e.durationDays,
+    withdrawalDays: e.withdrawalDays,
+    withdrawalUntil: e.withdrawalUntil && fromColumn(e.withdrawalUntil),
+    withdrawalVerified: e.withdrawalVerified,
     administeredBy: e.administeredBy,
     negativeStockReason: e.negativeStockReason,
     notes: e.notes,
@@ -106,6 +113,7 @@ export class HealthEventsRepository {
         ...data,
         eventDate: toColumn(data.eventDate),
         expiryDate: data.expiryDate === null ? null : toColumn(data.expiryDate),
+        withdrawalUntil: data.withdrawalUntil === null ? null : toColumn(data.withdrawalUntil),
       },
     });
   }
@@ -137,6 +145,26 @@ export class HealthEventsRepository {
       include: WITH_LINKS,
     });
     return rows.map(toRow);
+  }
+
+  /** What was given to a batch and has, or may have, a withdrawal period; newest first. */
+  async withWithdrawal(db: TxClient, tenantId: string, batchId: string): Promise<GivenProduct[]> {
+    const rows = await db.healthEvent.findMany({
+      where: { tenantId, batchId, cancelledAt: null, withdrawalVerified: { not: null } },
+      orderBy: [{ eventDate: 'desc' }, { id: 'desc' }],
+    });
+    return rows.map((e) => ({
+      healthEventId: e.id,
+      type: e.type,
+      eventDate: fromColumn(e.eventDate),
+      durationDays: e.durationDays,
+      productId: e.productId,
+      itemId: e.itemId,
+      productName: e.productName,
+      withdrawalDays: e.withdrawalDays,
+      withdrawalUntil: e.withdrawalUntil && fromColumn(e.withdrawalUntil),
+      withdrawalVerified: e.withdrawalVerified,
+    }));
   }
 
   /** Whether a user works for the tenant; only members can have given something. */

@@ -944,6 +944,7 @@ model BatchKpi {
   feedDaysRemaining      Decimal?  @map("feed_days_remaining") @db.Decimal(7, 1)
   costToDate             Decimal   @map("cost_to_date") @db.Decimal(15, 2)
   projectedProfit        Decimal?  @map("projected_profit") @db.Decimal(15, 2)
+  /// The last day blocked by approved data; may be past.
   withdrawalBlockedUntil DateTime? @map("withdrawal_blocked_until") @db.Date
   lastRecordDate         DateTime? @map("last_record_date") @db.Date
   recordCompletenessPct  Decimal?  @map("record_completeness_pct") @db.Decimal(7, 3)
@@ -1862,8 +1863,14 @@ model HealthEvent {
   route               HealthRoute?
   qty                 Decimal?        @db.Decimal(14, 3)
   qtyUnit             QtyUnit?        @map("qty_unit")
-  /// Days of a treatment after the first one; withdrawal counts from their end (B24).
+  /// Days of a treatment after the first one; withdrawal counts from their end.
   durationDays        Int?            @map("duration_days")
+  /// What was known that day; the days are null when nobody knew them (FR-HLT-18).
+  withdrawalDays      Int?            @map("withdrawal_days")
+  /// The last day on which nothing may be sold.
+  withdrawalUntil     DateTime?       @map("withdrawal_until") @db.Date
+  /// Approved by an expert. Null: no withdrawal applies.
+  withdrawalVerified  Boolean?        @map("withdrawal_verified")
   negativeStockReason String?         @map("negative_stock_reason")
   notes               String?
   administeredBy      String          @map("administered_by") @db.Uuid
@@ -1890,6 +1897,7 @@ model HealthEvent {
 
   @@unique([tenantId, id])
   @@index([tenantId, batchId, eventDate, id])
+  @@index([tenantId, batchId, withdrawalUntil])
   @@index([tenantId, syncSeq])
   @@map("health_event")
 }

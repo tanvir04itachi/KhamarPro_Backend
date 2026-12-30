@@ -13,6 +13,8 @@ export interface BatchTotals {
   readonly feedCost: string;
   /** Of vaccines, medicines and the like that came out of the stock (B23). */
   readonly healthCost: string;
+  /** The last day blocked by approved withdrawal data (B24). */
+  readonly withdrawalBlockedUntil?: string;
   /** The latest weighing (B19). */
   readonly latestSample?: { readonly sampleDate: string; readonly avgWeightKg: string };
 }

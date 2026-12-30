@@ -10,8 +10,10 @@ import {
   ListHealthEventsQuery,
 } from '../dto/health-event.dto';
 import { TaskDetailResponse } from '../dto/schedule-task.dto';
+import { WithdrawalStatusQuery, WithdrawalStatusResponse } from '../dto/withdrawal.dto';
 import { HealthEventsService } from '../services/health-events.service';
 import { ScheduleTasksService } from '../services/schedule-tasks.service';
+import { WithdrawalService } from '../services/withdrawal.service';
 import { healthEventEnvelope } from './health-event.envelope';
 
 /** Schedule and health records of a batch (APIEndpoint §14). */
@@ -24,6 +26,7 @@ export class BatchHealthController {
   constructor(
     private readonly tasks: ScheduleTasksService,
     private readonly events: HealthEventsService,
+    private readonly withdrawals: WithdrawalService,
   ) {}
 
   @Get('schedule')
@@ -35,6 +38,23 @@ export class BatchHealthController {
     @Param('batchId', IdParamPipe) batchId: string,
   ): Promise<TaskDetailResponse[]> {
     return this.tasks.ofBatch(ctx, batchId);
+  }
+
+  @Get('withdrawal-status')
+  @Capability('health.view')
+  @ApiOperation({
+    summary: 'Whether the batch may be sold on a day (FR-HLT-07, FR-HLT-18)',
+    description:
+      'Only data an expert approved blocks a sale, up to and including blockedUntil. For everything else, ' +
+      'also a medicine whose period is not known, the seller has to ask a vet.',
+  })
+  @ApiResponse({ status: 200, type: WithdrawalStatusResponse })
+  withdrawalStatus(
+    @Ctx() ctx: RequestContext,
+    @Param('batchId', IdParamPipe) batchId: string,
+    @Query() query: WithdrawalStatusQuery,
+  ): Promise<WithdrawalStatusResponse> {
+    return this.withdrawals.status(ctx, batchId, query.date);
   }
 
   @Get('health-events')

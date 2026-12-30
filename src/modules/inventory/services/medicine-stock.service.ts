@@ -14,6 +14,16 @@ export interface StockItem {
   readonly name: string;
   readonly category: ItemCategory;
   readonly productId: string | null;
+  /** As on the label. */
+  readonly withdrawalDays: number | null;
+  readonly product: { readonly withdrawalDays: number | null; readonly withdrawalVerified: boolean } | null;
+}
+
+/** What the label of the oldest lot says, and whether more was used than there was. */
+export interface TakenGoods {
+  readonly batchNo: string | null;
+  readonly expiryDate: string | null;
+  readonly short: boolean;
 }
 
 /** Whose stock, and on behalf of whom. */
@@ -51,7 +61,9 @@ export class MedicineStockService {
 
   async item(tx: TxClient, tenantId: string, itemId: string): Promise<StockItem | null> {
     const item = await this.items.find(tx, tenantId, itemId);
-    return item && { name: item.data.name, category: item.data.category, productId: item.data.productId };
+    if (!item) return null;
+    const { name, category, productId, withdrawalDays } = item.data;
+    return { name, category, productId, withdrawalDays, product: item.product };
   }
 
   /**
@@ -67,11 +79,7 @@ export class MedicineStockService {
       readonly lotId: string | null;
       readonly override: string | null;
     },
-  ): Promise<{
-    readonly batchNo: string | null;
-    readonly expiryDate: string | null;
-    readonly short: boolean;
-  }> {
+  ): Promise<TakenGoods> {
     const { tenantId, farmId, itemId, lotId } = use;
     let isShort = false;
     if (lotId) {

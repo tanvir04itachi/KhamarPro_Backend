@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | Sync protocol v1 / Doc 1.7 (30 Dec 2026) — `health_event` and `schedule_task` as built in B23. The protocol version stays 1 (Sync protocol v1 / Doc 1.6 (30 Dec 2026) — §14 processed op ids are deleted after 30 days (B22). The protocol version stays 1 (Sync protocol v1 / Doc 1.5 (30 Dec 2026) — §3 and §14.1 stock adjustments, and feed that a daily entry takes from the stock (B21). The protocol version stays 1 (Sync protocol v1 / Doc 1.4 (30 Dec 2026) — §3 and §14.1 suppliers, items, purchases and stock (B20). The protocol version stays 1 (Sync protocol v1 / Doc 1.3 (30 Dec 2026) — §14.1 weight samples sync (B19). The protocol version stays 1 (Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026)))))))) |
+| Version | Sync protocol v1 / Doc 1.8 (30 Dec 2026) — withdrawal fields in `health_event` and `batch_kpi` rows (B24). The protocol version stays 1 (Sync protocol v1 / Doc 1.7 (30 Dec 2026) — `health_event` and `schedule_task` as built in B23. The protocol version stays 1 (Sync protocol v1 / Doc 1.6 (30 Dec 2026) — §14 processed op ids are deleted after 30 days (B22). The protocol version stays 1 (Sync protocol v1 / Doc 1.5 (30 Dec 2026) — §3 and §14.1 stock adjustments, and feed that a daily entry takes from the stock (B21). The protocol version stays 1 (Sync protocol v1 / Doc 1.4 (30 Dec 2026) — §3 and §14.1 suppliers, items, purchases and stock (B20). The protocol version stays 1 (Sync protocol v1 / Doc 1.3 (30 Dec 2026) — §14.1 weight samples sync (B19). The protocol version stays 1 (Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026))))))))) |
 | Source | SRS FR-SYN-01–08, §10.3, NFR-PRF-03, NFR-PRF-07, NFR-PRF-09, NFR-SEC-10 |
 | Implemented by | Backend `sync` module; Mobile `core/sync` |
 
@@ -55,7 +55,7 @@
 | `sample` | ↕ | APPEND | |
 | `water_reading` | ↕ | APPEND | R1.0 |
 | `egg_record` | ↕ | DAILY-MERGE | R1.0 |
-| `health_event` | ↕ | APPEND | Cancelled online only (B23) |
+| `health_event` | ↕ | APPEND | Cancelled online only (B23). The server fills in `withdrawalDays`, `withdrawalUntil` and `withdrawalVerified` (B24); a device does not send them |
 | `schedule_task` | ↕ | STATE | Made by the server; the device sends actions (B23, §14.3) |
 | `inventory_item` | ↕ | LWW-FIELD | |
 | `stock_balance` | ↓ | SERVER | Stock of an item on a farm |
