@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.17 (30 Dec 2026) — §19 `job_outbox`, `cron_run` and the role `SYSTEM` as built in B22 (1.16 (30 Dec 2026) — §9 `stock_adjustment`, consumption and its locks, `daily_record_entry.negative_stock_reason` as built in B21 (1.15 (30 Dec 2026) — §9 items, suppliers, purchases, lots, movements and balances and §6 `source_supplier_id` as built in B20 (1.14 (30 Dec 2026) — §8 `sample` and §6 `batch_kpi` as built in B19 (1.13 (29 Dec 2026) — §1.3 and §19 as built in B18: `trg_sync_bump` with the feed lock, `field_versions`, `sync_op_log`, `conflict_log`, `revocation_marker` (1.12 (29 Dec 2026) — §19 `media`, `media_upload` and §7 `mortality_detail.media_ids` as built in B17 (1.11 (28 Dec 2026) — §7 `power_outage` as built in B16 (1.10 (28 Dec 2026) — §7 as built in B15: plain tables, `daily_record_revision`, late reason and device (1.9 (28 Dec 2026) — §6 as built in B14; `closeGraceDays` setting (1.8 (28 Dec 2026) — §5 catalog tables as built in B13 (1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026))))))))))))))) |
+| Version | 1.18 (30 Dec 2026) — §10 `schedule_task` and `health_event` as built in B23 (1.17 (30 Dec 2026) — §19 `job_outbox`, `cron_run` and the role `SYSTEM` as built in B22 (1.16 (30 Dec 2026) — §9 `stock_adjustment`, consumption and its locks, `daily_record_entry.negative_stock_reason` as built in B21 (1.15 (30 Dec 2026) — §9 items, suppliers, purchases, lots, movements and balances and §6 `source_supplier_id` as built in B20 (1.14 (30 Dec 2026) — §8 `sample` and §6 `batch_kpi` as built in B19 (1.13 (29 Dec 2026) — §1.3 and §19 as built in B18: `trg_sync_bump` with the feed lock, `field_versions`, `sync_op_log`, `conflict_log`, `revocation_marker` (1.12 (29 Dec 2026) — §19 `media`, `media_upload` and §7 `mortality_detail.media_ids` as built in B17 (1.11 (28 Dec 2026) — §7 `power_outage` as built in B16 (1.10 (28 Dec 2026) — §7 as built in B15: plain tables, `daily_record_revision`, late reason and device (1.9 (28 Dec 2026) — §6 as built in B14; `closeGraceDays` setting (1.8 (28 Dec 2026) — §5 catalog tables as built in B13 (1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026)))))))))))))))) |
 | Engine | PostgreSQL 18 installed natively on the developer's machine now (migrations stay compatible with 17); **Supabase Free** when hosting starts (same major version) (extensions: `pgcrypto`, `citext`, `pg_trgm`, `btree_gist`; `pg_partman` only at launch, §20) |
 | Source | SRS §7, §10.5; `../DomainModelAndBusinessRules.md` |
 | ORM | Prisma 6 (`prisma/schema.prisma`, `url = DATABASE_URL` (app role), `directUrl = DATABASE_MIGRATION_URL` (owner role); on Supabase later these are the transaction and session poolers); RLS and triggers in raw SQL inside migrations |
@@ -475,13 +475,19 @@ Concurrency: consumption locks the relevant `stock_lot` rows `FOR UPDATE` (FIFO 
 
 | Table | Columns |
 |---|---|
-| `schedule_task` | id, tenant_id, batch_id, template_item_key, kind (VACCINATION, TREATMENT, SAMPLING, PREVENTIVE, TASK), title_bn, title_en, product_id NULL, due_date, status, done_at, done_by, health_event_id NULL, reschedule_reason, skip_reason + standard |
-| `health_event` | id, tenant_id, batch_id, type, event_date, product_id, item_id, lot_id, dose, dose_unit, route, qty, duration_days, withdrawal_until date NULL, withdrawal_verified bool, symptom_ids uuid[], media_ids uuid[], diagnosis text, notifiable_suspected bool, administered_by, cost, notes + standard |
+| `schedule_task` (B23) | id, tenant_id, batch_id, item_key, day, kind (VACCINATION, TREATMENT, SAMPLING, CHECK), name_bn, name_en, note, planned_date, due_date, due_until NULL, status (PENDING, DONE, SKIPPED), done_at, done_by, health_event_id NULL, skip_reason, reschedule_reason, rescheduled_at, rescheduled_by + standard. UNIQUE `(batch_id, item_key, day)` and `(tenant_id, health_event_id)` |
+| `health_event` (B23) | id, tenant_id, batch_id, type, event_date, product_id NULL, item_id NULL, lot_id NULL, product_name, batch_no, expiry_date, dose, dose_unit, route, qty, qty_unit, duration_days, negative_stock_reason, notes, administered_by, client_created_at, cancelled_at, cancelled_by, cancel_reason, created_by + standard. Later: withdrawal_until, withdrawal_verified (B24); symptom_ids, media_ids, diagnosis, notifiable_suspected (B25) |
 | `consultation` (R1.0) | id, tenant_id, batch_id, requester_id, consultant_user_id, status (OPEN, ANSWERED, CLOSED), snapshot jsonb |
 | `consultation_message` (R1.0) | id, tenant_id, consultation_id, author_id, body, media_ids, created_at |
 | `prescription` (R1.0) | id, tenant_id, consultation_id, lines jsonb, confirmed_at, confirmed_by |
 
-Index: `health_event (tenant_id, batch_id, withdrawal_until)` for preflight.
+Index: `health_event (tenant_id, batch_id, withdrawal_until)` for preflight. (B24)
+
+**As built (B23).**
+- A task of the kind VACCINATION or TREATMENT is `DONE` exactly when it has a `health_event_id` (CHECK). Overdue is not stored.
+- A health event can only be cancelled, once (trigger); it is never edited or deleted.
+- There is no `cost` column: the cost is the sum of the stock movements with `ref_type = 'HEALTH_EVENT'`, so it follows when a purchase arrives later.
+- Batches placed before B23 have no tasks; there were none in any database when it was built.
 
 ---
 
@@ -632,8 +638,8 @@ SELECT partman.create_parent('public.daily_record_entry', 'record_date', 'native
 | `daily_record_entry` | `(tenant_id, batch_id, record_date)`; `(late_approval_status) WHERE late_approval_status='PENDING'` |
 | `stock_lot` | `(tenant_id, farm_id, item_id, received_on) WHERE qty_remaining > 0` |
 | `stock_movement` | `(tenant_id, item_id, farm_id, moved_on)` |
-| `health_event` | `(tenant_id, batch_id, withdrawal_until)` |
-| `schedule_task` | `(tenant_id, due_date, status)` |
+| `health_event` | `(tenant_id, batch_id, event_date, id)`; `(tenant_id, batch_id, withdrawal_until)` with B24 |
+| `schedule_task` | `(tenant_id, due_date, id)`, `(tenant_id, batch_id, due_date)` |
 | `sale` | `(tenant_id, batch_id, sale_date)`; `(tenant_id, buyer_id)` |
 | `dealer_ledger_entry` | `(link_id, entry_date)`; `(dealer_tenant_id, sync_seq)`; `(farmer_tenant_id, sync_seq)` |
 | `alert` | `(tenant_id, status, severity, created_at DESC)` |

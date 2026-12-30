@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | Sync protocol v1 / Doc 1.6 (30 Dec 2026) — §14 processed op ids are deleted after 30 days (B22). The protocol version stays 1 (Sync protocol v1 / Doc 1.5 (30 Dec 2026) — §3 and §14.1 stock adjustments, and feed that a daily entry takes from the stock (B21). The protocol version stays 1 (Sync protocol v1 / Doc 1.4 (30 Dec 2026) — §3 and §14.1 suppliers, items, purchases and stock (B20). The protocol version stays 1 (Sync protocol v1 / Doc 1.3 (30 Dec 2026) — §14.1 weight samples sync (B19). The protocol version stays 1 (Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026))))))) |
+| Version | Sync protocol v1 / Doc 1.7 (30 Dec 2026) — `health_event` and `schedule_task` as built in B23. The protocol version stays 1 (Sync protocol v1 / Doc 1.6 (30 Dec 2026) — §14 processed op ids are deleted after 30 days (B22). The protocol version stays 1 (Sync protocol v1 / Doc 1.5 (30 Dec 2026) — §3 and §14.1 stock adjustments, and feed that a daily entry takes from the stock (B21). The protocol version stays 1 (Sync protocol v1 / Doc 1.4 (30 Dec 2026) — §3 and §14.1 suppliers, items, purchases and stock (B20). The protocol version stays 1 (Sync protocol v1 / Doc 1.3 (30 Dec 2026) — §14.1 weight samples sync (B19). The protocol version stays 1 (Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026)))))))) |
 | Source | SRS FR-SYN-01–08, §10.3, NFR-PRF-03, NFR-PRF-07, NFR-PRF-09, NFR-SEC-10 |
 | Implemented by | Backend `sync` module; Mobile `core/sync` |
 
@@ -55,8 +55,8 @@
 | `sample` | ↕ | APPEND | |
 | `water_reading` | ↕ | APPEND | R1.0 |
 | `egg_record` | ↕ | DAILY-MERGE | R1.0 |
-| `health_event` | ↕ | APPEND | |
-| `schedule_task` | ↕ | STATE | Status transitions only |
+| `health_event` | ↕ | APPEND | Cancelled online only (B23) |
+| `schedule_task` | ↕ | STATE | Made by the server; the device sends actions (B23, §14.3) |
 | `inventory_item` | ↕ | LWW-FIELD | |
 | `stock_balance` | ↓ | SERVER | Stock of an item on a farm |
 | `stock_lot` | ↓ | SERVER | Server creates from purchases; device mirrors |
@@ -379,6 +379,8 @@ The other entities of §3 and §13 join with the step that builds them. Payload 
 - **Daily entries** of several devices for one day stay apart and are added up (§6.2). The second one is `MERGED` with the warning `CONFLICT_FLAGGED`. A late entry carries the warning `LATE_ENTRY`. `enteredBy`, when sent, must be the signed-in user.
 - **A correction is judged by the day it was made,** not the day it arrives (owner's decision, 30 Dec 2026). A worker may correct only their own entry, on its own day. The device sends the time of the correction in the payload: `clientEditedAt` with an UPDATE of `daily_record` or `power_outage`, `clientCreatedAt` with a `mortality_detail`. The server believes a time in the last 14 days that is not in the future; otherwise, or without it, the time of arrival counts and a past day is `FORBIDDEN_ROLE` with `pastDay`. **The device must always send it.** It is a remark: never listed in `changedFields`, never compared.
 - A correction that arrives late still counts as the last write. When somebody else corrected the same field in between, it is `CONFLICT_FLAGGED` and the replaced value is kept. A closed batch stays closed (`BATCH_CLOSED`).
+
+- **Tasks (B23)** are changed with `op: "ACTION"` and the payload `{ action: "COMPLETE", healthEventId? }`, `{ action: "RESCHEDULE", newDueDate, reason }` or `{ action: "SKIP", reason }`, each with `clientCreatedAt`. The first to finish a task wins; a second one is refused with `alreadyDone`. A vaccination is best sent as one `health_event` with `scheduleTaskId`: then two phones cannot take the vaccine out of the stock twice. `overdue` is not in the row; the device works it out from `dueDate`. A record of an item, or an action with a record, that has not arrived is `PARENT_MISSING`.
 
 ### 14.4 Pull
 
