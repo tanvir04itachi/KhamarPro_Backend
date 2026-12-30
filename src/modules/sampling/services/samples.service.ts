@@ -1,28 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { type RequestContext, toDbContext } from '../../../common/auth';
-import { createOnce, sameContent, TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
-import { biomassKg, curveTargetAt, lateEntry } from '../../../shared/calculations';
+import { createOnce, sameContent, TenantPrismaService } from '../../../infrastructure/prisma';
+import { biomassKg, curveTargetAt } from '../../../shared/calculations';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { uuid7 } from '../../../shared/ids/uuid7';
 import { dhakaDate, LocalDate, toFixedString } from '../../../shared/money';
 import { decodeCursor, type Page, pageLimit, toPage } from '../../../shared/pagination/cursor';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
-import {
-  assertRecordDate,
-  backdateWindowDays,
-  BatchLedgerService,
-  type BatchRow,
-  populationOn,
-  type Removal,
-  writtenOn,
-} from '../../batches';
+import { BatchLedgerService, type BatchRow, populationOn, type Removal } from '../../batches';
 import {
   againstTarget,
   assertAlive,
   grams,
   growthPoints,
-  type SampleData,
   sampleFigures,
   toSampleData,
 } from '../domain/sample.rules';
@@ -84,7 +75,8 @@ export class SamplesService {
           return detailView(existing, batch, await this.ledger.removals(tx, tenantId, batchId));
         }
         this.ledger.assertRecordable(batch, now);
-        await this.assertDay(tx, ctx, tenantId, batch, data, writtenOn(clientCreatedAt, now), now);
+        const day = { date: data.sampleDate, field: 'sampleDate', clientCreatedAt };
+        await this.ledger.assertDay(tx, ctx, tenantId, batch, day, now);
         const removals = await this.ledger.removals(tx, tenantId, batchId);
         const dayBefore = LocalDate.parse(data.sampleDate).addDays(-1);
         assertAlive(data.sampleCount, populationOn(batch.data.initialQty, removals, dayBefore));
@@ -125,28 +117,6 @@ export class SamplesService {
         }),
       };
     });
-  }
-
-  /** Beyond the back-date window only who approves late entries may add one (BR-05). */
-  private async assertDay(
-    tx: TxClient,
-    ctx: RequestContext,
-    tenantId: string,
-    batch: BatchRow,
-    data: SampleData,
-    written: LocalDate,
-    now: Date,
-  ): Promise<void> {
-    const date = LocalDate.parse(data.sampleDate);
-    const last = dhakaDate(batch.closedAt ?? now);
-    assertRecordDate(date, LocalDate.parse(batch.data.startDate), last, 'sampleDate');
-    if (ctx.capabilities.has('daily.approve_late')) return;
-    const windowDays = backdateWindowDays(await this.ledger.tenantSettings(tx, tenantId));
-    if (lateEntry(date, written, windowDays).needsApproval) {
-      throw new DomainError('BACKDATE_WINDOW_EXCEEDED', [
-        { field: 'sampleDate', issue: 'needsManager', windowDays },
-      ]);
-    }
   }
 
   private tenant(ctx: RequestContext): string {

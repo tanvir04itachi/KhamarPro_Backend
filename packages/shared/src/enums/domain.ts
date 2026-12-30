@@ -149,7 +149,22 @@ export const HealthEventType = values(
 );
 export type HealthEventType = EnumValue<typeof HealthEventType>;
 
-export const TaskStatus = values('PENDING', 'DONE', 'SKIPPED', 'RESCHEDULED', 'OVERDUE');
+/** How a vaccine or medicine is given. */
+export const HealthRoute = values(
+  'DRINKING_WATER',
+  'FEED',
+  'EYE_DROP',
+  'NOSE_DROP',
+  'SPRAY',
+  'INJECTION',
+  'WING_WEB',
+  'POND_WATER',
+  'OTHER',
+);
+export type HealthRoute = EnumValue<typeof HealthRoute>;
+
+/** A task that was moved stays PENDING; whether it is overdue follows from its date. */
+export const TaskStatus = values('PENDING', 'DONE', 'SKIPPED');
 export type TaskStatus = EnumValue<typeof TaskStatus>;
 
 export const ProductType = values(

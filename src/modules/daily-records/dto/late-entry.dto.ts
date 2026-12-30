@@ -5,7 +5,7 @@ import { IsIn, IsString, Length, Matches, ValidateNested } from 'class-validator
 
 import { PaginationQuery } from '../../../common/dto/pagination.dto';
 import { IsOptionalNotNull } from '../../../common/validation/is-optional-not-null';
-import { NegativeStockOverrideDto } from './daily-record.dto';
+import { NegativeStockOverrideDto } from '../../../common/dto/negative-stock.dto';
 import { DailyEntryResponse, PersonResponse } from './daily-record.response';
 
 export class ListLateEntriesQuery extends PaginationQuery {

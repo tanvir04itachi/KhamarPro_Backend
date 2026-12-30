@@ -51,6 +51,23 @@ function takenBy(account: StockAccount, refId: string): Taken[] {
     .filter((t) => t.qty !== '0.000');
 }
 
+describe('taking from a chosen lot', () => {
+  it('leaves the older one alone, at the average cost', () => {
+    const account = stocked('WAVG');
+    expect([account.leftIn('new'), account.leftIn('other')]).toEqual(['200.000', '0.000']);
+    account.consume(eaten('v1'), '50', 'new');
+    expect(short(account)).toEqual([['new', '-50.000', '-2700.00']]);
+    expect(account.leftIn('new')).toBe('150.000');
+    expect(account.balance()).toMatchObject({ qtyOnHand: '250.000', value: '13500.00' });
+  });
+
+  it('costs what that lot cost with FIFO', () => {
+    const account = stocked('FIFO');
+    account.consume(eaten('v1'), '50', 'new');
+    expect(short(account)).toEqual([['new', '-50.000', '-2800.00']]);
+  });
+});
+
 describe('costingMethodOf', () => {
   it.each([
     [{ costingMethod: 'FIFO' }, 'FIFO'],

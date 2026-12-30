@@ -13,6 +13,7 @@ import { StockRepository } from './repositories/stock.repository';
 import { AdjustmentsService } from './services/adjustments.service';
 import { FeedStockService } from './services/feed-stock.service';
 import { ItemsService } from './services/items.service';
+import { MedicineStockService } from './services/medicine-stock.service';
 import { PurchasesService } from './services/purchases.service';
 import { StockAccountsService } from './services/stock-accounts.service';
 import { StockService } from './services/stock.service';
@@ -30,11 +31,12 @@ import { InventorySyncHandler } from './sync/inventory.sync-handler';
     AdjustmentsService,
     FeedStockService,
     ItemsService,
+    MedicineStockService,
     PurchasesService,
     StockAccountsService,
     StockService,
     InventorySyncHandler,
   ],
-  exports: [FeedStockService],
+  exports: [FeedStockService, MedicineStockService],
 })
 export class InventoryModule {}

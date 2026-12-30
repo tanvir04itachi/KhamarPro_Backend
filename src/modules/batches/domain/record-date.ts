@@ -20,14 +20,17 @@ export function backdateWindowDays(settings: unknown): number {
 const OFFLINE_DAYS = 14;
 
 /**
- * The Dhaka day an entry or a correction was written. A phone without a connection sends it days later, so
- * its own time counts, but only inside the offline period and never in the future.
+ * When an entry or a correction was written. A phone without a connection sends it days later, so its own
+ * time counts, but only inside the offline period and never in the future.
  */
-export function writtenOn(onDevice: Date | null, now: Date): LocalDate {
+export function writtenAt(onDevice: Date | null, now: Date): Date {
   const age = onDevice ? now.getTime() - onDevice.getTime() : -1;
   const believable = age >= 0 && age <= OFFLINE_DAYS * 86_400_000;
-  return dhakaDate(believable && onDevice ? onDevice : now);
+  return believable && onDevice ? onDevice : now;
 }
+
+/** The Dhaka day of `writtenAt`. */
+export const writtenOn = (onDevice: Date | null, now: Date): LocalDate => dhakaDate(writtenAt(onDevice, now));
 
 /** A day of the batch: from placement to today, or to the closing day. */
 export function assertRecordDate(

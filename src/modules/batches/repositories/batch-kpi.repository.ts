@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { type TxClient } from '../../../infrastructure/prisma';
-import { LocalDate, toDecimal, toFixedString } from '../../../shared/money';
+import { LocalDate, sum, toDecimal, toFixedString } from '../../../shared/money';
 import { type BatchTotals } from '../domain/batch.rules';
 import { type BatchKpis } from '../domain/batch-kpis';
 import { type Removal } from '../domain/batch-presence';
@@ -22,8 +22,8 @@ export interface AdjustmentRow {
   readonly createdAt: Date;
 }
 
-/** The columns of batch_kpi. The feed cost is not one of them: it is read from the stock movements. */
-function toColumns({ feedCost: _, ...figures }: BatchKpis) {
+/** The columns of batch_kpi. Only the total cost is one of them; its parts are in the stock movements. */
+function toColumns({ feedCost: _feed, healthCost: _health, ...figures }: BatchKpis) {
   const column = (date: string): Date => new Date(`${date}T00:00:00Z`);
   return {
     ...figures,
@@ -74,11 +74,15 @@ export class BatchKpiRepository {
       _sum: { mortality: true, culls: true, lost: true, feedKg: true },
     });
     const costs = await db.stockMovement.groupBy({
-      by: ['batchId'],
+      by: ['batchId', 'refType'],
       where: { ...where, type: 'CONSUME' },
       _sum: { value: true },
     });
-    const costOf = new Map(costs.map((r) => [r.batchId, r._sum.value]));
+    // What went out has a negative value.
+    const costOf = (batchId: string, health: boolean): string => {
+      const own = costs.filter((c) => c.batchId === batchId && (c.refType === 'HEALTH_EVENT') === health);
+      return toFixedString(sum(own.map((c) => c._sum.value?.toFixed() ?? 0)).negated(), 2);
+    };
     const samples = await this.latestSamples(db, tenantId, batchIds);
     const daysOf = new Map(days.map((r) => [r.batchId, r._sum]));
     const adjustedOf = new Map(adjusted.map((r) => [r.batchId, r._sum]));
@@ -98,8 +102,8 @@ export class BatchKpiRepository {
               toDecimal(d?.feedKg?.toFixed() ?? 0).plus(toDecimal(a?.feedKg?.toFixed() ?? 0)),
               3,
             ),
-            // What went out has a negative value.
-            feedCost: toFixedString(toDecimal(costOf.get(id)?.toFixed() ?? 0).negated(), 2),
+            feedCost: costOf(id, false),
+            healthCost: costOf(id, true),
             ...(latestSample ? { latestSample } : {}),
           },
         ];
@@ -158,7 +162,7 @@ export class BatchKpiRepository {
     }));
   }
 
-  /** The first day somebody recorded or weighed; the batch cannot have been placed later. */
+  /** The first day somebody recorded, weighed or treated; the batch cannot have been placed later. */
   async firstRecordDate(db: TxClient, tenantId: string, batchId: string): Promise<string | null> {
     const first = await db.dailyRecord.findFirst({
       where: { tenantId, batchId },
@@ -170,7 +174,12 @@ export class BatchKpiRepository {
       orderBy: { sampleDate: 'asc' },
       select: { sampleDate: true },
     });
-    const days = [first?.recordDate, weighed?.sampleDate].flatMap((d) =>
+    const treated = await db.healthEvent.findFirst({
+      where: { tenantId, batchId, cancelledAt: null },
+      orderBy: { eventDate: 'asc' },
+      select: { eventDate: true },
+    });
+    const days = [first?.recordDate, weighed?.sampleDate, treated?.eventDate].flatMap((d) =>
       d ? [d.toISOString().slice(0, 10)] : [],
     );
     return days.sort()[0] ?? null;

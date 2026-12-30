@@ -4,6 +4,16 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B23 schedules and health records (30 Dec 2026)
+
+- Every new batch gets its vaccination, treatment, weighing and check tasks from the template. Task lists per batch and across farms: today, this week, overdue.
+- Tasks are completed, moved or skipped with a reason. Putting off a vaccination moves the ones that follow.
+- Health records for vaccinations, treatments and preventive medicine: product, lot, dose, route, day and who gave it. They take the goods out of the stock and charge the batch (`finance.healthCost`), and finish their task.
+- A wrong record is cancelled, not edited: stock, cost and task go back.
+- Offline: `health_event` and actions on `schedule_task`. `@khamarpro/shared` 0.14.0 with `HealthRoute`; `TaskStatus` has three values.
+- Days of stock left count only what daily entries used.
+- Migration `20261230230000_health`: `schedule_task`, `health_event`.
+
 ### Added — B22 queues and outbox (30 Dec 2026)
 
 - Background jobs with BullMQ 6 on Memurai. A job is written to `job_outbox` in the transaction that needs it and deleted when it is done; what Redis loses is queued again. The API works without Redis.

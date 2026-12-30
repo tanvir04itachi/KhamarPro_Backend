@@ -23,7 +23,7 @@ export interface SyncOp {
   readonly payload: Payload;
 }
 
-/** Tables with a version. The last three are only added to; the others have track_fields too. */
+/** Tables with a version. Those that are edited through the sync have track_fields too. */
 export type TrackedTable =
   | 'farm'
   | 'unit'
@@ -34,7 +34,9 @@ export type TrackedTable =
   | 'inventory_item'
   | 'sample'
   | 'purchase'
-  | 'stock_adjustment';
+  | 'stock_adjustment'
+  | 'health_event'
+  | 'schedule_task';
 
 /** What every saved record has, whether the service returns a row or a view. */
 export interface Saved {

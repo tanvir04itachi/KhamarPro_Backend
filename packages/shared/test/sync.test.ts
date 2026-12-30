@@ -26,6 +26,7 @@ describe('sync protocol constants (SyncProtocol §3–§6)', () => {
   it('gives every entity a known merge class', () => {
     for (const c of Object.values(SYNC_ENTITIES)) expect(SyncMergeClass[c]).toBe(c);
     expect(isSyncEntity('daily_record')).toBe(true);
+    expect(SYNC_ENTITIES.schedule_task).toBe('STATE');
     for (const other of ['toString', 'sale', '', null, 1]) expect(isSyncEntity(other)).toBe(false);
   });
 

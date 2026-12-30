@@ -178,6 +178,10 @@ export class BatchesRepository {
     return rows.map(toBatch);
   }
 
+  async scheduleTaskCount(db: TxClient, tenantId: string, batchId: string): Promise<number> {
+    return db.scheduleTask.count({ where: { tenantId, batchId } });
+  }
+
   async activeInUnit(db: TxClient, tenantId: string, unitId: string): Promise<string[]> {
     const rows = await db.batch.findMany({
       where: { tenantId, unitId, status: 'ACTIVE', deletedAt: null },

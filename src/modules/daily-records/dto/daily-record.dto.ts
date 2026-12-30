@@ -19,6 +19,7 @@ import {
 } from 'class-validator';
 
 import { PaginationQuery } from '../../../common/dto/pagination.dto';
+import { NegativeStockOverrideDto } from '../../../common/dto/negative-stock.dto';
 import { IsDecimalString } from '../../../common/validation/is-decimal-string';
 import { IsLocalDate } from '../../../common/validation/is-local-date';
 import { IsOptionalNotNull } from '../../../common/validation/is-optional-not-null';
@@ -60,15 +61,6 @@ export class FeedLineDto {
   @IsOptional()
   @IsDecimalString({ scale: 3, min: '0', exclusiveMin: true, max: '1000' })
   readonly kgPerUnit?: string | null;
-}
-
-/** BR-03: the user says that more was used than is in stock, and why. */
-export class NegativeStockOverrideDto {
-  @ApiProperty({ example: 'কেনার হিসাব এখনো লেখা হয়নি' })
-  @IsString()
-  @Length(1, 1000)
-  @Matches(/\S/)
-  readonly reason!: string;
 }
 
 export class CauseCountDto {

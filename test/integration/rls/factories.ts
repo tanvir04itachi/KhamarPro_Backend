@@ -336,6 +336,33 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
     cv_pct: '7.07',
     created_by: await newUser(ctx),
   }),
+  schedule_task: async (ctx) => ({
+    id: uuid7(),
+    batch_id: await newBatch(ctx),
+    item_key: 'GUMBORO',
+    day: 10,
+    kind: 'VACCINATION',
+    name_bn: 'গামবোরো টিকা',
+    name_en: 'Gumboro vaccination',
+    planned_date: '2026-12-11',
+    due_date: '2026-12-11',
+    due_until: '2026-12-15',
+  }),
+  health_event: async (ctx) => {
+    const userId = await newUser(ctx);
+    return {
+      id: uuid7(),
+      batch_id: await newBatch(ctx),
+      type: 'VACCINATION',
+      event_date: '2026-12-11',
+      item_id: await newItem(ctx),
+      product_name: 'Gumboro vaccine',
+      qty: '2',
+      qty_unit: 'VIAL',
+      administered_by: userId,
+      created_by: userId,
+    };
+  },
   media: mediaRow,
   media_upload: async (ctx) => ({
     id: uuid7(),

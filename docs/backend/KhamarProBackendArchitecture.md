@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.5 (30 Dec 2026) — BullMQ 6; §6.2 the outbox as built in B22 (1.4 (27 Dec 2026) — §5: the tenant context is built by a guard (Nest runs guards before interceptors); the interceptor only puts it into AsyncLocalStorage (B10) (1.3 (26 Dec 2026) — no Docker: native PostgreSQL 18 and Memurai; tester-code login deferred with the hosted prototype (1.2, 26 Dec 2026: local build, no hosting: stack rows give the local setup first; hosting, CI/CD and IaC deferred (`GitWorkflow.md` A0); 1.1, 21 Dec 2026: Actions for deployment only; 1.0, SRS-aligned baseline, 15 Dec 2026))) |
+| Version | 1.6 (30 Dec 2026) — §6 the schedule is made in the transaction of the batch (B23) (1.5 (30 Dec 2026) — BullMQ 6; §6.2 the outbox as built in B22 (1.4 (27 Dec 2026) — §5: the tenant context is built by a guard (Nest runs guards before interceptors); the interceptor only puts it into AsyncLocalStorage (B10) (1.3 (26 Dec 2026) — no Docker: native PostgreSQL 18 and Memurai; tester-code login deferred with the hosted prototype (1.2, 26 Dec 2026: local build, no hosting: stack rows give the local setup first; hosting, CI/CD and IaC deferred (`GitWorkflow.md` A0); 1.1, 21 Dec 2026: Actions for deployment only; 1.0, SRS-aligned baseline, 15 Dec 2026)))) |
 | Repo | `khamarpro-backend` |
 | Source | SRS v1.0 §5, §6, §7 and §10, including the consolidated ERP and SaaS scope |
 | Related | `DatabaseSchema.md`, `SecurityAndAccessControl.md`, `BackgroundJobsAndIntegrations.md`, `../APIEndpoint.md`, `../SyncProtocol.md` |
@@ -215,10 +215,10 @@ Services publish typed events after commit (`DomainEvents.publishAfterCommit`):
 
 | Event | Published by | Handled by |
 |---|---|---|
-| `batch.created` | batches | health (generate schedule), billing (per-batch charge), alerts (init) |
+| `batch.created` | batches | health (generate schedule; since B23 in the same transaction, through `BatchLifecycleService`), billing (per-batch charge), alerts (init) |
 | `daily_record.saved` | daily-records | alerts (mortality, feed, heat), batches (KPI refresh) |
 | `sample.saved` | sampling | alerts (weight lag), batches (KPI) |
-| `health_event.saved` | health | sales (withdrawal cache), inventory (consumption) |
+| `health_event.saved` | health | sales (withdrawal cache). The stock is used in the same transaction (B23), not by this event |
 | `sale.saved` | sales | batches (population/KPI), dealer (buy-back offset), prices (anonymised report if opted in) |
 | `purchase.saved` | inventory | dealer (credit supply), alerts (low stock reset) |
 | `consent.revoked` | consents | sync (revocation marker), cache purge |

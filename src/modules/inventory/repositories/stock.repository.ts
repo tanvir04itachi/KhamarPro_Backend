@@ -208,6 +208,27 @@ export class StockRepository {
     return (await this.takenBy(db, tenantId, refId)).some((t) => t.lotId === null);
   }
 
+  /** What each of these records took: its cost, and whether some of it is not covered by stock yet. */
+  async costsOf(
+    db: TxClient,
+    tenantId: string,
+    refIds: readonly string[],
+  ): Promise<ReadonlyMap<string, { readonly cost: string; readonly short: boolean }>> {
+    if (refIds.length === 0) return new Map();
+    const rows = await db.$queryRaw<{ refId: string; cost: string; short: boolean }[]>`
+      SELECT ref_id::text AS "refId", (-sum(value))::numeric(15, 2)::text AS cost,
+             coalesce(sum(qty) FILTER (WHERE lot_id IS NULL), 0) <> 0 AS short
+        FROM stock_movement
+       WHERE tenant_id = ${tenantId}::uuid AND ref_id = ANY(${[...refIds]}::uuid[]) AND type = 'CONSUME'
+       GROUP BY ref_id`;
+    return new Map(rows.map(({ refId, ...r }) => [refId, r]));
+  }
+
+  async lot(db: TxClient, tenantId: string, id: string): Promise<LotRow | null> {
+    const l = await db.stockLot.findFirst({ where: { tenantId, id }, include: WITH_ITEM });
+    return l && toLot(l);
+  }
+
   async addLot(
     db: TxClient,
     lot: {
@@ -280,7 +301,7 @@ export class StockRepository {
                    ORDER BY record_date DESC LIMIT ${days}) r
         ) d
         JOIN stock_movement m ON m.tenant_id = b.tenant_id AND m.batch_id = b.id AND m.type = 'CONSUME'
-                             AND m.moved_on >= d.since
+                             AND m.ref_type = 'DAILY_RECORD' AND m.moved_on >= d.since
        WHERE b.tenant_id = ${tenantId}::uuid AND b.farm_id = ${farmId}::uuid
          AND b.status = 'ACTIVE' AND b.deleted_at IS NULL
        GROUP BY m.item_id

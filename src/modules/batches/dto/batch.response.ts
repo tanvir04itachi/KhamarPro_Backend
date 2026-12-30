@@ -53,4 +53,10 @@ export class BatchDetailResponse extends BatchResponse {
     description: 'The template as it was at creation (INV-10): curves, schedule, thresholds, feedPhases',
   })
   readonly template!: TemplateSnapshot | null;
+  @ApiProperty({
+    required: false,
+    example: 9,
+    description: 'Tasks made from the template; only in the answer of POST /batches',
+  })
+  readonly scheduleTaskCount?: number;
 }

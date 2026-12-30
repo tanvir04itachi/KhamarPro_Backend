@@ -14,7 +14,15 @@ const errorOf = (fn: () => unknown): unknown => {
   return null;
 };
 
-const NONE = { mortality: 0, culls: 0, lost: 0, sold: 0, feedKg: '0.000', feedCost: '0.00' };
+const NONE = {
+  mortality: 0,
+  culls: 0,
+  lost: 0,
+  sold: 0,
+  feedKg: '0.000',
+  feedCost: '0.00',
+  healthCost: '0.00',
+};
 const START = LocalDate.parse('2026-12-01');
 const input = (over: Partial<KpiInput> = {}): KpiInput => ({
   group: 'POULTRY',
@@ -63,6 +71,7 @@ describe('batch KPIs (FR-BAT-08)', () => {
           sold: 960,
           feedKg: '2880.000',
           feedCost: '0.00',
+          healthCost: '0.00',
         },
         soldWeightKg: '1920.000',
       }),
@@ -77,7 +86,14 @@ describe('batch KPIs (FR-BAT-08)', () => {
   });
 
   it('gives an open batch its age, stage, targets and FCR on standing weight, but no EPEF', () => {
-    const totals = { ...NONE, mortality: 45, culls: 2, feedKg: '1000.000', feedCost: '50000.00' };
+    const totals = {
+      ...NONE,
+      mortality: 45,
+      culls: 2,
+      feedKg: '1000.000',
+      feedCost: '50000.00',
+      healthCost: '450.00',
+    };
     const weighed = { initialAvgWeightKg: '0.040', latestSampleDate: LocalDate.parse('2026-12-17') };
     expect(computeKpis(input({ totals, latestAvgWeightKg: '0.820', ...weighed }))).toEqual({
       asOf: '2026-12-19',
@@ -102,7 +118,8 @@ describe('batch KPIs (FR-BAT-08)', () => {
       sgr: null,
       biomassKg: '781.460',
       feedCost: '50000.00',
-      costToDate: '90800.00',
+      healthCost: '450.00',
+      costToDate: '91250.00',
     });
   });
 
