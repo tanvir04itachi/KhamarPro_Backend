@@ -173,7 +173,7 @@ export class PushService {
     versions: RecordVersions | null,
   ): Promise<SyncResultResponse> {
     try {
-      if (op.op === 'INSERT' || (op.op === 'UPSERT' && !versions)) {
+      if (op.op === 'INSERT' || (op.op === 'UPSERT' && !(versions && handler.edit))) {
         return await this.create(ctx, op, handler, versions !== null);
       }
       if (op.op === 'UPSERT' || op.op === 'UPDATE') return await this.edit(ctx, op, handler, versions);

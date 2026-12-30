@@ -111,7 +111,8 @@ export class SyncRepository {
     id: string,
   ): Promise<RecordVersions | null> {
     const rows = await db.$queryRaw<RecordVersions[]>`
-      SELECT version, field_versions AS fields FROM ${Prisma.raw(`"${table}"`)}
+      SELECT version, coalesce(to_jsonb(t) -> 'field_versions', '{}') AS fields
+        FROM ${Prisma.raw(`"${table}"`)} t
        WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid`;
     return rows[0] ?? null;
   }
