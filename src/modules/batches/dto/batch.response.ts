@@ -25,6 +25,8 @@ export class BatchResponse {
   @ApiProperty() readonly population!: number;
   @ApiProperty() readonly initialQty!: number;
   @ApiProperty({ type: String, nullable: true }) readonly initialAvgWeightKg!: string | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true })
+  readonly sourceSupplierId!: string | null;
   @ApiProperty({ type: String, nullable: true }) readonly supplierBatchRef!: string | null;
   @ApiProperty({ type: String, nullable: true }) readonly notes!: string | null;
   @ApiProperty({ type: Number, nullable: true, description: 'Template version copied at creation' })

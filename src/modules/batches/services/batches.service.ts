@@ -9,6 +9,7 @@ import { decodeCursor, type Page, pageLimit, toPage } from '../../../shared/pagi
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { BatchTemplatesService } from '../../catalog';
 import { UnitCycleService } from '../../farms';
+import { SupplierDirectoryService } from '../../suppliers';
 import { assertOpen, assertPlacedBy } from '../domain/batch.rules';
 import { batchCode, batchCodePrefix } from '../domain/batch-code';
 import { type BatchKpis } from '../domain/batch-kpis';
@@ -33,6 +34,9 @@ function withDetails(base: BatchData, dto: BatchDetailsDto): BatchData {
     ...base,
     ...(dto.name !== undefined ? { name: dto.name } : {}),
     ...(dto.breedId !== undefined ? { breedId: dto.breedId?.toLowerCase() ?? null } : {}),
+    ...(dto.sourceSupplierId !== undefined
+      ? { sourceSupplierId: dto.sourceSupplierId?.toLowerCase() ?? null }
+      : {}),
     ...(dto.supplierBatchRef !== undefined ? { supplierBatchRef: dto.supplierBatchRef } : {}),
     ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
     ...(dto.initialAvgWeightKg !== undefined
@@ -91,6 +95,7 @@ export class BatchesService {
     private readonly kpis: BatchKpiService,
     private readonly templates: BatchTemplatesService,
     private readonly unitCycle: UnitCycleService,
+    private readonly suppliers: SupplierDirectoryService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -145,6 +150,7 @@ export class BatchesService {
         initialAvgWeightKg: null,
         unitCost: toFixedString(dto.unitCost, 2),
         extraCosts: [],
+        sourceSupplierId: null,
         supplierBatchRef: null,
         notes: null,
       },
@@ -190,6 +196,9 @@ export class BatchesService {
               { field: 'unitId', issue: 'occupied', batchIds: running },
             ]);
           }
+        }
+        if (data.sourceSupplierId) {
+          await this.suppliers.assertExists(tx, tenantId, data.sourceSupplierId, 'sourceSupplierId');
         }
         const prefix = batchCodePrefix(species.code, startDate);
         const batch = await this.batches.create(tx, {
@@ -250,6 +259,9 @@ export class BatchesService {
           breedId: data.breedId,
           templateId: undefined,
         });
+      }
+      if (data.sourceSupplierId && data.sourceSupplierId !== old.sourceSupplierId) {
+        await this.suppliers.assertExists(tx, tenantId, data.sourceSupplierId, 'sourceSupplierId');
       }
       const changed = PLACEMENT.filter((k) => !sameContent({ v: old[k] }, { v: data[k] }));
       if (changed.length > 0) {

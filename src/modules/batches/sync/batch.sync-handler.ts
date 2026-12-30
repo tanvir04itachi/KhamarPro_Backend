@@ -1,9 +1,11 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 
 import { assertCanSeePlace } from '../../../common/auth';
 import { validateDto } from '../../../common/validation/validate-dto';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { FarmDirectoryService } from '../../farms';
+import { SupplierDirectoryService } from '../../suppliers';
 import { assertParentPlace, idIn, SyncRegistryService } from '../../sync';
 import { onDevicesOf } from '../domain/batch-scope';
 import { CreateBatchDto, UpdateBatchDto } from '../dto/batch.dto';
@@ -20,6 +22,7 @@ export class BatchSyncHandler implements OnModuleInit {
     private readonly batches: BatchesService,
     private readonly directory: BatchDirectoryService,
     private readonly farms: FarmDirectoryService,
+    private readonly suppliers: SupplierDirectoryService,
     private readonly repository: BatchesRepository,
     private readonly kpis: BatchKpiService,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -37,6 +40,11 @@ export class BatchSyncHandler implements OnModuleInit {
           const unitId = idIn(payload, 'unitId');
           const place = await this.farms.unitPlace(ctx, unitId);
           assertParentPlace(ctx, 'unitId', place && { ...place, unitId });
+          const supplierId = payload['sourceSupplierId'];
+          // A value that is no id is refused with the other fields.
+          if (typeof supplierId === 'string' && isUUID(supplierId)) {
+            await this.suppliers.assertArrived(ctx, supplierId, 'sourceSupplierId');
+          }
         },
         save: (ctx, id, payload) => this.batches.create(ctx, validateDto(CreateBatchDto, { ...payload, id })),
       },

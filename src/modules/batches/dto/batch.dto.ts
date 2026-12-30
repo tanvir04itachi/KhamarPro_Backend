@@ -52,6 +52,11 @@ export class BatchDetailsDto {
   @IsUUID()
   readonly breedId?: string | null;
 
+  @ApiPropertyOptional({ format: 'uuid', nullable: true, description: 'Who sold the birds or fish' })
+  @IsOptional()
+  @IsUUID('all')
+  readonly sourceSupplierId?: string | null;
+
   @ApiPropertyOptional({ nullable: true, example: 'HATCH-2611-A' })
   @IsOptional()
   @IsString()

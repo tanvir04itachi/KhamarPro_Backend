@@ -29,6 +29,7 @@ export interface BatchData {
   readonly initialAvgWeightKg: string | null;
   readonly unitCost: string;
   readonly extraCosts: readonly ExtraCost[];
+  readonly sourceSupplierId: string | null;
   readonly supplierBatchRef: string | null;
   readonly notes: string | null;
 }
@@ -79,6 +80,7 @@ const toBatch = (b: BatchRecord): BatchRow => ({
     initialAvgWeightKg: b.initialAvgWeightKg?.toFixed(3) ?? null,
     unitCost: b.unitCost.toFixed(2),
     extraCosts: b.extraCosts as unknown as ExtraCost[],
+    sourceSupplierId: b.sourceSupplierId,
     supplierBatchRef: b.supplierBatchRef,
     notes: b.notes,
   },
@@ -126,6 +128,23 @@ export class BatchesRepository {
       where: { tenantId, id, deletedAt: null },
       select: { farmId: true, unitId: true },
     });
+  }
+
+  /** What each running batch of a farm ate per day, over the last `days` days that have a record. */
+  async dailyFeedKg(db: TxClient, tenantId: string, farmId: string, days: number): Promise<string[]> {
+    const rows = await db.$queryRaw<{ kg: string }[]>`
+      SELECT avg(r.feed_kg)::numeric(14, 3)::text AS kg
+        FROM batch b
+        CROSS JOIN LATERAL (
+          SELECT feed_kg FROM daily_record
+           WHERE batch_id = b.id AND tenant_id = b.tenant_id AND entry_count > 0
+           ORDER BY record_date DESC
+           LIMIT ${days}
+        ) r
+       WHERE b.tenant_id = ${tenantId}::uuid AND b.farm_id = ${farmId}::uuid
+         AND b.status = 'ACTIVE' AND b.deleted_at IS NULL
+       GROUP BY b.id`;
+    return rows.map((r) => r.kg);
   }
 
   /** Oldest first. Returns one row more than `limit`. */
