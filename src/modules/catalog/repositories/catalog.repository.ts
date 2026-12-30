@@ -7,6 +7,8 @@ import {
   type Product,
   type SpeciesCategory,
   type SpeciesGroup,
+  type GovernmentOffice,
+  type OfficeKind,
   type Symptom,
   type UnitConversion,
 } from '@prisma/client';
@@ -18,6 +20,9 @@ const IN_USE = { active: { isNot: null } } satisfies Prisma.BatchTemplateWhereIn
 
 type SpeciesRow = Prisma.SpeciesGetPayload<{ include: { breeds: true } }>;
 type TemplateRow = Prisma.BatchTemplateGetPayload<{ include: { active: true } }>;
+
+/** For a LIKE comparison: its wildcards are ordinary characters here. */
+const likeText = (text: string): string => text.replace(/[\\%_]/g, '\\$&');
 
 /** Catalog tables have no tenant and no private rows, so reads need no RLS context. */
 @Injectable()
@@ -69,8 +74,7 @@ export class CatalogRepository {
   }
 
   products(q?: string, type?: ItemCategory): Promise<Product[]> {
-    // LIKE wildcards in the search text are ordinary characters.
-    const contains = q?.replace(/[\\%_]/g, '\\$&');
+    const contains = q === undefined ? undefined : likeText(q);
     return this.prisma.product.findMany({
       where: {
         ...(type ? { type } : {}),
@@ -89,6 +93,13 @@ export class CatalogRepository {
 
   product(id: string): Promise<Product | null> {
     return this.prisma.product.findUnique({ where: { id } });
+  }
+
+  office(kind: OfficeKind, district: string, upazila: string): Promise<GovernmentOffice | null> {
+    const same = (name: string) => ({ equals: likeText(name.trim()), mode: 'insensitive' as const });
+    return this.prisma.governmentOffice.findFirst({
+      where: { kind, district: same(district), upazila: same(upazila) },
+    });
   }
 
   async productType(id: string): Promise<ItemCategory | null> {

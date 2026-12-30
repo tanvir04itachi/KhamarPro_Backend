@@ -2,16 +2,23 @@ import { type HealthEventType, type ItemCategory, type ScheduleItemType } from '
 
 import { DomainError } from '../../../shared/errors/domain-error';
 
-/** What can be recorded so far; diseases, post-mortems and lab tests come later. */
 export const GIVEN_TYPES = ['VACCINATION', 'TREATMENT', 'PREVENTIVE'] as const satisfies HealthEventType[];
 export type GivenType = (typeof GIVEN_TYPES)[number];
+
+/** What can be recorded so far; post-mortems and lab tests come later. */
+export const RECORDED_TYPES = [...GIVEN_TYPES, 'DISEASE'] as const satisfies HealthEventType[];
+export type RecordedType = (typeof RECORDED_TYPES)[number];
 
 const NEVER_GIVEN: ReadonlySet<ItemCategory> = new Set(['FEED', 'FUEL', 'LITTER']);
 
 /** A vaccination uses a vaccine; everything else uses anything but a vaccine, feed, fuel or litter. */
-export function assertGoodsFit(type: GivenType, category: ItemCategory, field: string): void {
+export function assertGoodsFit(type: RecordedType, category: ItemCategory, field: string): void {
   const fits =
-    type === 'VACCINATION' ? category === 'VACCINE' : category !== 'VACCINE' && !NEVER_GIVEN.has(category);
+    type === 'DISEASE'
+      ? false
+      : type === 'VACCINATION'
+        ? category === 'VACCINE'
+        : category !== 'VACCINE' && !NEVER_GIVEN.has(category);
   if (!fits) throw new DomainError('VALIDATION_FAILED', [{ field, issue: 'otherCategory', category }]);
 }
 

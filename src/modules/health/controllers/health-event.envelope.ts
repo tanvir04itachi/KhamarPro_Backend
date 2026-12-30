@@ -2,13 +2,16 @@ import { type RequestContext } from '../../../common/auth';
 import { Envelope } from '../../../common/http/envelope';
 import { warningMessage } from '../../../shared';
 import { type HealthEventDetailResponse } from '../dto/health-event.dto';
+import { healthEventWarnings } from '../services/health-events.service';
 
-/** The saved record, with a warning when it used more than the stock had (BR-03). */
+/** The saved record with its warnings. */
 export function healthEventEnvelope(
   ctx: RequestContext,
   saved: HealthEventDetailResponse,
 ): Envelope<HealthEventDetailResponse> {
-  const code = 'NEGATIVE_STOCK_OVERRIDE';
-  const warnings = saved.negativeStock ? [{ code, message: warningMessage(code, ctx.lang) } as const] : [];
+  const warnings = healthEventWarnings(saved).map((code) => ({
+    code,
+    message: warningMessage(code, ctx.lang),
+  }));
   return new Envelope(saved, undefined, warnings);
 }

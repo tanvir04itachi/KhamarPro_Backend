@@ -13,6 +13,12 @@ export interface Withdrawal {
   readonly withdrawalVerified: boolean | null;
 }
 
+export const NO_WITHDRAWAL: Withdrawal = {
+  withdrawalDays: null,
+  withdrawalUntil: null,
+  withdrawalVerified: null,
+};
+
 const MEDICINES: ReadonlySet<ItemCategory> = new Set(['MEDICINE', 'VACCINE']);
 
 /**
@@ -37,7 +43,7 @@ export function withdrawalOf(given: {
   const days = verified ? product.withdrawalDays : (labelDays ?? product?.withdrawalDays ?? null);
   if (days === null) {
     const unknown = category === null || MEDICINES.has(category);
-    return { withdrawalDays: null, withdrawalUntil: null, withdrawalVerified: unknown ? false : null };
+    return unknown ? { ...NO_WITHDRAWAL, withdrawalVerified: false } : NO_WITHDRAWAL;
   }
   const until = withdrawalUntil(LocalDate.parse(given.eventDate), given.durationDays ?? 0, days);
   return { withdrawalDays: days, withdrawalUntil: until.toString(), withdrawalVerified: verified };
