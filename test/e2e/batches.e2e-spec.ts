@@ -461,7 +461,12 @@ describe('Batches (B14) over HTTP', () => {
       sgr: null,
       biomassKg: null,
       feedDaysRemaining: null,
-      finance: { costToDate: '40800.00', projectedProfit: null, breakEvenPricePerKg: null },
+      finance: {
+        costToDate: '40800.00',
+        feedCost: '0.00',
+        projectedProfit: null,
+        breakEvenPricePerKg: null,
+      },
     });
   });
 

@@ -294,7 +294,9 @@ describe('Daily records (B15) over HTTP', () => {
       [{ humidityPct: '101' }, 'humidityPct', 'isDecimalString'],
       [{ feed: [{ qty: '1', qtyUnit: 'BAG' }] }, 'feed.kgPerUnit', 'required'],
       [{ feed: [{ qty: '0', qtyUnit: 'KG' }] }, 'feed.0.qty', 'isDecimalString'],
-      [{ feed: [{ qty: '1', qtyUnit: 'KG', itemId: uuid7() }] }, 'feed.0.itemId', 'whitelistValidation'],
+      [{ feed: [{ qty: '1', qtyUnit: 'KG', itemId: uuid7() }] }, 'feed.0.itemId', 'noFeed'],
+      [{ feed: [{ qty: '1', qtyUnit: 'KG', lotId: uuid7() }] }, 'feed.0.lotId', 'whitelistValidation'],
+      [{ negativeStockOverride: { reason: ' ' } }, 'negativeStockOverride.reason', 'matches'],
       [{ mortalityDetails: [{ causeId: CAUSES[0], count: 1 }] }, 'mortalityDetails', 'moreThanMortality'],
       [
         { mortality: 1, mortalityDetails: [{ causeId: '0193d000-0006-7000-8000-0000000000ff', count: 1 }] },
@@ -332,7 +334,9 @@ describe('Daily records (B15) over HTTP', () => {
       yesterday: {
         mortality: 100,
         culls: 0,
-        feed: [{ feedName: null, qty: '2.500', qtyUnit: 'BAG', kgPerUnit: '25.000', kg: '62.500' }],
+        feed: [
+          { itemId: null, feedName: null, qty: '2.500', qtyUnit: 'BAG', kgPerUnit: '25.000', kg: '62.500' },
+        ],
         feedKg: '62.500',
         waterL: null,
         tempC: '30.00',
