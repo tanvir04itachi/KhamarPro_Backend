@@ -117,6 +117,7 @@ describe('batch KPIs (FR-BAT-08)', () => {
       dailyGainG: '48.75',
       sgr: null,
       biomassKg: '781.460',
+      withdrawalBlockedUntil: null,
       feedCost: '50000.00',
       healthCost: '450.00',
       costToDate: '91250.00',

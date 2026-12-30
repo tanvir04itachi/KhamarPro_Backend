@@ -461,6 +461,7 @@ describe('Batches (B14) over HTTP', () => {
       sgr: null,
       biomassKg: null,
       feedDaysRemaining: null,
+      withdrawalBlockedUntil: null,
       finance: {
         costToDate: '40800.00',
         feedCost: '0.00',
