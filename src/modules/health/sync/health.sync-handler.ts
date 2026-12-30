@@ -20,8 +20,9 @@ import { CreateHealthEventDto, type HealthEventDetailResponse } from '../dto/hea
 import { CompleteTaskDto, RescheduleTaskDto, SkipTaskDto } from '../dto/schedule-task.dto';
 import { HealthEventsRepository } from '../repositories/health-events.repository';
 import { ScheduleTasksRepository } from '../repositories/schedule-tasks.repository';
-import { healthEventView, HealthEventsService } from '../services/health-events.service';
+import { healthEventView, HealthEventsService, healthEventWarnings } from '../services/health-events.service';
 import { ScheduleTasksService, taskView } from '../services/schedule-tasks.service';
+import { SymptomPhotosService } from '../services/symptom-photos.service';
 
 /**
  * Health records and tasks in the sync (SyncProtocol §3). Records are only added. Tasks are made by the
@@ -36,6 +37,7 @@ export class HealthSyncHandler implements OnModuleInit {
     private readonly eventRows: HealthEventsRepository,
     private readonly taskRows: ScheduleTasksRepository,
     private readonly stock: FeedStockService,
+    private readonly photos: SymptomPhotosService,
     @Inject(BATCH_SCOPE_PORT) private readonly batches: BatchScopePort,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -45,7 +47,8 @@ export class HealthSyncHandler implements OnModuleInit {
       entity: 'health_event',
       table: 'health_event',
       create: {
-        capability: 'health.administer',
+        // Which role may write which type is checked by the service.
+        capability: 'health.view',
         // The label of the lot and the product come from the server.
         returnsRow: true,
         assertParent: async (ctx, payload) => {
@@ -77,12 +80,22 @@ export class HealthSyncHandler implements OnModuleInit {
       entity: 'health_event',
       capability: 'health.view',
       changes: async (tx, ctx, range) => {
-        const rows = await this.eventRows.changes(tx, range, onDevicesOf(ctx, this.clock.now()));
+        const rows = await this.eventRows.changes(
+          tx,
+          range,
+          onDevicesOf(ctx, this.clock.now()),
+          ctx.capabilities.has('disease.view'),
+        );
+        const media = await this.photos.statuses(
+          tx,
+          range.tenantId,
+          rows.map((r) => r.event),
+        );
         return rows.map(({ seq, event }) => ({
           id: event.id,
           seq,
           version: event.version,
-          row: healthEventView(event),
+          row: healthEventView(event, media),
         }));
       },
     });
@@ -128,6 +141,5 @@ function idsAt(payload: Payload, field: string): string[] {
 }
 
 function reviewEvent(saved: Saved): SaveReview {
-  const event = saved as HealthEventDetailResponse;
-  return { status: 'APPLIED', warnings: event.negativeStock ? ['NEGATIVE_STOCK_OVERRIDE'] : [] };
+  return { status: 'APPLIED', warnings: healthEventWarnings(saved as HealthEventDetailResponse) };
 }

@@ -1,7 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { HealthEventType, HealthRoute, QtyUnit } from '@prisma/client';
+import {
+  HealthEventType,
+  HealthRoute,
+  MediaStatus,
+  OfficeKind,
+  QtyUnit,
+  SymptomSeverity,
+} from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsISO8601,
@@ -21,11 +32,13 @@ import { PaginationQuery } from '../../../common/dto/pagination.dto';
 import { IsDecimalString } from '../../../common/validation/is-decimal-string';
 import { IsLocalDate } from '../../../common/validation/is-local-date';
 import { IsOptionalNotNull } from '../../../common/validation/is-optional-not-null';
-import { GIVEN_TYPES, type GivenType } from '../domain/health-event.rules';
+import { RECORDED_TYPES, type RecordedType } from '../domain/health-event.rules';
 
 const ROUTES = Object.values(HealthRoute);
 const UNITS = Object.values(QtyUnit);
 const TYPES = Object.values(HealthEventType);
+const SEVERITIES = Object.values(SymptomSeverity);
+const lower = (id: unknown): unknown => (typeof id === 'string' ? id.toLowerCase() : id);
 
 export class CreateHealthEventDto {
   @ApiPropertyOptional({ format: 'uuid', description: 'Client id: sending the same record again is safe' })
@@ -33,9 +46,13 @@ export class CreateHealthEventDto {
   @IsUUID('all')
   readonly id?: string;
 
-  @ApiProperty({ enum: GIVEN_TYPES, description: 'Other types come with later steps' })
-  @IsIn(GIVEN_TYPES)
-  readonly type!: GivenType;
+  @ApiProperty({
+    enum: RECORDED_TYPES,
+    description:
+      'Other types come with later steps. DISEASE takes no fields of goods, the others no symptoms',
+  })
+  @IsIn(RECORDED_TYPES)
+  readonly type!: RecordedType;
 
   @ApiProperty({ example: '2026-12-12', description: 'From the day of placement to today' })
   @IsLocalDate()
@@ -73,7 +90,10 @@ export class CreateHealthEventDto {
   @IsUUID('all')
   readonly productId?: string | null;
 
-  @ApiPropertyOptional({ nullable: true, description: 'Required without itemId and productId' })
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Required without itemId and productId, unless DISEASE',
+  })
   @IsOptional()
   @IsString()
   @Length(1, 100)
@@ -139,6 +159,37 @@ export class CreateHealthEventDto {
   @IsUUID('all')
   readonly administeredBy?: string;
 
+  @ApiPropertyOptional({ type: [String], description: 'DISEASE: from GET /catalog/symptoms, of the species' })
+  @IsOptionalNotNull()
+  @IsArray()
+  @ArrayMaxSize(30)
+  @ArrayUnique(lower)
+  @IsUUID('all', { each: true })
+  readonly symptomIds?: string[];
+
+  @ApiPropertyOptional({ enum: SymptomSeverity, nullable: true, description: 'DISEASE only' })
+  @IsOptional()
+  @IsIn(SEVERITIES)
+  readonly severity?: SymptomSeverity | null;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'DISEASE: ids of uploads with the purpose SYMPTOM; the upload may still follow',
+  })
+  @IsOptionalNotNull()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ArrayUnique(lower)
+  @IsUUID('all', { each: true })
+  readonly photoMediaIds?: string[];
+
+  @ApiPropertyOptional({
+    description: 'DISEASE: the farmer suspects a notifiable disease. Set by the server for such symptoms',
+  })
+  @IsOptionalNotNull()
+  @IsBoolean()
+  readonly notifiableSuspected?: boolean;
+
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsString()
@@ -184,6 +235,13 @@ const text = (example: string, description?: string) => ({
 });
 const uuid = { type: String, format: 'uuid', nullable: true } as const;
 
+export class SymptomPhotoResponse {
+  @ApiProperty({ format: 'uuid', description: 'Open it with GET /media/{mediaId}' })
+  readonly mediaId!: string;
+  @ApiProperty({ enum: MediaStatus, description: 'UPLOADING also before the upload has started' })
+  readonly status!: MediaStatus;
+}
+
 export class HealthEventResponse {
   @ApiProperty({ format: 'uuid' }) readonly id!: string;
   @ApiProperty({ format: 'uuid' }) readonly batchId!: string;
@@ -192,7 +250,7 @@ export class HealthEventResponse {
   @ApiProperty(uuid) readonly productId!: string | null;
   @ApiProperty(uuid) readonly itemId!: string | null;
   @ApiProperty({ ...uuid, description: 'Only when it was chosen' }) readonly lotId!: string | null;
-  @ApiProperty({ example: 'Gumboro vaccine' }) readonly productName!: string;
+  @ApiProperty(text('Gumboro vaccine', 'Null for a disease')) readonly productName!: string | null;
   @ApiProperty(text('VAX-99')) readonly batchNo!: string | null;
   @ApiProperty(text('2027-06-30')) readonly expiryDate!: string | null;
   @ApiProperty(text('1.000')) readonly dose!: string | null;
@@ -213,6 +271,11 @@ export class HealthEventResponse {
   readonly withdrawalVerified!: boolean | null;
   @ApiProperty({ format: 'uuid' }) readonly administeredBy!: string;
   @ApiProperty({ type: String, nullable: true }) readonly negativeStockReason!: string | null;
+  @ApiProperty({ type: [String], format: 'uuid' }) readonly symptomIds!: readonly string[];
+  @ApiProperty({ enum: SymptomSeverity, nullable: true }) readonly severity!: SymptomSeverity | null;
+  @ApiProperty({ type: [SymptomPhotoResponse] }) readonly photos!: readonly SymptomPhotoResponse[];
+  @ApiProperty({ description: 'May be a disease that has to be reported; not a diagnosis (FR-HLT-17)' })
+  readonly notifiableSuspected!: boolean;
   @ApiProperty({ type: String, nullable: true }) readonly notes!: string | null;
   @ApiProperty({ type: String, nullable: true }) readonly cancelledAt!: string | null;
   @ApiProperty(uuid) readonly cancelledBy!: string | null;
@@ -222,12 +285,33 @@ export class HealthEventResponse {
   @ApiProperty() readonly createdAt!: string;
 }
 
+export class NotifiableOfficeResponse {
+  @ApiProperty({ enum: OfficeKind }) readonly kind!: OfficeKind;
+  @ApiProperty({ example: 'গাজীপুর', description: 'Of the farm' }) readonly district!: string;
+  @ApiProperty({ example: 'শ্রীপুর' }) readonly upazila!: string;
+  @ApiProperty({ type: String, nullable: true, description: 'Null: not entered yet' })
+  readonly phone!: string | null;
+  @ApiProperty({ type: String, nullable: true }) readonly address!: string | null;
+}
+
+export class NotifiableResponse {
+  @ApiProperty({ type: NotifiableOfficeResponse }) readonly office!: NotifiableOfficeResponse;
+  @ApiProperty({ type: String, nullable: true, description: 'Null until printed documents exist' })
+  readonly incidentPdfUrl!: string | null;
+}
+
 export class HealthEventDetailResponse extends HealthEventResponse {
   @ApiProperty(uuid) readonly scheduleTaskId!: string | null;
   @ApiProperty({ type: String, nullable: true }) readonly administeredByName!: string | null;
   @ApiProperty({ description: 'Past its expiry date on the day it was given' }) readonly expired!: boolean;
   @ApiProperty({ description: 'Some of it was not in stock and no purchase has covered it yet' })
   readonly negativeStock!: boolean;
+  @ApiProperty({
+    type: NotifiableResponse,
+    nullable: true,
+    description: 'Whom to contact when notifiableSuspected; null otherwise and for a cancelled record',
+  })
+  readonly notifiable!: NotifiableResponse | null;
 
   @FinanceField()
   @ApiProperty({

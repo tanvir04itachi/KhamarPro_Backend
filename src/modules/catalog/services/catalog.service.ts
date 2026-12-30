@@ -4,6 +4,7 @@ import {
   type BatchTemplateVersion,
   type ItemCategory,
   SpeciesGroup,
+  type OfficeKind,
 } from '@prisma/client';
 import { speciesGroupOf } from '@khamarpro/shared';
 
@@ -81,6 +82,16 @@ export class CatalogService {
     const days = (rule?.params as Record<string, unknown> | undefined)?.['feedDaysBelow'];
     if (typeof days !== 'string') throw new Error('The catalog has no LOW_STOCK default');
     return days;
+  }
+
+  /** What is known about the office of an upazila (FR-HLT-17); null when nobody has entered it. */
+  async office(
+    kind: OfficeKind,
+    district: string,
+    upazila: string,
+  ): Promise<{ readonly phone: string | null; readonly address: string | null } | null> {
+    const office = await this.catalog.office(kind, district, upazila);
+    return office && { phone: office.phone, address: office.address };
   }
 
   async symptoms(filter?: SpeciesFilter): Promise<SymptomResponse[]> {

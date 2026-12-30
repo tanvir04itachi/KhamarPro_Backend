@@ -59,7 +59,9 @@ export class BatchHealthController {
 
   @Get('health-events')
   @Capability('health.view')
-  @ApiOperation({ summary: 'What was given to a batch, newest first; cancelled records too' })
+  @ApiOperation({
+    summary: 'Health records of a batch, newest first; cancelled ones too. Diseases need disease.view',
+  })
   @ApiResponse({ status: 200, type: [HealthEventDetailResponse] })
   async list(
     @Ctx() ctx: RequestContext,
@@ -70,14 +72,16 @@ export class BatchHealthController {
     return new Envelope(page.items, { nextCursor: page.nextCursor, limit: page.limit, total: null });
   }
 
+  // Which role may write which type is checked by the service.
   @Post('health-events')
-  @Capability('health.administer')
+  @Capability('health.view')
   @ApiOperation({
-    summary: 'Record a vaccination or treatment (OWNER, MANAGER, WORKER; M-56, M-58)',
+    summary: 'Record a vaccination or treatment (OWNER, MANAGER, WORKER) or a disease (also VET; M-56, M-58)',
     description:
       'With itemId it leaves the stock and is charged to the batch; 422 INSUFFICIENT_STOCK for more than ' +
       'there is, unless negativeStockOverride gives a reason. With scheduleTaskId the task is done too. ' +
-      'Beyond the back-date window only OWNER and MANAGER (422 BACKDATE_WINDOW_EXCEEDED).',
+      'A DISEASE has symptoms, photos or a note; when it may have to be reported, notifiable tells whom to ' +
+      'contact. Beyond the back-date window only OWNER and MANAGER (422 BACKDATE_WINDOW_EXCEEDED).',
   })
   @ApiResponse({ status: 201, type: HealthEventDetailResponse })
   async create(

@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.3 (30 Dec 2026) — `TaskStatus` and `HealthRoute` as built in B23 (1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026)))) |
+| Version | 1.4 (30 Dec 2026) — `SymptomSeverity` and `OfficeKind` as built in B25 (1.3 (30 Dec 2026) — `TaskStatus` and `HealthRoute` as built in B23 (1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026))))) |
 | Source | SRS v1.0 §1.4, §7, §8 and the consolidated domain requirements |
 | Used by | Backend (source of truth for computed values), Mobile (local recomputation for instant feedback), Web (display only) |
 
@@ -66,6 +66,8 @@ CostingMethod     WAVG | FIFO
 HealthEventType   VACCINATION | TREATMENT | DISEASE | POST_MORTEM | LAB | PREVENTIVE
 TaskStatus        PENDING | DONE | SKIPPED        (moved = PENDING with a new date; overdue is worked out)
 HealthRoute       DRINKING_WATER | FEED | EYE_DROP | NOSE_DROP | SPRAY | INJECTION | WING_WEB | POND_WATER | OTHER
+SymptomSeverity   MILD | MODERATE | SEVERE
+OfficeKind        LIVESTOCK | FISHERIES
 ProductType       LIVE_BIRD | LIVE_FISH | EGG | SPENT_HEN | LITTER | FEED_BAG | OTHER
 PricingUnit       PER_KG | PER_PIECE | PER_DOZEN | PER_HUNDRED | PER_MAUND
 SaleChannel       DIRECT | DEALER_BUYBACK | ARATDAR | CONTRACT

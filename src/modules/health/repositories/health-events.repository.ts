@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { type HealthEventType, type HealthRoute, type Prisma, type QtyUnit } from '@prisma/client';
+import {
+  type HealthEventType,
+  type HealthRoute,
+  type Prisma,
+  type QtyUnit,
+  type SymptomSeverity,
+} from '@prisma/client';
 import { isUUID } from 'class-validator';
 
 import { type TxClient } from '../../../infrastructure/prisma';
@@ -16,7 +22,8 @@ export interface HealthEventData {
   readonly productId: string | null;
   readonly itemId: string | null;
   readonly lotId: string | null;
-  readonly productName: string;
+  /** Null for a disease. */
+  readonly productName: string | null;
   readonly batchNo: string | null;
   readonly expiryDate: string | null;
   readonly dose: string | null;
@@ -30,13 +37,23 @@ export interface HealthEventData {
   readonly withdrawalVerified: boolean | null;
   readonly administeredBy: string;
   readonly negativeStockReason: string | null;
+  readonly symptomIds: readonly string[];
+  readonly severity: SymptomSeverity | null;
+  readonly mediaIds: readonly string[];
+  readonly notifiableSuspected: boolean;
   readonly notes: string | null;
 }
 
 const WITH_LINKS = {
   administrator: { select: { name: true } },
   task: { select: { id: true } },
-} as const;
+  batch: {
+    select: {
+      unit: { select: { farm: { select: { district: true, upazila: true } } } },
+      species: { select: { group: true } },
+    },
+  },
+} satisfies Prisma.HealthEventInclude;
 
 const toRow = (e: Prisma.HealthEventGetPayload<{ include: typeof WITH_LINKS }>) => ({
   id: e.id,
@@ -61,10 +78,16 @@ const toRow = (e: Prisma.HealthEventGetPayload<{ include: typeof WITH_LINKS }>) 
     withdrawalVerified: e.withdrawalVerified,
     administeredBy: e.administeredBy,
     negativeStockReason: e.negativeStockReason,
+    symptomIds: e.symptomIds,
+    severity: e.severity,
+    mediaIds: e.mediaIds,
+    notifiableSuspected: e.notifiableSuspected,
     notes: e.notes,
   } satisfies HealthEventData,
   administeredByName: e.administrator.name,
   scheduleTaskId: e.task?.id ?? null,
+  farm: e.batch.unit.farm,
+  speciesGroup: e.batch.species.group,
   cancelledAt: e.cancelledAt,
   cancelledBy: e.cancelledBy,
   cancelReason: e.cancelReason,
@@ -82,6 +105,10 @@ function olderThan(after: CursorPosition): Prisma.HealthEventWhereInput {
   const eventDate = toColumn(after.key);
   return { OR: [{ eventDate: { lt: eventDate } }, { eventDate, id: { lt: after.id } }] };
 }
+
+/** A member without `disease.view` sees only what was given. */
+const seen = (withDiseases: boolean): Prisma.HealthEventWhereInput =>
+  withDiseases ? {} : { type: { not: 'DISEASE' } };
 
 /** health_event access. Runs in the caller's RLS context. */
 @Injectable()
@@ -111,6 +138,8 @@ export class HealthEventsRepository {
       data: {
         ...row,
         ...data,
+        symptomIds: [...data.symptomIds],
+        mediaIds: [...data.mediaIds],
         eventDate: toColumn(data.eventDate),
         expiryDate: data.expiryDate === null ? null : toColumn(data.expiryDate),
         withdrawalUntil: data.withdrawalUntil === null ? null : toColumn(data.withdrawalUntil),
@@ -133,13 +162,16 @@ export class HealthEventsRepository {
       readonly tenantId: string;
       readonly batchId: string;
       readonly type: HealthEventType | undefined;
+      readonly withDiseases: boolean;
     },
     limit: number,
     after: CursorPosition | null,
   ): Promise<HealthEventRow[]> {
-    const { tenantId, batchId, type } = filter;
+    const { tenantId, batchId, type, withDiseases } = filter;
     const rows = await db.healthEvent.findMany({
-      where: { AND: [{ tenantId, batchId, ...(type ? { type } : {}) }, after ? olderThan(after) : {}] },
+      where: {
+        AND: [{ tenantId, batchId }, type ? { type } : seen(withDiseases), after ? olderThan(after) : {}],
+      },
       orderBy: [{ eventDate: 'desc' }, { id: 'desc' }],
       take: limit + 1,
       include: WITH_LINKS,
@@ -160,11 +192,24 @@ export class HealthEventsRepository {
       durationDays: e.durationDays,
       productId: e.productId,
       itemId: e.itemId,
-      productName: e.productName,
+      productName: e.productName ?? '',
       withdrawalDays: e.withdrawalDays,
       withdrawalUntil: e.withdrawalUntil && fromColumn(e.withdrawalUntil),
       withdrawalVerified: e.withdrawalVerified,
     }));
+  }
+
+  /** The batches in which the uploader of a photo recorded it. */
+  async placesOfPhoto(
+    db: TxClient,
+    tenantId: string,
+    photo: { readonly id: string; readonly uploadedBy: string },
+  ): Promise<{ farmId: string; unitId: string }[]> {
+    const rows = await db.healthEvent.findMany({
+      where: { tenantId, mediaIds: { has: photo.id }, createdBy: photo.uploadedBy },
+      select: { batch: { select: { farmId: true, unitId: true } } },
+    });
+    return rows.map((r) => r.batch);
   }
 
   /** Whether a user works for the tenant; only members can have given something. */
@@ -176,9 +221,10 @@ export class HealthEventsRepository {
     db: TxClient,
     range: FeedRange,
     batch: Prisma.BatchWhereInput,
+    withDiseases: boolean,
   ): Promise<{ readonly seq: bigint; readonly event: HealthEventRow }[]> {
     const rows = await db.healthEvent.findMany({
-      where: { ...inFeedRange(range), batch },
+      where: { ...inFeedRange(range), ...seen(withDiseases), batch },
       orderBy: { syncSeq: 'asc' },
       take: range.limit,
       include: WITH_LINKS,

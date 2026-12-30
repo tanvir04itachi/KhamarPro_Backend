@@ -163,6 +163,14 @@ export const HealthRoute = values(
 );
 export type HealthRoute = EnumValue<typeof HealthRoute>;
 
+/** How bad the symptoms look to the farmer (M-58). */
+export const SymptomSeverity = values('MILD', 'MODERATE', 'SEVERE');
+export type SymptomSeverity = EnumValue<typeof SymptomSeverity>;
+
+/** The upazila office that is told about a notifiable disease. */
+export const OfficeKind = values('LIVESTOCK', 'FISHERIES');
+export type OfficeKind = EnumValue<typeof OfficeKind>;
+
 /** A task that was moved stays PENDING; whether it is overdue follows from its date. */
 export const TaskStatus = values('PENDING', 'DONE', 'SKIPPED');
 export type TaskStatus = EnumValue<typeof TaskStatus>;

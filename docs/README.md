@@ -6,7 +6,7 @@
 
 This folder holds every Markdown document the team needs to build **KhamarPro**, the offline-first integrated farm, livestock, ERP, and SaaS platform for Bangladesh.
 
-**Status: Final** — document set 1.0 is aligned to SRS v1.0 and is the baseline for development (15 Dec 2026); current set version 1.23. Changes are recorded in `../PROJECT_LOG.md`.
+**Status: Final** — document set 1.0 is aligned to SRS v1.0 and is the baseline for development (15 Dec 2026); current set version 1.24. Changes are recorded in `../PROJECT_LOG.md`.
 
 > **Current delivery mode (since 26 Dec 2026): local build, no hosting.** The whole project (backend, web portal, Android app) is built, run and tested on the developer's machine. Nothing is deployed: no Render, Supabase, Vercel, UptimeRobot, Firebase App Distribution or Google Play. GitHub only stores the code: each repository holds the full source (code, tests, docs, scripts and tooling files; never secrets or machine-local tool files) and runs no GitHub Actions. Hosting (`FreeTierDeployment.md`) is deferred until the owner decides to deploy; where a document still describes hosting, that part is marked deferred.
 
@@ -151,6 +151,7 @@ Build order: backend B01–B02, then SH01–SH05 in the backend repo (one to two
 | 1.21 | 30 Dec 2026 | **B22 queues and outbox.** `BackgroundJobsAndIntegrations.md` §1.1 and §2, `DatabaseSchema.md` §19, `DetailedFolderArchitecture.md` §5 and §8, `KhamarProBackendArchitecture.md` §6.2 (BullMQ 6), `EnvironmentAndDeployment.md` §1.1 (installing Memurai), `TestingStrategy.md` §5, `MasterAIContextPrompt.md`, `GitWorkflow.md`; `APIEndpoint.md` §27 and §33, `SyncProtocol.md` §14. |
 | 1.22 | 30 Dec 2026 | **B23 schedules and health records.** `APIEndpoint.md` §14.2 and §8.3, `SyncProtocol.md` §3 and §14.3, `DomainModelAndBusinessRules.md` §2, `SharedPackage.md` (0.14.0), Backend `DatabaseSchema.md` §10, `DetailedFolderArchitecture.md` §7, `KhamarProBackendArchitecture.md` §6, `GitWorkflow.md`. |
 | 1.23 | 30 Dec 2026 | **B24 withdrawal periods.** `APIEndpoint.md` §14.3, `SyncProtocol.md` §3, Backend `DatabaseSchema.md` §10, `DetailedFolderArchitecture.md` §7, `GitWorkflow.md`. |
+| 1.24 | 30 Dec 2026 | **B25 diseases and symptoms.** `APIEndpoint.md` §14.4, `SyncProtocol.md` §3, `DomainModelAndBusinessRules.md` §2, `SharedPackage.md` (0.15.0), Backend `DatabaseSchema.md` §10, `DetailedFolderArchitecture.md` §7, `GitWorkflow.md`. |
 
 ### SRS v1.0 synchronization rule
 
