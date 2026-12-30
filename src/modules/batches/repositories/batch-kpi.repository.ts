@@ -57,6 +57,12 @@ export class BatchKpiRepository {
       where,
       _sum: { mortality: true, culls: true, lost: true, feedKg: true },
     });
+    const costs = await db.stockMovement.groupBy({
+      by: ['batchId'],
+      where: { ...where, type: 'CONSUME' },
+      _sum: { value: true },
+    });
+    const costOf = new Map(costs.map((r) => [r.batchId, r._sum.value]));
     const samples = await this.latestSamples(db, tenantId, batchIds);
     const daysOf = new Map(days.map((r) => [r.batchId, r._sum]));
     const adjustedOf = new Map(adjusted.map((r) => [r.batchId, r._sum]));
@@ -76,6 +82,8 @@ export class BatchKpiRepository {
               toDecimal(d?.feedKg?.toFixed() ?? 0).plus(toDecimal(a?.feedKg?.toFixed() ?? 0)),
               3,
             ),
+            // What went out has a negative value.
+            feedCost: toFixedString(toDecimal(costOf.get(id)?.toFixed() ?? 0).negated(), 2),
             ...(latestSample ? { latestSample } : {}),
           },
         ];
@@ -96,6 +104,31 @@ export class BatchKpiRepository {
        WHERE tenant_id = ${tenantId}::uuid AND batch_id = ANY(${[...batchIds]}::uuid[])
        ORDER BY batch_id, sample_date DESC, sync_seq DESC`;
     return new Map(rows.map(({ batchId, ...sample }) => [batchId, sample]));
+  }
+
+  /** All feed in the store of a farm; null when none was ever there. */
+  async feedOnHandKg(db: TxClient, tenantId: string, farmId: string): Promise<string | null> {
+    const stock = await db.stockBalance.aggregate({
+      where: { tenantId, farmId, item: { category: 'FEED' } },
+      _sum: { qtyOnHand: true },
+    });
+    return stock._sum.qtyOnHand?.toFixed(3) ?? null;
+  }
+
+  /**
+   * Take this before reading the totals of a write: a purchase may change the feed cost of a batch it does
+   * not lock, and the later of the two has to see both.
+   */
+  async lockFigures(db: TxClient, tenantId: string, batchIds: readonly string[]): Promise<void> {
+    await db.$queryRaw`
+      SELECT 1 FROM batch_kpi
+       WHERE tenant_id = ${tenantId}::uuid AND batch_id = ANY(${[...batchIds]}::uuid[])
+       ORDER BY batch_id FOR UPDATE`;
+  }
+
+  /** Only the cost: nothing else of the batch changed, and its row may not be locked. */
+  async saveCost(db: TxClient, tenantId: string, batchId: string, costToDate: string): Promise<void> {
+    await db.batchKpi.updateMany({ where: { tenantId, batchId }, data: { costToDate } });
   }
 
   async removals(db: TxClient, tenantId: string, batchId: string): Promise<Removal[]> {
@@ -160,8 +193,10 @@ export class BatchKpiRepository {
   /** Stores the figures as of the last write, for sync and reports. */
   async save(db: TxClient, tenantId: string, batchId: string, kpis: BatchKpis): Promise<void> {
     const column = (date: string): Date => new Date(`${date}T00:00:00Z`);
+    // The feed cost is read from the stock movements.
+    const { feedCost: _, ...figures } = kpis;
     const row = {
-      ...kpis,
+      ...figures,
       asOf: column(kpis.asOf),
       latestSampleDate: kpis.latestSampleDate && column(kpis.latestSampleDate),
     };

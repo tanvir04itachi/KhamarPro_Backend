@@ -1,6 +1,6 @@
 import { type PaymentMethod, type PaymentStatus, type QtyUnit, type StockUnit } from '@prisma/client';
 
-import { landedUnitCosts, PACK_UNITS, toStockUnit, wavgAfterPurchase } from '../../../shared/calculations';
+import { landedUnitCosts, PACK_UNITS, toStockUnit } from '../../../shared/calculations';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { LocalDate, sum, toDecimal, toFixedString } from '../../../shared/money';
 
@@ -172,26 +172,4 @@ export function stockOfLines(
       unitCost: toFixedString(cost, 6),
     };
   });
-}
-
-export interface Balance {
-  readonly qtyOnHand: string;
-  readonly avgCost: string;
-  readonly value: string;
-}
-
-/** Stock after goods came in. The value is exact; the average cost comes from it (WAVG, FR-INV-08). */
-export function afterReceipt(balance: Balance, stock: LineStock): Balance {
-  const onHand = toDecimal(balance.qtyOnHand);
-  const avgCost = wavgAfterPurchase({
-    qtyOnHand: onHand,
-    avgCost: onHand.greaterThan(0) ? toDecimal(balance.value).dividedBy(onHand) : 0,
-    qtyIn: stock.qtyBase,
-    unitCostIn: toDecimal(stock.value).dividedBy(toDecimal(stock.qtyBase)),
-  });
-  return {
-    qtyOnHand: toFixedString(onHand.plus(toDecimal(stock.qtyBase)), 3),
-    avgCost: toFixedString(avgCost, 6),
-    value: toFixedString(toDecimal(balance.value).plus(toDecimal(stock.value)), 2),
-  };
 }

@@ -33,7 +33,7 @@ export interface KpiInput {
   /** From the latest weight sample; null before the first. */
   readonly latestAvgWeightKg: string | null;
   readonly latestSampleDate: LocalDate | null;
-  readonly costToDate: string;
+  readonly placementCost: string;
   readonly template: {
     readonly curves: readonly {
       readonly day: number;
@@ -73,6 +73,8 @@ export interface BatchKpis {
   /** Fish: specific growth rate, % per day over the same time. */
   readonly sgr: string | null;
   readonly biomassKg: string | null;
+  readonly feedCost: string;
+  /** Placement and feed; expenses add theirs later. */
   readonly costToDate: string;
 }
 
@@ -153,6 +155,7 @@ export function computeKpis(input: KpiInput): BatchKpis {
     dailyGainG: gain && toFixedString(gain, 2),
     sgr: growthRate && toFixedString(growthRate, 2),
     biomassKg: weight === null ? null : toFixedString(biomassKg(left, toDecimal(weight)), 3),
-    costToDate: toFixedString(input.costToDate, 2),
+    feedCost: toFixedString(totals.feedCost, 2),
+    costToDate: toFixedString(toDecimal(input.placementCost).plus(toDecimal(totals.feedCost)), 2),
   };
 }

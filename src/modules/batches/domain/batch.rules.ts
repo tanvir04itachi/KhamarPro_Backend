@@ -9,6 +9,8 @@ export interface BatchTotals {
   readonly sold: number;
   /** Fixed to 3 decimals. */
   readonly feedKg: string;
+  /** Of the feed that came out of the stock (B21). */
+  readonly feedCost: string;
   /** The latest weighing (B19). */
   readonly latestSample?: { readonly sampleDate: string; readonly avgWeightKg: string };
 }

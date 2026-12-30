@@ -112,10 +112,13 @@ export class BatchesRepository {
     return b?.deletedAt ? null : b;
   }
 
-  /** The live batch, locked: every change to its population goes through this lock. */
+  /**
+   * The live batch, locked: every change to its population goes through this lock. Rows that only name the
+   * batch can still be added: a purchase that covers its feed must not wait for it (deadlock).
+   */
   async getForUpdate(db: TxClient, tenantId: string, id: string): Promise<BatchRow | null> {
     await db.$queryRaw`
-      SELECT 1 FROM batch WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;
+      SELECT 1 FROM batch WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR NO KEY UPDATE`;
     return this.find(db, tenantId, id);
   }
 

@@ -60,13 +60,22 @@ export class StockItemResponse {
   @ApiProperty({ enum: StockUnit }) readonly unit!: StockUnit;
   @ApiProperty({ type: String, nullable: true }) readonly packSizeKg!: string | null;
   @ApiProperty({ type: Number, nullable: true }) readonly dosesPerVial!: number | null;
-  @ApiProperty({ example: '280.000' }) readonly qtyOnHand!: string;
+  @ApiProperty({ example: '280.000', description: 'Negative: more was used than bought (BR-03)' })
+  readonly qtyOnHand!: string;
   @ApiProperty({ example: '55.000000', description: 'Weighted average; needs finance.view' })
   @FinanceField()
   readonly avgCost!: string;
   @ApiProperty({ example: '15400.00' }) @FinanceField() readonly value!: string;
   @ApiProperty({ type: String, nullable: true, description: 'Earliest expiry of what is in stock' })
   readonly nextExpiry!: string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '2.8',
+    description: 'At the use of the running batches; null: not eaten in their last 3 recorded days',
+  })
+  readonly daysRemaining!: string | null;
+  @ApiProperty() readonly low!: boolean;
 }
 
 export class FeedStockResponse {
@@ -127,6 +136,7 @@ export class MovementResponse {
   @ApiProperty({ example: 'PURCHASE' }) readonly refType!: string;
   @ApiProperty({ format: 'uuid' }) readonly refId!: string;
   @ApiProperty({ type: String, format: 'uuid', nullable: true }) readonly batchId!: string | null;
+  @ApiProperty({ format: 'uuid' }) readonly createdBy!: string;
   @ApiProperty({ example: '2026-12-02' }) readonly movedOn!: string;
   @ApiProperty({ type: String, nullable: true }) readonly reason!: string | null;
   @ApiProperty() readonly createdAt!: string;

@@ -11,7 +11,7 @@ import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { FarmDirectoryService } from '../../farms';
 import { SupplierDirectoryService } from '../../suppliers';
 import { farmsOf } from '../domain/farms-of';
-import { afterReceipt, stockOfLines, toPurchaseData } from '../domain/purchase.rules';
+import { stockOfLines, toPurchaseData } from '../domain/purchase.rules';
 import {
   type CreatePurchaseDto,
   type ListPurchasesQuery,
@@ -21,6 +21,7 @@ import {
 import { ItemsRepository } from '../repositories/items.repository';
 import { type PurchaseRow, PurchasesRepository } from '../repositories/purchases.repository';
 import { StockRepository } from '../repositories/stock.repository';
+import { StockAccountsService } from './stock-accounts.service';
 
 /** Bills of suppliers; saving one fills the stock (FR-INV-02, -13; wireframes M-48, W-26). */
 @Injectable()
@@ -30,6 +31,7 @@ export class PurchasesService {
     private readonly purchases: PurchasesRepository,
     private readonly items: ItemsRepository,
     private readonly stock: StockRepository,
+    private readonly accounts: StockAccountsService,
     private readonly farms: FarmDirectoryService,
     private readonly suppliers: SupplierDirectoryService,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -80,31 +82,32 @@ export class PurchasesService {
         const lineIds = data.lines.map(() => uuid7(now.getTime()));
         const by = { tenantId, createdBy: ctx.userId, createdAt: now };
         await this.purchases.create(tx, { ...by, id, data, lineIds, stock });
-
-        const balances = await this.stock.lockBalances(tx, tenantId, farmId, itemIds);
-        for (const [i, line] of data.lines.entries()) {
-          const [received, balance] = [stock[i], balances.get(line.itemId)];
-          const purchaseLineId = lineIds[i];
-          if (!received || !balance || !purchaseLineId) throw new Error('A purchase line lost its stock');
-          await this.stock.receive(tx, {
-            ...by,
-            id: uuid7(now.getTime()),
-            movementId: uuid7(now.getTime()),
-            type: 'PURCHASE',
-            farmId,
-            itemId: line.itemId,
-            purchaseLineId,
-            qty: received.qtyBase,
-            unitCost: received.unitCost,
-            value: received.value,
-            expiryDate: line.expiryDate,
-            receivedOn: data.purchaseDate,
-            refType: 'PURCHASE',
-            refId: id,
-          });
-          balances.set(line.itemId, afterReceipt(balance, received));
-        }
-        for (const [itemId, balance] of balances) await this.stock.saveBalance(tx, farmId, itemId, balance);
+        await this.accounts.change(tx, { ...by, farmId, itemIds }, async (accounts) => {
+          for (const [i, line] of data.lines.entries()) {
+            const [received, account, purchaseLineId] = [stock[i], accounts.get(line.itemId), lineIds[i]];
+            if (!received || !account || !purchaseLineId) throw new Error('A purchase line lost its stock');
+            const lot = { id: uuid7(now.getTime()), qty: received.qtyBase, unitCost: received.unitCost };
+            await this.stock.addLot(tx, {
+              ...lot,
+              tenantId,
+              farmId,
+              itemId: line.itemId,
+              purchaseLineId,
+              expiryDate: line.expiryDate,
+              receivedOn: data.purchaseDate,
+              createdAt: now,
+            });
+            const purpose = {
+              type: 'PURCHASE',
+              refType: 'PURCHASE',
+              refId: id,
+              batchId: null,
+              movedOn: data.purchaseDate,
+              reason: null,
+            } as const;
+            account.receive(purpose, { ...lot, value: received.value });
+          }
+        });
         return purchaseView(await this.saved(tx, tenantId, id));
       }),
     );

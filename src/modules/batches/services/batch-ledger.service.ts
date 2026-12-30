@@ -48,6 +48,7 @@ export class BatchLedgerService {
    * new figures. A closed batch must stay empty (BR-02).
    */
   async settle(tx: TxClient, tenantId: string, batch: BatchRow): Promise<BatchKpis> {
+    await this.repository.lockFigures(tx, tenantId, [batch.id]);
     const totals = (await this.repository.totals(tx, tenantId, [batch.id])).get(batch.id);
     // Before the figures: the formulas refuse a negative population.
     if (totals) assertTotals(totals, unitsLeft(batch.data.initialQty, totals));
@@ -59,6 +60,19 @@ export class BatchLedgerService {
     }
     await this.repository.save(tx, tenantId, batch.id, kpis);
     return kpis;
+  }
+
+  /** After feed of these batches got another cost, because the goods arrived later. */
+  async costsChanged(tx: TxClient, tenantId: string, batchIds: readonly string[]): Promise<void> {
+    if (batchIds.length === 0) return;
+    await this.repository.lockFigures(tx, tenantId, batchIds);
+    const totals = await this.repository.totals(tx, tenantId, batchIds);
+    for (const id of batchIds) {
+      const batch = await this.batches.find(tx, tenantId, id);
+      if (!batch) continue;
+      const { costToDate } = this.kpis.compute(batch, totals.get(id));
+      await this.repository.saveCost(tx, tenantId, id, costToDate);
+    }
   }
 
   /** What the daily records took out of a batch. */

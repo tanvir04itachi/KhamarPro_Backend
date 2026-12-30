@@ -2,9 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { type RequestContext, toDbContext } from '../../../common/auth';
 import { TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
-import { placementCost } from '../../../shared/calculations';
+import { FEED_DAYS_WINDOW, feedDaysRemaining, placementCost } from '../../../shared/calculations';
 import { DomainError } from '../../../shared/errors/domain-error';
-import { dhakaDate, LocalDate, toFixedString } from '../../../shared/money';
+import { dhakaDate, LocalDate, sum, toFixedString } from '../../../shared/money';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { type BatchTotals } from '../domain/batch.rules';
 import { type BatchKpis, computeKpis } from '../domain/batch-kpis';
@@ -29,8 +29,21 @@ export class BatchKpiService {
       const batch = await this.batches.find(tx, tenantId, batchId);
       if (!batch) throw new DomainError('NOT_FOUND');
       const totals = await this.repository.totals(tx, tenantId, [batchId]);
-      return kpiView(this.compute(batch, totals.get(batchId)));
+      const days = batch.status === 'ACTIVE' ? await this.feedDays(tx, tenantId, batch.farmId) : null;
+      return kpiView(this.compute(batch, totals.get(batchId)), days);
     });
+  }
+
+  /**
+   * How long the feed in store lasts for all batches of the farm together: they eat from the same store.
+   * Only when asked for one batch; a device works it out itself (SyncProtocol §7).
+   */
+  private async feedDays(tx: TxClient, tenantId: string, farmId: string): Promise<string | null> {
+    const onHand = await this.repository.feedOnHandKg(tx, tenantId, farmId);
+    if (onHand === null) return null;
+    const daily = await this.batches.dailyFeedKg(tx, tenantId, farmId, FEED_DAYS_WINDOW);
+    const days = feedDaysRemaining(onHand.startsWith('-') ? 0 : onHand, [sum(daily)]);
+    return days && toFixedString(days, 1);
   }
 
   /** Figures of several batches at once, so a list makes one query for them. */
@@ -50,6 +63,7 @@ export class BatchKpiService {
 
   /** Recomputes and stores the figures after a write, in the same transaction. */
   async refresh(tx: TxClient, tenantId: string, batch: BatchRow): Promise<BatchKpis> {
+    await this.repository.lockFigures(tx, tenantId, [batch.id]);
     const totals = await this.repository.totals(tx, tenantId, [batch.id]);
     const kpis = this.compute(batch, totals.get(batch.id));
     await this.repository.save(tx, tenantId, batch.id, kpis);
@@ -66,31 +80,35 @@ export class BatchKpiService {
       asOf: dhakaDate(batch.closedAt ?? this.clock.now()),
       closed: batch.status === 'CLOSED',
       initialQty: data.initialQty,
-      totals: totals ?? { mortality: 0, culls: 0, lost: 0, sold: 0, feedKg: '0.000' },
-      // Sales and later costs are not recorded yet.
+      totals: totals ?? { mortality: 0, culls: 0, lost: 0, sold: 0, feedKg: '0.000', feedCost: '0.00' },
+      // Sales are not recorded yet.
       soldWeightKg: '0',
       initialAvgWeightKg: data.initialAvgWeightKg,
       latestAvgWeightKg: sample?.avgWeightKg ?? null,
       latestSampleDate: sample ? LocalDate.parse(sample.sampleDate) : null,
-      costToDate: toFixedString(
-        placementCost(
-          data.initialQty,
-          data.unitCost,
-          data.extraCosts.map((c) => c.amount),
-        ),
-        2,
-      ),
+      placementCost: placementCostOf(data),
       template: batch.template,
     });
   }
 }
 
-export function kpiView(kpis: BatchKpis): BatchKpiResponse {
-  const { costToDate, ...figures } = kpis;
+export const placementCostOf = (data: BatchRow['data']): string =>
+  toFixedString(
+    placementCost(
+      data.initialQty,
+      data.unitCost,
+      data.extraCosts.map((c) => c.amount),
+    ),
+    2,
+  );
+
+export function kpiView(kpis: BatchKpis, feedDaysRemaining: string | null = null): BatchKpiResponse {
+  const { costToDate, feedCost, ...figures } = kpis;
   const finance = Object.assign(new BatchFinanceKpis(), {
     costToDate,
+    feedCost,
     projectedProfit: null,
     breakEvenPricePerKg: null,
   });
-  return Object.assign(new BatchKpiResponse(), figures, { feedDaysRemaining: null, finance });
+  return Object.assign(new BatchKpiResponse(), figures, { feedDaysRemaining, finance });
 }

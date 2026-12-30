@@ -6,26 +6,35 @@ import { FarmsModule } from '../farms';
 import { SuppliersModule } from '../suppliers';
 import { SyncModule } from '../sync';
 import { InventoryController } from './controllers/inventory.controller';
+import { AdjustmentsRepository } from './repositories/adjustments.repository';
 import { ItemsRepository } from './repositories/items.repository';
 import { PurchasesRepository } from './repositories/purchases.repository';
 import { StockRepository } from './repositories/stock.repository';
+import { AdjustmentsService } from './services/adjustments.service';
+import { FeedStockService } from './services/feed-stock.service';
 import { ItemsService } from './services/items.service';
 import { PurchasesService } from './services/purchases.service';
+import { StockAccountsService } from './services/stock-accounts.service';
 import { StockService } from './services/stock.service';
 import { InventorySyncHandler } from './sync/inventory.sync-handler';
 
-/** Items, purchases and stock (B20; DetailedFolderArchitecture: inventory/). */
+/** Items, purchases and stock (B20), consumption, costing and adjustments (B21; DetailedFolderArchitecture: inventory/). */
 @Module({
   imports: [BatchesModule, CatalogModule, FarmsModule, SuppliersModule, SyncModule],
   controllers: [InventoryController],
   providers: [
+    AdjustmentsRepository,
     ItemsRepository,
     PurchasesRepository,
     StockRepository,
+    AdjustmentsService,
+    FeedStockService,
     ItemsService,
     PurchasesService,
+    StockAccountsService,
     StockService,
     InventorySyncHandler,
   ],
+  exports: [FeedStockService],
 })
 export class InventoryModule {}

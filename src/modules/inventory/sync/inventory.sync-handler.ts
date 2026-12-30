@@ -6,25 +6,32 @@ import { validateDto } from '../../../common/validation/validate-dto';
 import { FarmDirectoryService } from '../../farms';
 import { assertParentPlace, type FeedChange, type FeedRange, idIn, SyncRegistryService } from '../../sync';
 import { farmsOf } from '../domain/farms-of';
+import { CreateAdjustmentDto } from '../dto/adjustment.dto';
 import { CreateItemDto, UpdateItemDto } from '../dto/item.dto';
 import { CreatePurchaseDto } from '../dto/purchase.dto';
 import { BalanceResponse, LotResponse, MovementResponse } from '../dto/stock.dto';
+import { AdjustmentsRepository } from '../repositories/adjustments.repository';
 import { ItemsRepository } from '../repositories/items.repository';
 import { PurchasesRepository } from '../repositories/purchases.repository';
 import { type Change, StockRepository } from '../repositories/stock.repository';
+import { AdjustmentsService, adjustmentView } from '../services/adjustments.service';
+import { FeedStockService } from '../services/feed-stock.service';
 import { ItemsService, itemView } from '../services/items.service';
 import { PurchasesService, purchaseView } from '../services/purchases.service';
 
-/** Items and purchases go both ways; lots, movements and balances only come down (SyncProtocol §3). */
+/** Items, purchases and adjustments go both ways; lots, movements and balances only come down (SyncProtocol §3). */
 @Injectable()
 export class InventorySyncHandler implements OnModuleInit {
   constructor(
     private readonly registry: SyncRegistryService,
     private readonly items: ItemsService,
     private readonly purchases: PurchasesService,
+    private readonly adjustments: AdjustmentsService,
+    private readonly feedStock: FeedStockService,
     private readonly farms: FarmDirectoryService,
     private readonly itemRows: ItemsRepository,
     private readonly purchaseRows: PurchasesRepository,
+    private readonly adjustmentRows: AdjustmentsRepository,
     private readonly stock: StockRepository,
   ) {}
 
@@ -84,6 +91,31 @@ export class InventorySyncHandler implements OnModuleInit {
           seq,
           version: purchase.version,
           row: purchaseView(purchase),
+        })),
+    });
+    this.registry.registerHandler({
+      entity: 'stock_adjustment',
+      table: 'stock_adjustment',
+      create: {
+        capability: 'stock.manage',
+        returnsRow: false,
+        assertParent: async (ctx, payload) => {
+          assertParentPlace(ctx, 'farmId', await this.farms.farmPlace(ctx, idIn(payload, 'farmId')));
+          await this.feedStock.assertArrived(ctx, [idIn(payload, 'itemId')]);
+        },
+        save: (ctx, id, payload) =>
+          this.adjustments.create(ctx, validateDto(CreateAdjustmentDto, { ...payload, id })),
+      },
+    });
+    this.registry.registerFeed({
+      entity: 'stock_adjustment',
+      capability: 'stock.view',
+      changes: async (tx, ctx, range) =>
+        (await this.adjustmentRows.changes(tx, range, farmsOf(ctx))).map(({ seq, adjustment }) => ({
+          id: adjustment.id,
+          seq,
+          version: adjustment.version,
+          row: adjustmentView(adjustment),
         })),
     });
     this.feed('stock_lot', LotResponse, (tx, range, farms) => this.stock.lotChanges(tx, range, farms));
