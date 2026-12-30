@@ -6,6 +6,7 @@ import { FarmsModule } from '../farms';
 import { SuppliersModule } from '../suppliers';
 import { SyncModule } from '../sync';
 import { BatchesController } from './controllers/batches.controller';
+import { KpiRefreshProcessor } from './processors/kpi-refresh.processor';
 import { BatchKpiRepository } from './repositories/batch-kpi.repository';
 import { BatchesRepository } from './repositories/batches.repository';
 import { BatchClosingService } from './services/batch-closing.service';
@@ -28,6 +29,7 @@ import { BatchSyncHandler } from './sync/batch.sync-handler';
     BatchDirectoryService,
     BatchLedgerService,
     BatchSyncHandler,
+    KpiRefreshProcessor,
     { provide: BATCH_SCOPE_PORT, useExisting: BatchDirectoryService },
   ],
   exports: [BATCH_SCOPE_PORT, BatchLedgerService],

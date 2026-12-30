@@ -1,7 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { type RequestContext, toDbContext } from '../../../common/auth';
-import { TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
+import { tenantJobDb, TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
+import { OutboxService } from '../../../infrastructure/queue';
 import { FEED_DAYS_WINDOW, feedDaysRemaining, placementCost } from '../../../shared/calculations';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { dhakaDate, LocalDate, sum, toFixedString } from '../../../shared/money';
@@ -12,6 +13,9 @@ import { BatchFinanceKpis, BatchKpiResponse } from '../dto/batch-kpi.response';
 import { BatchKpiRepository } from '../repositories/batch-kpi.repository';
 import { type BatchRow, BatchesRepository } from '../repositories/batches.repository';
 
+/** Changes of a batch within this time make one refresh job. */
+const REFRESH_DELAY_MS = 10_000;
+
 /** The figures of a batch (FR-BAT-08; wireframes M-32, W-16). */
 @Injectable()
 export class BatchKpiService {
@@ -19,6 +23,7 @@ export class BatchKpiService {
     private readonly db: TenantPrismaService,
     private readonly batches: BatchesRepository,
     private readonly repository: BatchKpiRepository,
+    private readonly outbox: OutboxService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -66,8 +71,42 @@ export class BatchKpiService {
     await this.repository.lockFigures(tx, tenantId, [batch.id]);
     const totals = await this.repository.totals(tx, tenantId, [batch.id]);
     const kpis = this.compute(batch, totals.get(batch.id));
-    await this.repository.save(tx, tenantId, batch.id, kpis);
+    await this.store(tx, tenantId, batch.id, kpis);
     return kpis;
+  }
+
+  /** Stores figures that were computed under the lock of `lockFigures`. */
+  async store(tx: TxClient, tenantId: string, batchId: string, kpis: BatchKpis): Promise<void> {
+    await this.repository.save(tx, tenantId, batchId, kpis);
+    await this.requestRefresh(tx, tenantId, batchId);
+  }
+
+  /** Has the figures computed once more after the transaction, together with other changes of these seconds. */
+  async requestRefresh(tx: TxClient, tenantId: string, batchId: string): Promise<void> {
+    await this.outbox.enqueue(
+      tx,
+      'kpi-refresh',
+      { tenantId, batchId },
+      { jobId: `kpi:${batchId}`, delayMs: REFRESH_DELAY_MS },
+    );
+  }
+
+  /**
+   * The `kpi-refresh` job. Writes only what differs, so the devices do not get the same row twice. The
+   * lock comes first: whoever changes the batch takes it before storing the figures, so the batch read
+   * after it is the latest, or its writer stores newer figures next.
+   */
+  async refreshStored(tenantId: string, batchId: string): Promise<void> {
+    await this.db.run(tenantJobDb(tenantId), async (tx) => {
+      await this.repository.lockFigures(tx, tenantId, [batchId]);
+      const batch = await this.batches.find(tx, tenantId, batchId);
+      if (!batch) return;
+      const totals = await this.repository.totals(tx, tenantId, [batchId]);
+      const kpis = this.compute(batch, totals.get(batchId));
+      if (await this.repository.differs(tx, tenantId, batchId, kpis)) {
+        await this.repository.save(tx, tenantId, batchId, kpis);
+      }
+    });
   }
 
   /** The age stops on the closing day. */

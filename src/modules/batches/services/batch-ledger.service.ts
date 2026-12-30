@@ -58,7 +58,7 @@ export class BatchLedgerService {
         { field: 'population', issue: 'notAccountedFor', remaining: kpis.population },
       ]);
     }
-    await this.repository.save(tx, tenantId, batch.id, kpis);
+    await this.kpis.store(tx, tenantId, batch.id, kpis);
     return kpis;
   }
 
@@ -72,6 +72,7 @@ export class BatchLedgerService {
       if (!batch) continue;
       const { costToDate } = this.kpis.compute(batch, totals.get(id));
       await this.repository.saveCost(tx, tenantId, id, costToDate);
+      await this.kpis.requestRefresh(tx, tenantId, id);
     }
   }
 
