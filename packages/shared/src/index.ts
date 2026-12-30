@@ -50,6 +50,7 @@ export {
   MovementType,
   CostingMethod,
   HealthEventType,
+  HealthRoute,
   TaskStatus,
   ProductType,
   PricingUnit,

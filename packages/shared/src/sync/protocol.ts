@@ -19,7 +19,7 @@ export type SyncOpType = keyof typeof SyncOpType;
 export const SyncOpStatus = values('APPLIED', 'DUPLICATE', 'MERGED', 'CONFLICT_FLAGGED', 'REJECTED');
 export type SyncOpStatus = keyof typeof SyncOpStatus;
 
-export const SyncMergeClass = values('LWW_FIELD', 'APPEND', 'DAILY_MERGE', 'SERVER');
+export const SyncMergeClass = values('LWW_FIELD', 'APPEND', 'DAILY_MERGE', 'STATE', 'SERVER');
 export type SyncMergeClass = keyof typeof SyncMergeClass;
 
 /** Records the sync carries so far, with their merge class. SERVER ones only come down. */
@@ -36,6 +36,10 @@ export const SYNC_ENTITIES = Object.freeze({
   mortality_detail: 'APPEND',
   power_outage: 'LWW_FIELD',
   sample: 'APPEND',
+  /** Only added; cancelled online. */
+  health_event: 'APPEND',
+  /** Made by the server; a device completes, moves or skips it with an ACTION. */
+  schedule_task: 'STATE',
   supplier: 'LWW_FIELD',
   inventory_item: 'LWW_FIELD',
   purchase: 'APPEND',
