@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.14 (30 Dec 2026) — `modules/sampling/` as built in B19; `record-date.ts` in the batches module (1.13 (29 Dec 2026) — `modules/sync/` and the `sync/` folders of farms, batches and daily records as built in B18; `validate-dto.ts` (1.12 (29 Dec 2026) — `infrastructure/storage/` and `modules/media/` as built in B17 (1.11 (28 Dec 2026) — power outages in `modules/daily-records/`; `batch-presence.ts` in the batches module (B16) (1.10 (28 Dec 2026) — `modules/daily-records/` and the batches public API as built in B15; `common/auth/assert-place.ts` (1.9 (28 Dec 2026) — batches module as built in B14 (1.8 (28 Dec 2026) — `prisma/seed/` and `modules/catalog/` as built in B13 (1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`)))))))))))) |
+| Version | 1.15 (30 Dec 2026) — `modules/inventory/` as built in B20; suppliers are a module of their own (1.14 (30 Dec 2026) — `modules/sampling/` as built in B19; `record-date.ts` in the batches module (1.13 (29 Dec 2026) — `modules/sync/` and the `sync/` folders of farms, batches and daily records as built in B18; `validate-dto.ts` (1.12 (29 Dec 2026) — `infrastructure/storage/` and `modules/media/` as built in B17 (1.11 (28 Dec 2026) — power outages in `modules/daily-records/`; `batch-presence.ts` in the batches module (B16) (1.10 (28 Dec 2026) — `modules/daily-records/` and the batches public API as built in B15; `common/auth/assert-place.ts` (1.9 (28 Dec 2026) — batches module as built in B14 (1.8 (28 Dec 2026) — `prisma/seed/` and `modules/catalog/` as built in B13 (1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`))))))))))))) |
 | Repo | `khamarpro-backend` |
 | Related | `KhamarProBackendArchitecture.md`, `CodingStandards.md` |
 
@@ -374,10 +374,11 @@ modules/
 ├── sampling/          # B19: samples, growth curve, sync handler
 ├── water/             # R1.0
 ├── eggs/              # R1.0
-├── inventory/         # items, lots, movements, purchases, adjustments, transfers, feed mixes, costing
+├── inventory/         # B20: items, purchases, lots, movements, stock, sync handler; later adjustments, transfers, feed mixes, costing
+├── suppliers/         # B20: suppliers; apart from finance because batches and inventory need them
 ├── health/            # schedules, tasks, health events, withdrawal, consultations (R1.0), hints (R1.0)
 ├── sales/             # sales, preflight, buyers, payments, memos, price notes
-├── finance/           # expenses, suppliers, ledgers, allocation, profit, cash book, workers, loans
+├── finance/           # expenses, ledgers, allocation, profit, cash book, workers, loans
 ├── contracts/         # R1.0 settlement; R1.0 portal controllers under contract-portal/
 ├── dealer/            # dealer profile, links, portfolio, ledger, disputes, seats, collections, broadcasts
 ├── dealer-accounts/   # farmer-side dealer ledger views and disputes
@@ -404,7 +405,7 @@ modules/
 │   └── runners/       # one file per report code
 ├── traceability/      # R1.0 trace codes, public trace, compliance register (R1.0)
 ├── billing/           # plans, subscriptions, entitlements, checkout, webhooks, invoices, partner codes
-├── sync/              # B18: push, pull, status; SyncRegistryService: modules register how their entity is written and read; field merge, op log, conflict log. Handlers: farms/sync, batches/sync, daily-records/sync, sampling/sync
+├── sync/              # B18: push, pull, status; SyncRegistryService: modules register how their entity is written and read; field merge, op log, conflict log. Handlers: farms/sync, batches/sync, daily-records/sync, sampling/sync, suppliers/sync, inventory/sync
 ├── media/             # B17: resumable upload, checks, thumbnails, links; MediaDirectoryService: modules register who sees the files of a purpose
 ├── imports/           # R1.0 xlsx import + opening balances (MVP)
 ├── audit/             # audit writer, viewer

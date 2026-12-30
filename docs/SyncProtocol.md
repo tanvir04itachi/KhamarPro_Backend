@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | Sync protocol v1 / Doc 1.3 (30 Dec 2026) — §14.1 weight samples sync (B19). The protocol version stays 1 (Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026)))) |
+| Version | Sync protocol v1 / Doc 1.4 (30 Dec 2026) — §3 and §14.1 suppliers, items, purchases and stock (B20). The protocol version stays 1 (Sync protocol v1 / Doc 1.3 (30 Dec 2026) — §14.1 weight samples sync (B19). The protocol version stays 1 (Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026))))) |
 | Source | SRS FR-SYN-01–08, §10.3, NFR-PRF-03, NFR-PRF-07, NFR-PRF-09, NFR-SEC-10 |
 | Implemented by | Backend `sync` module; Mobile `core/sync` |
 
@@ -58,6 +58,7 @@
 | `health_event` | ↕ | APPEND | |
 | `schedule_task` | ↕ | STATE | Status transitions only |
 | `inventory_item` | ↕ | LWW-FIELD | |
+| `stock_balance` | ↓ | SERVER | Stock of an item on a farm |
 | `stock_lot` | ↓ | SERVER | Server creates from purchases; device mirrors |
 | `stock_movement` | ↕ | APPEND-FIN | Never overwritten |
 | `purchase` | ↕ | APPEND-FIN | |
@@ -347,10 +348,13 @@ Where this section is more exact than the sections above, it describes the runni
 | `mortality_detail` | INSERT | inside the entry | `entryId` in the payload. `serverVersion` is that of the entry |
 | `power_outage` | INSERT, UPDATE, UPSERT | yes | `farmId` in the payload |
 | `sample` | INSERT, UPSERT | yes | `batchId` in the payload. Only added, never changed. The row holds what was weighed; age, target and biomass are left to the device, because they follow the batch |
+| `supplier`, `inventory_item` | INSERT, UPSERT, UPDATE | yes | Merged field by field. Suppliers go to members with `supplier.view`, items to those with `stock.view` |
+| `purchase` | INSERT, UPSERT | yes | With its lines in the payload. Only added, never changed. Waits (`PARENT_MISSING`) for the farm, the supplier and the items. Pulled with `supplier.view` |
+| `stock_lot`, `stock_movement`, `stock_balance` | no | yes | Made by the server from the purchases. The id of a balance is `<itemId>:<farmId>` |
 | `batch_kpi` | no | yes | Server figures; the id is that of the batch |
 | `daily_record_day` | no | yes | The merged day; the id is `<batchId>:<recordDate>` |
 
-The other entities of §3 and §13 join with the step that builds them. Payload fields and checks are those of the REST request of the same record. An op or entity that is not supported is `VALIDATION_FAILED` with `notSupported`. The feed `itemId` is refused until inventory exists.
+The other entities of §3 and §13 join with the step that builds them. Payload fields and checks are those of the REST request of the same record. An op or entity that is not supported is `VALIDATION_FAILED` with `notSupported`. The feed `itemId` of a daily entry is refused until B21. Since B20 a batch waits for its `sourceSupplierId` as well.
 
 ### 14.2 Push results
 
