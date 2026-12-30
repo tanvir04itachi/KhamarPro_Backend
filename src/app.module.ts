@@ -24,8 +24,10 @@ import { CatalogModule } from './modules/catalog';
 import { DailyRecordsModule } from './modules/daily-records';
 import { FarmsModule } from './modules/farms';
 import { IdentityModule } from './modules/identity/identity.module';
+import { InventoryModule } from './modules/inventory';
 import { MediaModule } from './modules/media';
 import { SamplingModule } from './modules/sampling';
+import { SuppliersModule } from './modules/suppliers';
 import { SyncModule } from './modules/sync';
 import { TenancyModule } from './modules/tenancy';
 
@@ -52,8 +54,10 @@ export class AppModule {
         CatalogModule,
         DailyRecordsModule,
         FarmsModule,
+        InventoryModule,
         MediaModule,
         SamplingModule,
+        SuppliersModule,
         SyncModule,
         TenancyModule,
       ],
