@@ -20,6 +20,7 @@ export interface ItemRow {
   readonly id: string;
   readonly data: ItemData;
   readonly restricted: boolean;
+  readonly product: { readonly withdrawalDays: number | null; readonly withdrawalVerified: boolean } | null;
   /** Approved by an expert for the product; null when nobody has (FR-HLT-18). */
   readonly verifiedWithdrawalDays: number | null;
   readonly version: number;
@@ -44,6 +45,10 @@ const toRow = (i: Prisma.InventoryItemGetPayload<{ include: typeof WITH_PRODUCT 
     shelfLifeDays: i.shelfLifeDays,
   },
   restricted: i.product?.restricted ?? false,
+  product: i.product && {
+    withdrawalDays: i.product.withdrawalDays,
+    withdrawalVerified: i.product.withdrawalVerified,
+  },
   verifiedWithdrawalDays: i.product?.withdrawalVerified ? i.product.withdrawalDays : null,
   version: i.version,
   createdAt: i.createdAt,

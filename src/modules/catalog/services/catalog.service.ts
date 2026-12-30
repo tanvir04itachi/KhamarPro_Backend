@@ -114,10 +114,17 @@ export class CatalogService {
     }));
   }
 
-  /** The kind and name of one product, for records that name it. */
-  async product(id: string): Promise<{ readonly type: ItemCategory; readonly name: string } | null> {
+  /** One product, for records that name it. */
+  async product(id: string): Promise<{
+    readonly type: ItemCategory;
+    readonly name: string;
+    readonly withdrawalDays: number | null;
+    readonly withdrawalVerified: boolean;
+  } | null> {
     const p = await this.catalog.product(id);
-    return p && { type: p.type, name: p.name };
+    if (!p) return null;
+    const { type, name, withdrawalDays, withdrawalVerified } = p;
+    return { type, name, withdrawalDays, withdrawalVerified };
   }
 
   async units(): Promise<UnitConversionResponse[]> {

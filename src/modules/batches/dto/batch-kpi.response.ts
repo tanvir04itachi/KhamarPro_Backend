@@ -47,6 +47,8 @@ export class BatchKpiResponse {
   readonly dailyGainG!: string | null;
   @ApiProperty(text('3.85', 'Fish: growth in % per day since placement')) readonly sgr!: string | null;
   @ApiProperty(text('781.460')) readonly biomassKg!: string | null;
+  @ApiProperty(text('2026-12-17', 'The last day blocked by approved withdrawal data; may be past'))
+  readonly withdrawalBlockedUntil!: string | null;
   @ApiProperty(text('4.2', 'Of the feed in store, for all batches of the farm together'))
   readonly feedDaysRemaining!: string | null;
 

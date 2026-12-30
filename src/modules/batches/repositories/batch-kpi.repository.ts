@@ -29,6 +29,7 @@ function toColumns({ feedCost: _feed, healthCost: _health, ...figures }: BatchKp
     ...figures,
     asOf: column(figures.asOf),
     latestSampleDate: figures.latestSampleDate && column(figures.latestSampleDate),
+    withdrawalBlockedUntil: figures.withdrawalBlockedUntil && column(figures.withdrawalBlockedUntil),
   };
 }
 
@@ -84,6 +85,12 @@ export class BatchKpiRepository {
       return toFixedString(sum(own.map((c) => c._sum.value?.toFixed() ?? 0)).negated(), 2);
     };
     const samples = await this.latestSamples(db, tenantId, batchIds);
+    const withdrawals = await db.healthEvent.groupBy({
+      by: ['batchId'],
+      where: { ...where, cancelledAt: null, withdrawalVerified: true },
+      _max: { withdrawalUntil: true },
+    });
+    const blockedOf = new Map(withdrawals.map((r) => [r.batchId, r._max.withdrawalUntil]));
     const daysOf = new Map(days.map((r) => [r.batchId, r._sum]));
     const adjustedOf = new Map(adjusted.map((r) => [r.batchId, r._sum]));
     return new Map(
@@ -91,6 +98,7 @@ export class BatchKpiRepository {
         const d = daysOf.get(id);
         const a = adjustedOf.get(id);
         const latestSample = samples.get(id);
+        const blockedUntil = blockedOf.get(id);
         return [
           id,
           {
@@ -105,6 +113,7 @@ export class BatchKpiRepository {
             feedCost: costOf(id, false),
             healthCost: costOf(id, true),
             ...(latestSample ? { latestSample } : {}),
+            ...(blockedUntil ? { withdrawalBlockedUntil: blockedUntil.toISOString().slice(0, 10) } : {}),
           },
         ];
       }),

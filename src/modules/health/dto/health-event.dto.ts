@@ -201,6 +201,16 @@ export class HealthEventResponse {
   @ApiProperty(text('2.000')) readonly qty!: string | null;
   @ApiProperty({ enum: QtyUnit, nullable: true }) readonly qtyUnit!: QtyUnit | null;
   @ApiProperty({ type: Number, nullable: true }) readonly durationDays!: number | null;
+  @ApiProperty({ type: Number, nullable: true, example: 7, description: 'Null: not known, never zero' })
+  readonly withdrawalDays!: number | null;
+  @ApiProperty(text('2026-12-22', 'The last day on which nothing may be sold (FR-HLT-07)'))
+  readonly withdrawalUntil!: string | null;
+  @ApiProperty({
+    type: Boolean,
+    nullable: true,
+    description: 'Approved by an expert (FR-HLT-18); null when no withdrawal applies',
+  })
+  readonly withdrawalVerified!: boolean | null;
   @ApiProperty({ format: 'uuid' }) readonly administeredBy!: string;
   @ApiProperty({ type: String, nullable: true }) readonly negativeStockReason!: string | null;
   @ApiProperty({ type: String, nullable: true }) readonly notes!: string | null;

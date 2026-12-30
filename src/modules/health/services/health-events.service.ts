@@ -9,8 +9,9 @@ import { decodeCursor, type Page, pageLimit, toPage } from '../../../shared/pagi
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { BatchLedgerService, type BatchRow, writtenAt } from '../../batches';
 import { CatalogService } from '../../catalog';
-import { MedicineStockService } from '../../inventory';
+import { MedicineStockService, type StockItem, type TakenGoods } from '../../inventory';
 import { assertCompletes, assertGoodsFit } from '../domain/health-event.rules';
+import { type Withdrawal, withdrawalOf } from '../domain/withdrawal.rules';
 import {
   type CreateHealthEventDto,
   HealthEventDetailResponse,
@@ -116,6 +117,13 @@ export class HealthEventsService {
           throw invalid('administeredBy', 'notFound');
         }
         const goods = await this.takeGoods(tx, tenantId, batch, id, wanted, dto, ctx.userId, now);
+        const withdrawal = withdrawalOf({
+          eventDate: wanted.eventDate,
+          durationDays: wanted.durationDays,
+          category: goods?.category ?? product?.type ?? null,
+          labelDays: goods?.withdrawalDays ?? null,
+          product: goods?.product ?? product,
+        });
         const productName = wanted.productName ?? goods?.name ?? product?.name;
         if (productName === undefined) throw invalid('productName', 'required');
         await this.events.create(tx, {
@@ -124,6 +132,7 @@ export class HealthEventsService {
           batchId,
           data: {
             ...wanted,
+            ...withdrawal,
             administeredBy,
             productId: wanted.productId ?? goods?.productId ?? null,
             productName,
@@ -144,7 +153,7 @@ export class HealthEventsService {
           });
           await this.plan.extend(tx, tenantId, batch, now);
         }
-        if (goods) await this.ledger.settle(tx, tenantId, batch);
+        if (goods || withdrawal.withdrawalVerified) await this.ledger.settle(tx, tenantId, batch);
         return this.view(tx, tenantId, id);
       }),
     );
@@ -160,7 +169,7 @@ export class HealthEventsService {
       const event = await this.visible(tx, ctx, tenantId, eventId);
       if (event.cancelledAt) return this.view(tx, tenantId, eventId);
       this.ledger.assertRecordable(batch, now);
-      const { itemId, eventDate } = event.data;
+      const { itemId, eventDate, withdrawalVerified } = event.data;
       if (itemId) {
         const { farmId } = batch;
         const use = { tenantId, farmId, batchId, eventId, eventDate, itemId, userId: ctx.userId, now };
@@ -172,7 +181,7 @@ export class HealthEventsService {
         cancelledBy: ctx.userId,
         cancelReason: reason,
       });
-      if (itemId) await this.ledger.settle(tx, tenantId, batch);
+      if (itemId || withdrawalVerified) await this.ledger.settle(tx, tenantId, batch);
       return this.view(tx, tenantId, eventId);
     });
   }
@@ -200,13 +209,7 @@ export class HealthEventsService {
     dto: CreateHealthEventDto,
     userId: string,
     now: Date,
-  ): Promise<{
-    readonly name: string;
-    readonly productId: string | null;
-    readonly batchNo: string | null;
-    readonly expiryDate: string | null;
-    readonly short: boolean;
-  } | null> {
+  ): Promise<(StockItem & TakenGoods) | null> {
     const { itemId, qty, qtyUnit, lotId, eventDate } = wanted;
     if (!itemId || !qty || !qtyUnit) return null;
     const item = await this.medicine.item(tx, tenantId, itemId);
@@ -229,7 +232,7 @@ export class HealthEventsService {
       lotId,
       override: dto.negativeStockOverride?.reason ?? null,
     });
-    return { name: item.name, productId: item.productId, ...used };
+    return { ...item, ...used };
   }
 
   private async visible(
@@ -280,7 +283,10 @@ export class HealthEventsService {
 }
 
 /** What was sent; the rest is filled in from the item, its lot and the sender. */
-type Wanted = Omit<HealthEventData, 'productName' | 'administeredBy' | 'negativeStockReason'> & {
+type Wanted = Omit<
+  HealthEventData,
+  'productName' | 'administeredBy' | 'negativeStockReason' | keyof Withdrawal
+> & {
   readonly productName: string | null;
   readonly administeredBy: string | null;
 };
