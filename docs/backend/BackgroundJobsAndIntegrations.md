@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.3 (29 Dec 2026) — `media-process` is done inside `complete` since B17; `cleanup` also removes the chunks of abandoned uploads (1.2 (26 Dec 2026) — no Docker: Redis is the local Memurai (1.1, 26 Dec 2026: local build, no hosting: the free-tier settings apply to the local process; the external cron tick is deferred; 1.0, 12 Dec 2026)) |
+| Version | 1.4 (30 Dec 2026) — §1.1 and §2 queues, outbox, worker, scheduler and `cleanup` as built in B22 (1.3 (29 Dec 2026) — `media-process` is done inside `complete` since B17; `cleanup` also removes the chunks of abandoned uploads (1.2 (26 Dec 2026) — no Docker: Redis is the local Memurai (1.1, 26 Dec 2026: local build, no hosting: the free-tier settings apply to the local process; the external cron tick is deferred; 1.0, 12 Dec 2026))) |
 | Source | SRS §4.14, 4.18, 4.19, 4.25, FR-ADV-04/06, §10.1, §10.4, §10.6, NFR-AVL-05 |
 | Related | `KhamarProBackendArchitecture.md` §6, §10, §11 |
 
@@ -42,6 +42,17 @@ All queues use BullMQ on Redis. Defaults: `attempts: 5`, exponential backoff sta
 
 \* OTP SMS are sent **synchronously** from the auth request with a 5 s timeout and queued only on retry, so users aren't waiting on queue latency.
 
+### 1.1 As built (B22)
+- **Two queues exist:** `kpi-refresh` and `cleanup`. Every other queue is added to `src/jobs/queue-names.ts` by the step that needs it.
+- **`OutboxService.enqueue(tx, queue, payload, { jobId, delayMs })` is the only way to start a job.** It writes a `job_outbox` row in the transaction of the caller and never touches Redis, so the API works without Redis.
+- **`jobId` names the work** (table above) and is unique among the *unsent* jobs of a queue: a second request adds nothing until the first is sent. The time stays that of the first request (debounce). The id of the job in BullMQ is the id of the row, because BullMQ drops a repeated id for as long as it remembers the finished job.
+- **The relay** (`WorkerRunner`, worker role) looks for due jobs every second (instead of LISTEN/NOTIFY, which Prisma does not have) and marks a row as sent only once Redis has the job. Several workers do not get in each other's way (`SKIP LOCKED`).
+- **The row is deleted when the job is done.** After every reconnect and once a minute, sent rows are compared with Redis; what Redis has lost is queued again. A job can therefore run twice: **processors must be idempotent.**
+- **Failures:** 5 attempts, exponential from 10 s. After the last one the row stays with `failed_at` and the name or code of the error (never its text) for 30 days.
+- **A processor** is registered by its module (`JobRegistry`, in `processors/`). A job of one tenant runs in that tenant (`tenantJobDb`); only the relay, the scheduler and `cleanup` use the role `SYSTEM`.
+- **`kpi-refresh`** is requested with every change of the figures of a batch, 10 s later at most once. The write itself already stores the figures; the job computes them again and writes only what differs, so devices do not get the same row twice.
+- **Shutdown:** running jobs may finish for 10 s; the rest is taken up after the restart.
+
 ---
 
 ## 2. Scheduled Jobs (scheduler role, Asia/Dhaka)
@@ -53,7 +64,6 @@ All queues use BullMQ on Redis. Defaults: `attempts: 5`, exponential backoff sta
 
 | Cron (Dhaka) | Job | Purpose | SRS |
 |---|---|---|---|
-| `*/1 * * * *` | `outbox-relay` sweep | Safety net if LISTEN/NOTIFY missed | |
 | `*/15 * * * *` | `alert-eval: ESCALATION` | Critical unacknowledged > 2 h → escalate | FR-ALT-05 |
 | `0 */3 * * *` | `weather-fetch` | 72 h forecasts per grid cell with active farms | FR-ADV-04 |
 | `30 */3 * * *` | `heat-risk` | Compute forecast THI per farm → alerts | FR-RSK-01 |
@@ -72,6 +82,8 @@ All queues use BullMQ on Redis. Defaults: `attempts: 5`, exponential backoff sta
 | `30 3 * * *` | `cleanup` | Expire `sync_op_log` > 30 d, idempotency keys > 24 h, abandoned uploads (`media_upload.expires_at`) with their chunks, OTP > 1 d, `cron_run` > 30 d; prototype also `analytics_event` > 90 d, `notification` > 90 d, `exports/` files > 7 d (free-limit budget) | |
 | `0 4 * * *` | Expense allocation recompute for active batches | | FR-FIN-02 |
 | `0 5 1 * *` | SMS usage rollover | | FR-NOT-03 |
+
+**As built (B22).** Definitions are in `src/jobs/crons.ts`; each step adds its own. Only `cleanup` exists so far. The slot and the outbox row are written in one transaction. `cron_run.status` is `ENQUEUED`, then `DONE` or `FAILED`; a slot that came too late is `SKIPPED`. `cleanup` runs the tasks the modules registered with `CleanupService`; one failing task does not stop the others, and the job is then tried again. It deletes ops > 30 d, unfinished uploads 24 h after their last request, OTPs and recovery attempts > 1 d, failed jobs > 30 d and `cron_run` > 30 d, but never the latest slot of a job (a monthly job would run again). Idempotency keys, events, notifications and exports join with their tables. The relay is a loop of the worker, not a cron job.
 
 At launch the scheduler runs as a single replica; the `cron_run` unique key (not a Redis lock) prevents double-firing, so it survives Redis restarts. Jobs are idempotent anyway.
 

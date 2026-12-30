@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4 (27 Dec 2026) — §5: the tenant context is built by a guard (Nest runs guards before interceptors); the interceptor only puts it into AsyncLocalStorage (B10) (1.3 (26 Dec 2026) — no Docker: native PostgreSQL 18 and Memurai; tester-code login deferred with the hosted prototype (1.2, 26 Dec 2026: local build, no hosting: stack rows give the local setup first; hosting, CI/CD and IaC deferred (`GitWorkflow.md` A0); 1.1, 21 Dec 2026: Actions for deployment only; 1.0, SRS-aligned baseline, 15 Dec 2026)) |
+| Version | 1.5 (30 Dec 2026) — BullMQ 6; §6.2 the outbox as built in B22 (1.4 (27 Dec 2026) — §5: the tenant context is built by a guard (Nest runs guards before interceptors); the interceptor only puts it into AsyncLocalStorage (B10) (1.3 (26 Dec 2026) — no Docker: native PostgreSQL 18 and Memurai; tester-code login deferred with the hosted prototype (1.2, 26 Dec 2026: local build, no hosting: stack rows give the local setup first; hosting, CI/CD and IaC deferred (`GitWorkflow.md` A0); 1.1, 21 Dec 2026: Actions for deployment only; 1.0, SRS-aligned baseline, 15 Dec 2026))) |
 | Repo | `khamarpro-backend` |
 | Source | SRS v1.0 §5, §6, §7 and §10, including the consolidated ERP and SaaS scope |
 | Related | `DatabaseSchema.md`, `SecurityAndAccessControl.md`, `BackgroundJobsAndIntegrations.md`, `../APIEndpoint.md`, `../SyncProtocol.md` |
@@ -40,7 +40,7 @@ Why a modular monolith and not microservices: small team, one database with RLS,
 | Database | PostgreSQL 18, native on the developer's machine now; **Supabase Free** when hosting starts (same major version) | RLS, NUMERIC; accessed through the Supavisor pooler. Partitioning deferred to launch |
 | ORM | Prisma 6 | Schema + typed client; raw SQL migrations for RLS policies, partitions, triggers |
 | Decimal | `decimal.js` (Prisma `Decimal`) | No JS `number` for money/weight |
-| Cache / queue | Memurai (Redis 7 compatible, native Windows service) now (**Render Key Value Free**, 25 MB, no persistence, when hosted) + BullMQ 5 | Queues, rate-limit store, short-lived caches. Nothing that can't be rebuilt from Postgres |
+| Cache / queue | Memurai (Redis 7 compatible, native Windows service) now (**Render Key Value Free**, 25 MB, no persistence, when hosted) + BullMQ 6 | Queues, rate-limit store, short-lived caches. Nothing that can't be rebuilt from Postgres |
 | Object storage | `StoragePort` with drivers `local` (now: dev/test, disk), `supabase` (hosted prototype, **Supabase Storage Free**), `s3` (later) | Private buckets, short-lived signed URLs |
 | Validation | `class-validator` + `class-transformer` | DTOs; Swagger plugin generates OpenAPI |
 | Auth | `@nestjs/jwt`, `argon2` | JWT RS256 access (15 min) + opaque rotating refresh |
@@ -226,7 +226,7 @@ Services publish typed events after commit (`DomainEvents.publishAfterCommit`):
 
 ### 6.2 Transactional outbox
 
-To avoid "DB committed but job not enqueued", jobs are written to `job_outbox` in the same transaction and a relay (in the worker) moves them to BullMQ. Jobs are idempotent (NFR-AVL-05) using a deterministic `jobId` (e.g. `alert-eval:${batchId}:${date}`).
+To avoid "DB committed but job not enqueued", jobs are written to `job_outbox` in the same transaction and a relay (in the worker) moves them to BullMQ. Jobs are idempotent (NFR-AVL-05) using a deterministic `jobId` (e.g. `alert-eval:${batchId}:${date}`). As built in B22 a row is deleted only when its job is done, so nothing is lost when Redis comes back empty (`BackgroundJobsAndIntegrations.md` §1.1).
 
 Queues and schedules: `BackgroundJobsAndIntegrations.md`.
 

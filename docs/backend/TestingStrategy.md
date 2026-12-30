@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4 (29 Dec 2026) — the AC-04 sync test as built in B18 (1.3 (26 Dec 2026) — no Docker: integration tests create a throwaway database on the developer's native PostgreSQL 18 instead of Testcontainers; Redis tests use the local Memurai (1.2, 26 Dec 2026: tests are tracked on GitHub again (full source) but run only on the developer's machine; no hosted environment to test against (`GitWorkflow.md` A0, A4); 1.1, 21 Dec 2026: tests local only; 1.0, 12 Dec 2026)) |
+| Version | 1.5 (30 Dec 2026) — §5 queue tests as built in B22 (1.4 (29 Dec 2026) — the AC-04 sync test as built in B18 (1.3 (26 Dec 2026) — no Docker: integration tests create a throwaway database on the developer's native PostgreSQL 18 instead of Testcontainers; Redis tests use the local Memurai (1.2, 26 Dec 2026: tests are tracked on GitHub again (full source) but run only on the developer's machine; no hosted environment to test against (`GitWorkflow.md` A0, A4); 1.1, 21 Dec 2026: tests local only; 1.0, 12 Dec 2026))) |
 | Source | SRS §13 (AC-01–AC-24), NFR-MNT-01/02, NFR-SEC-07, NFR-PRF-* |
 | Tools | Jest, Supertest, the local PostgreSQL 18 and Memurai (no Docker), k6, OWASP ZAP |
 
@@ -96,7 +96,7 @@ afterAll(() => db.stop()); // DROP DATABASE … WITH (FORCE)
 
 - Needs `npm run db:setup` once (roles `khamar_owner` and `khamar_app`) and `DATABASE_ADMIN_URL` in `.env`. The development database is never touched.
 - One database per test file; each test truncates its tables (`TRUNCATE … RESTART IDENTITY CASCADE`) or runs inside a rolled-back transaction where RLS context allows.
-- Queue and rate-limit tests use the local Memurai on a dedicated logical database (`redis://localhost:6379/15`), flushed in `beforeAll`.
+- Queue and rate-limit tests use the local Memurai on a dedicated logical database (`redis://localhost:6379/15`). Every suite uses its own key prefix and deletes its keys, so suites may run side by side. Outages are tested through a small TCP proxy (`test/helpers/redis.ts`); the Memurai service is never stopped (B22).
 - RLS tests **must** connect as `khamar_app`, the same role production uses. `FORCE ROW LEVEL SECURITY` also applies to the table owner, but testing with the app role catches missing `GRANT`s as well.
 
 ---

@@ -6,7 +6,7 @@
 
 This folder holds every Markdown document the team needs to build **KhamarPro**, the offline-first integrated farm, livestock, ERP, and SaaS platform for Bangladesh.
 
-**Status: Final** — document set 1.0 is aligned to SRS v1.0 and is the baseline for development (15 Dec 2026); current set version 1.20. Changes are recorded in `../PROJECT_LOG.md`.
+**Status: Final** — document set 1.0 is aligned to SRS v1.0 and is the baseline for development (15 Dec 2026); current set version 1.21. Changes are recorded in `../PROJECT_LOG.md`.
 
 > **Current delivery mode (since 26 Dec 2026): local build, no hosting.** The whole project (backend, web portal, Android app) is built, run and tested on the developer's machine. Nothing is deployed: no Render, Supabase, Vercel, UptimeRobot, Firebase App Distribution or Google Play. GitHub only stores the code: each repository holds the full source (code, tests, docs, scripts and tooling files; never secrets or machine-local tool files) and runs no GitHub Actions. Hosting (`FreeTierDeployment.md`) is deferred until the owner decides to deploy; where a document still describes hosting, that part is marked deferred.
 
@@ -148,6 +148,7 @@ Build order: backend B01–B02, then SH01–SH05 in the backend repo (one to two
 | 1.18 | 30 Dec 2026 | **Inventory items and purchases (B20).** `APIEndpoint.md` §13, §16 and §8, `SyncProtocol.md` §3 and §14.1, `SharedPackage.md`, Backend `DatabaseSchema.md`, `DetailedFolderArchitecture.md` and `GitWorkflow.md` describe suppliers, items, purchases and stock. Corrected: an ACCOUNTANT reads purchases but does not record them, as in SRS §3.2. |
 | 1.19 | 30 Dec 2026 | **Consumption and costing (B21).** `APIEndpoint.md` §8, §9 and §13, `SyncProtocol.md` §3 and §14.1, `DomainModelAndBusinessRules.md` §5.8, `SharedPackage.md`, Backend `DatabaseSchema.md`, `DetailedFolderArchitecture.md` and `GitWorkflow.md` describe feed taken out of the stock, its cost, use without stock and stock adjustments. |
 | 1.20 | 30 Dec 2026 | **Owner's decisions after B21.** Backend `GitWorkflow.md`: B29 also cancels purchases, B30 shows a feed cost that changed after closing, and only the owner may change the costing method. |
+| 1.21 | 30 Dec 2026 | **B22 queues and outbox.** `BackgroundJobsAndIntegrations.md` §1.1 and §2, `DatabaseSchema.md` §19, `DetailedFolderArchitecture.md` §5 and §8, `KhamarProBackendArchitecture.md` §6.2 (BullMQ 6), `EnvironmentAndDeployment.md` §1.1 (installing Memurai), `TestingStrategy.md` §5, `MasterAIContextPrompt.md`, `GitWorkflow.md`; `APIEndpoint.md` §27 and §33, `SyncProtocol.md` §14. |
 
 ### SRS v1.0 synchronization rule
 
