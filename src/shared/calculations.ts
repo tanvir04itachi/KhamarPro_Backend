@@ -52,6 +52,7 @@ export {
   mergeDailyMortality,
   batchStageAt,
   curveTargetAt,
+  deviationPct,
   placementCost,
   DEFAULT_BACKDATE_WINDOW_DAYS,
   feedLineKg,
