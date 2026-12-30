@@ -24,7 +24,9 @@ const input = (over: Partial<KpiInput> = {}): KpiInput => ({
   initialQty: 1000,
   totals: NONE,
   soldWeightKg: '0',
+  initialAvgWeightKg: null,
   latestAvgWeightKg: null,
+  latestSampleDate: null,
   costToDate: '40800',
   template: {
     curves: [
@@ -75,7 +77,8 @@ describe('batch KPIs (FR-BAT-08)', () => {
 
   it('gives an open batch its age, stage, targets and FCR on standing weight, but no EPEF', () => {
     const totals = { ...NONE, mortality: 45, culls: 2, feedKg: '1000.000' };
-    expect(computeKpis(input({ totals, latestAvgWeightKg: '0.820' }))).toEqual({
+    const weighed = { initialAvgWeightKg: '0.040', latestSampleDate: LocalDate.parse('2026-12-17') };
+    expect(computeKpis(input({ totals, latestAvgWeightKg: '0.820', ...weighed }))).toEqual({
       asOf: '2026-12-19',
       ageDays: 18,
       stage: 'GROWING',
@@ -88,10 +91,14 @@ describe('batch KPIs (FR-BAT-08)', () => {
       livabilityPct: '95.30',
       cumFeedKg: '1000.000',
       latestAvgWeightKg: '0.820',
+      latestSampleDate: '2026-12-17',
       targetAvgWeightKg: '0.749',
       fcr: '1.28',
       fcrTarget: '1.16',
       epef: null,
+      // 780 g in the 16 days up to the weighing.
+      dailyGainG: '48.75',
+      sgr: null,
       biomassKg: '781.460',
       costToDate: '40800.00',
     });
@@ -110,6 +117,45 @@ describe('batch KPIs (FR-BAT-08)', () => {
       targetAvgWeightKg: null,
       fcrTarget: null,
     });
+  });
+
+  it('gives the FCR of a harvested pond on the weight gained (SRS §8.4)', () => {
+    const pond = input({
+      group: 'FISH',
+      closed: true,
+      initialQty: 8000,
+      initialAvgWeightKg: '0.005',
+      totals: { ...NONE, mortality: 1200, sold: 6800, feedKg: '4760' },
+      soldWeightKg: '3400',
+    });
+    expect(computeKpis(pond)).toMatchObject({ population: 0, fcr: '1.42', epef: null });
+  });
+
+  it('gives fish FCR, SGR and daily gain from a sample while they grow', () => {
+    const pond = input({
+      group: 'FISH',
+      asOf: START.addDays(60),
+      initialQty: 1000,
+      initialAvgWeightKg: '0.010',
+      latestAvgWeightKg: '0.100',
+      latestSampleDate: START.addDays(50),
+      totals: { ...NONE, mortality: 100, feedKg: '120' },
+    });
+    // 120 / (900 × 0.1 − 1000 × 0.01); ln(10) / 50 days.
+    expect(computeKpis(pond)).toMatchObject({
+      biomassKg: '90.000',
+      fcr: '1.50',
+      sgr: '4.61',
+      dailyGainG: '1.80',
+    });
+    expect(computeKpis({ ...pond, initialAvgWeightKg: null })).toMatchObject({
+      fcr: null,
+      sgr: null,
+      dailyGainG: null,
+    });
+    // Fish that lost weight have no FCR; a sample on the day of placement gives no growth.
+    expect(computeKpis({ ...pond, latestAvgWeightKg: '0.011' })).toMatchObject({ fcr: null });
+    expect(computeKpis({ ...pond, latestSampleDate: START })).toMatchObject({ sgr: null, dailyGainG: null });
   });
 
   it('gives no poultry FCR or EPEF for fish', () => {

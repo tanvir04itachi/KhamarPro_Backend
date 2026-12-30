@@ -1,15 +1,11 @@
 import { DomainError } from '../../../shared/errors/domain-error';
-import { LocalDate } from '../../../shared/money';
 import {
   assertExplained,
-  assertRecordDate,
-  backdateWindowDays,
   causeCorrections,
   type CountedEntry,
   mergeDay,
   sumByCause,
   toFeedLine,
-  writtenOn,
 } from '../domain/daily-record.rules';
 
 const detailsOf = (fn: () => unknown): unknown => {
@@ -80,19 +76,6 @@ describe('mergeDay (FR-SYN-05, SyncProtocol §6.2)', () => {
   });
 });
 
-describe('writtenOn', () => {
-  const now = new Date('2026-12-27T19:00:00Z'); // 28 December in Dhaka
-  it.each([
-    [null, '2026-12-28'],
-    ['2026-12-24T17:59:00Z', '2026-12-24'],
-    ['2026-12-24T18:00:00Z', '2026-12-25'],
-    ['2026-12-27T19:00:01Z', '2026-12-28'], // a clock ahead
-    ['2026-12-13T18:59:59Z', '2026-12-28'], // longer than a phone may be offline
-  ])('%s is the day %s', (written, day) => {
-    expect(writtenOn(written === null ? null : new Date(written), now).toString()).toBe(day);
-  });
-});
-
 describe('entry rules', () => {
   it('converts feed and wants the weight of a bag, but not of a kg', () => {
     expect(toFeedLine({ qty: '2.5', qtyUnit: 'BAG', kgPerUnit: '25' })).toEqual({
@@ -107,18 +90,6 @@ describe('entry rules', () => {
     ]);
     expect(detailsOf(() => toFeedLine({ qty: '1', qtyUnit: 'KG', kgPerUnit: '2' }))).toEqual([
       { field: 'feed.kgPerUnit', issue: 'onlyForBagOrScoop' },
-    ]);
-  });
-
-  it('takes days from placement to the last day', () => {
-    const [first, last] = [LocalDate.parse('2026-12-10'), LocalDate.parse('2026-12-28')];
-    expect(detailsOf(() => assertRecordDate(first, first, last))).toBeNull();
-    expect(detailsOf(() => assertRecordDate(last, first, last))).toBeNull();
-    expect(detailsOf(() => assertRecordDate(first.addDays(-1), first, last))).toMatchObject([
-      { issue: 'beforePlacement' },
-    ]);
-    expect(detailsOf(() => assertRecordDate(last.addDays(1), first, last))).toMatchObject([
-      { issue: 'tooLate' },
     ]);
   });
 
@@ -144,15 +115,5 @@ describe('entry rules', () => {
       { causeId: 'c', count: 2 },
     ]);
     expect(sumByCause([...from, ...rows])).toEqual(to);
-  });
-
-  it.each([
-    [{ backdateWindowDays: 0 }, 0],
-    [{ backdateWindowDays: 7 }, 7],
-    [{ backdateWindowDays: -1 }, 3],
-    [{ backdateWindowDays: '7' }, 3],
-    [null, 3],
-  ])('reads backdateWindowDays from %j', (settings, days) => {
-    expect(backdateWindowDays(settings)).toBe(days);
   });
 });

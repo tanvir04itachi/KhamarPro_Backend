@@ -66,6 +66,11 @@ describe('Daily record tables (B15–B17) as khamar_app', () => {
     ['power_outage', { end_at: '2026-12-02T05:30:00Z' }, /power_outage_times_check/],
     ['power_outage', { generator_minutes: -1 }, /power_outage_amounts_check/],
     ['power_outage', { fuel_cost: '-0.01' }, /power_outage_amounts_check/],
+    ['sample', { sample_count: 3 }, /sample_individual_check/],
+    ['sample', { individual_weights_kg: ['0', '0.4'] }, /sample_individual_check/],
+    ['sample', { individual_weights_kg: null }, /sample_individual_check/],
+    ['sample', { total_weight_kg: '0' }, /sample_weights_check/],
+    ['sample', { sample_count: 0, individual_weights_kg: [] }, /sample_weights_check/],
     ['mortality_detail', { media_ids: null }, /mortality_detail_media_check/],
     ['media', { size_bytes: 0 }, /media_file_check/],
     ['media', { sha256: 'ABC' }, /media_file_check/],
@@ -78,7 +83,7 @@ describe('Daily record tables (B15–B17) as khamar_app', () => {
     await expect(insert(table, over)).rejects.toThrow(constraint);
   });
 
-  it.each(['mortality_detail', 'daily_record_revision'])('keeps %s append-only', async (table) => {
+  it.each(['mortality_detail', 'daily_record_revision', 'sample'])('keeps %s append-only', async (table) => {
     const id = await insert(table);
     expect(await exec(`DELETE FROM ${table} WHERE id = $1::uuid`, id)).toBe(0);
     for (const sql of [`UPDATE ${table} SET id = id`, `DELETE FROM ${table}`]) {

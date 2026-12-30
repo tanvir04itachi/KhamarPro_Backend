@@ -1,5 +1,5 @@
 import { type BatchStage } from '../enums/domain';
-import { Decimal, type DecimalInput, sum, toDecimal } from '../money/decimal';
+import { Decimal, type DecimalInput, safeDivide, sum, toDecimal } from '../money/decimal';
 
 /** One day of a batch template curve; a value is null where its source gives none. */
 export interface CurveTarget {
@@ -26,6 +26,12 @@ export function curveTargetAt(points: readonly CurveTarget[], day: number): Deci
     before = point;
   }
   return null;
+}
+
+/** deviationPct = (actual − target) / target × 100 (FR-SMP-02); null without a target above zero. */
+export function deviationPct(actual: DecimalInput, target: DecimalInput): Decimal | null {
+  const r = safeDivide(toDecimal(actual).minus(toDecimal(target)), target);
+  return r === null ? null : r.times(100);
 }
 
 export interface FeedPhaseRange {

@@ -23,8 +23,8 @@ export interface SyncOp {
   readonly payload: Payload;
 }
 
-/** Tables whose edits are merged field by field: they have the track_fields trigger. */
-export type TrackedTable = 'farm' | 'unit' | 'batch' | 'daily_record_entry' | 'power_outage';
+/** Tables with a version. All but `sample`, which is only added, have the track_fields trigger too. */
+export type TrackedTable = 'farm' | 'unit' | 'batch' | 'daily_record_entry' | 'power_outage' | 'sample';
 
 /** What every saved record has, whether the service returns a row or a view. */
 export interface Saved {
@@ -58,7 +58,7 @@ export interface SyncEditor {
  */
 export interface SyncEntityHandler {
   readonly entity: SyncEntity;
-  /** Null: the entity is only ever added. */
+  /** Tells whether a record is there already; null: its table has no version. */
   readonly table: TrackedTable | null;
   readonly create?: {
     readonly capability: Capability;

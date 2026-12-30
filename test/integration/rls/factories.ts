@@ -226,6 +226,17 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
     fuel_cost: '440',
     created_by: await newUser(ctx),
   }),
+  sample: async (ctx) => ({
+    id: uuid7(),
+    batch_id: await newBatch(ctx),
+    sample_date: '2026-12-08',
+    sample_count: 2,
+    total_weight_kg: '0.4',
+    individual_weights_kg: ['0.19', '0.21'],
+    avg_weight_kg: '0.2',
+    cv_pct: '7.07',
+    created_by: await newUser(ctx),
+  }),
   media: mediaRow,
   media_upload: async (ctx) => ({
     id: uuid7(),

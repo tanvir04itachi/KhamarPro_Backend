@@ -157,6 +157,7 @@ export {
   DEFAULT_BIGHA_DECIMALS,
   batchStageAt,
   curveTargetAt,
+  deviationPct,
   placementCost,
   type CurveTarget,
   type FeedPhaseRange,

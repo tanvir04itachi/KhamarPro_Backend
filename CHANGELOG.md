@@ -4,6 +4,15 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B19 growth sampling (30 Dec 2026)
+
+- `POST` and `GET /batches/{batchId}/samples`: weigh some animals, all together or one by one (FR-SMP-01). Average weight, uniformity (CV), deviation from the template curve and biomass are computed. A sample is never changed; when a day is weighed again the later one counts.
+- `GET /batches/{batchId}/growth-curve`: the weights against the template (FR-SMP-02).
+- The batch figures get weight, biomass and FCR from the newest sample, and new: `latestSampleDate`, `dailyGainG` and, for fish, `sgr`. The FCR of fish counts the weight gained.
+- Samples sync: phones add them offline and get those of the others.
+- Migration `20261230090000_sampling`: `sample`; `daily_gain_g` and `latest_sample_date` on `batch_kpi`.
+- `@khamarpro/shared` 0.11.0: `deviationPct`, sync entity `sample`.
+
 ### Changed — offline corrections (30 Dec 2026)
 
 - A worker's correction made offline on the day of the entry is accepted when it arrives later. `clientEditedAt` (daily entries, power outages) and `clientCreatedAt` (causes of death) carry the time of the phone, believed for 14 days as with new entries.

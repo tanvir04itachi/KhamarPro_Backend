@@ -5,7 +5,7 @@ import { assertRecordable, assertTotals, unitsLeft } from '../domain/batch.rules
 import { DomainError } from '../../../shared/errors/domain-error';
 import { type LocalDate } from '../../../shared/money';
 import { type BatchKpis } from '../domain/batch-kpis';
-import { type BatchPresence } from '../domain/batch-presence';
+import { type BatchPresence, type Removal } from '../domain/batch-presence';
 import { BatchKpiRepository } from '../repositories/batch-kpi.repository';
 import { type BatchRow, BatchesRepository } from '../repositories/batches.repository';
 import { BatchKpiService } from './batch-kpi.service';
@@ -58,6 +58,11 @@ export class BatchLedgerService {
     }
     await this.repository.save(tx, tenantId, batch.id, kpis);
     return kpis;
+  }
+
+  /** What the daily records took out of a batch. */
+  removals(tx: TxClient, tenantId: string, batchId: string): Promise<Removal[]> {
+    return this.repository.removals(tx, tenantId, batchId);
   }
 
   /** The batches that stood on a farm on some day between `from` and `to`. */

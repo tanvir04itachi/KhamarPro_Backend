@@ -35,6 +35,7 @@ export const SYNC_ENTITIES = Object.freeze({
   /** Only goes up; it comes down inside its daily_record. */
   mortality_detail: 'APPEND',
   power_outage: 'LWW_FIELD',
+  sample: 'APPEND',
 } as const satisfies Record<string, SyncMergeClass>);
 export type SyncEntity = keyof typeof SYNC_ENTITIES;
 

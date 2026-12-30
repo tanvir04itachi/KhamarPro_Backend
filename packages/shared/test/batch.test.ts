@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { batchStageAt, curveTargetAt, placementCost } from '../src';
+import { batchStageAt, curveTargetAt, deviationPct, placementCost } from '../src';
 
 const at = (day: number): string | null =>
   curveTargetAt(
@@ -12,6 +12,14 @@ const at = (day: number): string | null =>
     ],
     day,
   )?.toFixed(2) ?? null;
+
+describe('deviationPct (FR-SMP-02)', () => {
+  it('is positive above and negative below the target', () => {
+    expect(deviationPct('980', '950')?.toFixed(2)).toBe('3.16');
+    expect(deviationPct('760', '950')?.toFixed(2)).toBe('-20.00');
+    expect(deviationPct('980', '0')).toBeNull();
+  });
+});
 
 describe('curveTargetAt (DomainModel §5.11)', () => {
   it('returns given days, draws a straight line between them and skips unknown values', () => {

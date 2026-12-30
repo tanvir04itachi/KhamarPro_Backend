@@ -59,6 +59,7 @@ export class BatchKpiService {
   /** The age stops on the closing day. */
   compute(batch: BatchRow, totals: BatchTotals | undefined): BatchKpis {
     const { data } = batch;
+    const sample = totals?.latestSample;
     return computeKpis({
       group: batch.speciesGroup,
       startDate: LocalDate.parse(data.startDate),
@@ -66,9 +67,11 @@ export class BatchKpiService {
       closed: batch.status === 'CLOSED',
       initialQty: data.initialQty,
       totals: totals ?? { mortality: 0, culls: 0, lost: 0, sold: 0, feedKg: '0.000' },
-      // Sales, weight samples (B19) and later costs are not recorded yet.
+      // Sales and later costs are not recorded yet.
       soldWeightKg: '0',
-      latestAvgWeightKg: null,
+      initialAvgWeightKg: data.initialAvgWeightKg,
+      latestAvgWeightKg: sample?.avgWeightKg ?? null,
+      latestSampleDate: sample ? LocalDate.parse(sample.sampleDate) : null,
       costToDate: toFixedString(
         placementCost(
           data.initialQty,

@@ -31,10 +31,14 @@ export class BatchKpiResponse {
   @ApiProperty({ example: '1150.000' }) readonly cumFeedKg!: string;
   @ApiProperty(text('0.820', 'null before the first weight sample')) readonly latestAvgWeightKg!:
     string | null;
+  @ApiProperty(text('2026-12-18', 'The day of latestAvgWeightKg')) readonly latestSampleDate!: string | null;
   @ApiProperty(text('0.850')) readonly targetAvgWeightKg!: string | null;
   @ApiProperty(text('1.12', 'null before a weight is known')) readonly fcr!: string | null;
   @ApiProperty(text('1.10')) readonly fcrTarget!: string | null;
   @ApiProperty(text('365.7', 'Closed batches with sales')) readonly epef!: string | null;
+  @ApiProperty(text('54.20', 'Since placement; needs the weight at placement and a sample'))
+  readonly dailyGainG!: string | null;
+  @ApiProperty(text('3.85', 'Fish: growth in % per day since placement')) readonly sgr!: string | null;
   @ApiProperty(text('781.460')) readonly biomassKg!: string | null;
   @ApiProperty(text('4.2')) readonly feedDaysRemaining!: string | null;
 

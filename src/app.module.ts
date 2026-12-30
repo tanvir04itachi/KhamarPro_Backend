@@ -25,6 +25,7 @@ import { DailyRecordsModule } from './modules/daily-records';
 import { FarmsModule } from './modules/farms';
 import { IdentityModule } from './modules/identity/identity.module';
 import { MediaModule } from './modules/media';
+import { SamplingModule } from './modules/sampling';
 import { SyncModule } from './modules/sync';
 import { TenancyModule } from './modules/tenancy';
 
@@ -52,6 +53,7 @@ export class AppModule {
         DailyRecordsModule,
         FarmsModule,
         MediaModule,
+        SamplingModule,
         SyncModule,
         TenancyModule,
       ],

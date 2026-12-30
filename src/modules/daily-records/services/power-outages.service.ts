@@ -7,10 +7,9 @@ import { uuid7 } from '../../../shared/ids/uuid7';
 import { dhakaStartOfDayUtc, LocalDate, toFixedString } from '../../../shared/money';
 import { decodeCursor, type Page, pageLimit, toPage } from '../../../shared/pagination/cursor';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
-import { BatchLedgerService } from '../../batches';
+import { BatchLedgerService, writtenOn } from '../../batches';
 import { FarmDirectoryService } from '../../farms';
 import { type FeedChange, type FeedRange } from '../../sync';
-import { writtenOn } from '../domain/daily-record.rules';
 import {
   assertMayEdit,
   assertTimes,
