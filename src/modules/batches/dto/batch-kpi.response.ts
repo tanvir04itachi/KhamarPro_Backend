@@ -10,10 +10,15 @@ const text = (example: string, description?: string) => ({
 });
 
 export class BatchFinanceKpis {
-  @ApiProperty({ example: '40800.00', description: 'Placement and feed; other costs come with expenses' })
+  @ApiProperty({
+    example: '40800.00',
+    description: 'Placement, feed and medicine; other costs come with expenses',
+  })
   readonly costToDate!: string;
   @ApiProperty({ example: '6875.00', description: 'Of the feed that came out of the stock' })
   readonly feedCost!: string;
+  @ApiProperty({ example: '450.00', description: 'Of the vaccines and medicines out of the stock' })
+  readonly healthCost!: string;
   @ApiProperty(text('28400.00', 'null until sales exist')) readonly projectedProfit!: string | null;
   @ApiProperty(text('118.20', 'null until sales exist')) readonly breakEvenPricePerKg!: string | null;
 }

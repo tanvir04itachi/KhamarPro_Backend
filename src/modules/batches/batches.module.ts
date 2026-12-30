@@ -13,6 +13,7 @@ import { BatchClosingService } from './services/batch-closing.service';
 import { BatchDirectoryService } from './services/batch-directory.service';
 import { BatchKpiService } from './services/batch-kpi.service';
 import { BatchLedgerService } from './services/batch-ledger.service';
+import { BatchLifecycleService } from './services/batch-lifecycle.service';
 import { BatchesService } from './services/batches.service';
 import { BatchSyncHandler } from './sync/batch.sync-handler';
 
@@ -28,10 +29,11 @@ import { BatchSyncHandler } from './sync/batch.sync-handler';
     BatchClosingService,
     BatchDirectoryService,
     BatchLedgerService,
+    BatchLifecycleService,
     BatchSyncHandler,
     KpiRefreshProcessor,
     { provide: BATCH_SCOPE_PORT, useExisting: BatchDirectoryService },
   ],
-  exports: [BATCH_SCOPE_PORT, BatchLedgerService],
+  exports: [BATCH_SCOPE_PORT, BatchLedgerService, BatchLifecycleService],
 })
 export class BatchesModule {}

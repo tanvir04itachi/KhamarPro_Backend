@@ -15,7 +15,7 @@ import {
   population,
   sgrPctPerDay,
 } from '../../../shared/calculations';
-import { type LocalDate, toDecimal, toFixedString } from '../../../shared/money';
+import { type LocalDate, sum, toDecimal, toFixedString } from '../../../shared/money';
 import { type BatchTotals } from './batch.rules';
 
 export interface KpiInput {
@@ -74,7 +74,8 @@ export interface BatchKpis {
   readonly sgr: string | null;
   readonly biomassKg: string | null;
   readonly feedCost: string;
-  /** Placement and feed; expenses add theirs later. */
+  readonly healthCost: string;
+  /** Placement, feed and medicine; expenses add theirs later. */
   readonly costToDate: string;
 }
 
@@ -156,6 +157,7 @@ export function computeKpis(input: KpiInput): BatchKpis {
     sgr: growthRate && toFixedString(growthRate, 2),
     biomassKg: weight === null ? null : toFixedString(biomassKg(left, toDecimal(weight)), 3),
     feedCost: toFixedString(totals.feedCost, 2),
-    costToDate: toFixedString(toDecimal(input.placementCost).plus(toDecimal(totals.feedCost)), 2),
+    healthCost: toFixedString(totals.healthCost, 2),
+    costToDate: toFixedString(sum([input.placementCost, totals.feedCost, totals.healthCost]), 2),
   };
 }

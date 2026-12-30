@@ -1,12 +1,14 @@
 import { Injectable } from '@nestjs/common';
 
+import { type RequestContext } from '../../../common/auth';
 import { type TxClient } from '../../../infrastructure/prisma';
 import { assertRecordable, assertTotals, unitsLeft } from '../domain/batch.rules';
-import { FEED_DAYS_WINDOW } from '../../../shared/calculations';
+import { FEED_DAYS_WINDOW, lateEntry } from '../../../shared/calculations';
 import { DomainError } from '../../../shared/errors/domain-error';
-import { type LocalDate } from '../../../shared/money';
+import { dhakaDate, LocalDate } from '../../../shared/money';
 import { type BatchKpis } from '../domain/batch-kpis';
 import { type BatchPresence, type Removal } from '../domain/batch-presence';
+import { assertRecordDate, backdateWindowDays, writtenOn } from '../domain/record-date';
 import { BatchKpiRepository } from '../repositories/batch-kpi.repository';
 import { type BatchRow, BatchesRepository } from '../repositories/batches.repository';
 import { BatchKpiService } from './batch-kpi.service';
@@ -36,6 +38,28 @@ export class BatchLedgerService {
   /** 410 BATCH_CLOSED unless the batch runs or is in its grace period. */
   assertRecordable(batch: BatchRow, now: Date): void {
     assertRecordable(batch, now);
+  }
+
+  /**
+   * The day of a weighing or a treatment: from placement to today, or to the closing day. Beyond the
+   * back-date window only who approves late entries may add one (BR-05).
+   */
+  async assertDay(
+    tx: TxClient,
+    ctx: RequestContext,
+    tenantId: string,
+    batch: BatchRow,
+    record: { readonly date: string; readonly field: string; readonly clientCreatedAt: Date | null },
+    now: Date,
+  ): Promise<void> {
+    const { field } = record;
+    const date = LocalDate.parse(record.date);
+    assertRecordDate(date, LocalDate.parse(batch.data.startDate), dhakaDate(batch.closedAt ?? now), field);
+    if (ctx.capabilities.has('daily.approve_late')) return;
+    const windowDays = backdateWindowDays(await this.batches.tenantSettings(tx, tenantId));
+    if (lateEntry(date, writtenOn(record.clientCreatedAt, now), windowDays).needsApproval) {
+      throw new DomainError('BACKDATE_WINDOW_EXCEEDED', [{ field, issue: 'needsManager', windowDays }]);
+    }
   }
 
   async figures(tx: TxClient, tenantId: string, batch: BatchRow): Promise<BatchKpis> {

@@ -87,6 +87,10 @@ export class CatalogRepository {
     });
   }
 
+  product(id: string): Promise<Product | null> {
+    return this.prisma.product.findUnique({ where: { id } });
+  }
+
   async productType(id: string): Promise<ItemCategory | null> {
     const product = await this.prisma.product.findUnique({ where: { id }, select: { type: true } });
     return product?.type ?? null;

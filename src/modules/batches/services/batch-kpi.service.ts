@@ -119,7 +119,15 @@ export class BatchKpiService {
       asOf: dhakaDate(batch.closedAt ?? this.clock.now()),
       closed: batch.status === 'CLOSED',
       initialQty: data.initialQty,
-      totals: totals ?? { mortality: 0, culls: 0, lost: 0, sold: 0, feedKg: '0.000', feedCost: '0.00' },
+      totals: totals ?? {
+        mortality: 0,
+        culls: 0,
+        lost: 0,
+        sold: 0,
+        feedKg: '0.000',
+        feedCost: '0.00',
+        healthCost: '0.00',
+      },
       // Sales are not recorded yet.
       soldWeightKg: '0',
       initialAvgWeightKg: data.initialAvgWeightKg,
@@ -142,10 +150,11 @@ export const placementCostOf = (data: BatchRow['data']): string =>
   );
 
 export function kpiView(kpis: BatchKpis, feedDaysRemaining: string | null = null): BatchKpiResponse {
-  const { costToDate, feedCost, ...figures } = kpis;
+  const { costToDate, feedCost, healthCost, ...figures } = kpis;
   const finance = Object.assign(new BatchFinanceKpis(), {
     costToDate,
     feedCost,
+    healthCost,
     projectedProfit: null,
     breakEvenPricePerKg: null,
   });

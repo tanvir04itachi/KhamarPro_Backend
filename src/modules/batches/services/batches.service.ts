@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { canSeeFarm, canSeeUnit, type RequestContext, toDbContext } from '../../../common/auth';
-import { createOnce, sameContent, TenantPrismaService } from '../../../infrastructure/prisma';
+import { createOnce, sameContent, TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { uuid7 } from '../../../shared/ids/uuid7';
 import { dhakaDate, LocalDate, toFixedString } from '../../../shared/money';
@@ -24,6 +24,7 @@ import { BatchKpiRepository } from '../repositories/batch-kpi.repository';
 import { type BatchData, type BatchRow, BatchesRepository } from '../repositories/batches.repository';
 import { batchScopeOf } from '../domain/batch-scope';
 import { BatchKpiService, placementCostOf } from './batch-kpi.service';
+import { BatchLifecycleService } from './batch-lifecycle.service';
 
 /** What was placed: changing it rewrites every figure, so only an OWNER may, with a reason (M-34). */
 const PLACEMENT = ['startDate', 'initialQty', 'initialAvgWeightKg', 'unitCost', 'extraCosts'] as const;
@@ -96,6 +97,7 @@ export class BatchesService {
     private readonly templates: BatchTemplatesService,
     private readonly unitCycle: UnitCycleService,
     private readonly suppliers: SupplierDirectoryService,
+    private readonly lifecycle: BatchLifecycleService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -182,7 +184,7 @@ export class BatchesService {
             (templateId === undefined || templateId === existing.template?.templateId);
           if (!same) throw new DomainError('DUPLICATE_CLIENT_ID', [{ field: 'id', issue: 'taken' }]);
           const kpis = await this.kpis.forBatches(tx, tenantId, [existing]);
-          return batchDetailView(existing, kpis.get(id) ?? this.kpis.compute(existing, undefined));
+          return this.placedView(tx, tenantId, existing, kpis.get(id));
         }
 
         const unit = await this.unitCycle.lock(tx, tenantId, place);
@@ -216,9 +218,22 @@ export class BatchesService {
           data,
         });
         await this.unitCycle.start(tx, ctx, unit, batch.code, now);
-        return batchDetailView(batch, await this.kpis.refresh(tx, tenantId, batch));
+        const kpis = await this.kpis.refresh(tx, tenantId, batch);
+        await this.lifecycle.placed(tx, tenantId, batch, now);
+        return this.placedView(tx, tenantId, batch, kpis);
       }),
     );
+  }
+
+  private async placedView(
+    tx: TxClient,
+    tenantId: string,
+    batch: BatchRow,
+    kpis: BatchKpis | undefined,
+  ): Promise<BatchDetailResponse> {
+    const view = batchDetailView(batch, kpis ?? this.kpis.compute(batch, undefined));
+    const scheduleTaskCount = await this.batches.scheduleTaskCount(tx, tenantId, batch.id);
+    return Object.assign(view, { scheduleTaskCount });
   }
 
   /** M-34. The template stays the one copied at creation, also when the breed changes (BR-06). */
@@ -293,6 +308,8 @@ export class BatchesService {
         ]);
       }
       const updated = await this.batches.update(tx, batchId, data);
+      const movedDays = LocalDate.parse(old.startDate).daysUntil(LocalDate.parse(data.startDate));
+      if (movedDays !== 0) await this.lifecycle.startMoved(tx, tenantId, updated, movedDays, now);
       return batchDetailView(updated, await this.kpis.refresh(tx, tenantId, updated));
     });
   }

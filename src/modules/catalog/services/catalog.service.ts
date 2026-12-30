@@ -114,6 +114,12 @@ export class CatalogService {
     }));
   }
 
+  /** The kind and name of one product, for records that name it. */
+  async product(id: string): Promise<{ readonly type: ItemCategory; readonly name: string } | null> {
+    const p = await this.catalog.product(id);
+    return p && { type: p.type, name: p.name };
+  }
+
   async units(): Promise<UnitConversionResponse[]> {
     return (await this.catalog.units()).map((u) => ({
       fromUnit: u.fromUnit,

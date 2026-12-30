@@ -130,9 +130,17 @@ export class StockAccount {
     this.settle();
   }
 
-  /** Takes from the store. What is missing is owed at the last known cost; the caller has checked BR-03. */
-  consume(purpose: Purpose, qty: string): void {
-    const missing = this.take(purpose, toDecimal(qty));
+  /** What one lot still has. */
+  leftIn(lotId: string): string {
+    return toFixedString(this.lots.find((l) => l.id === lotId)?.left ?? 0, 3);
+  }
+
+  /**
+   * Takes from the store, oldest lot first or only from `lotId`. What is missing is owed at the last known
+   * cost; the caller has checked BR-03, and that a chosen lot has enough.
+   */
+  consume(purpose: Purpose, qty: string, lotId: string | null = null): void {
+    const missing = this.take(purpose, toDecimal(qty), lotId);
     if (missing.isZero()) return;
     const value = cents(missing.times(this.avgCost));
     const debt = this.debtOf(purpose);
@@ -196,10 +204,12 @@ export class StockAccount {
     this.move(purpose, null, qty, value, value.dividedBy(qty));
   }
 
-  /** Oldest lot first; returns what the store did not have. */
-  private take(purpose: Purpose, qty: Decimal): Decimal {
+  /** Oldest lot first; returns what the store, or the chosen lot, did not have. */
+  private take(purpose: Purpose, qty: Decimal, lotId: string | null = null): Decimal {
     const { takes, shortfall } = consumeFifo(
-      this.lots.map((l) => ({ lotId: l.id, qtyRemaining: l.left, unitCost: l.unitCost })),
+      this.lots
+        .filter((l) => lotId === null || l.id === lotId)
+        .map((l) => ({ lotId: l.id, qtyRemaining: l.left, unitCost: l.unitCost })),
       qty,
     );
     const avgCost = this.avgCost;

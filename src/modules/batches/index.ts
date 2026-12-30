@@ -1,7 +1,8 @@
 /** Public API of the batches module (CodingStandards §3: other modules import only from here). */
 export { BatchesModule } from './batches.module';
 export { BatchLedgerService } from './services/batch-ledger.service';
+export { type BatchListener, BatchLifecycleService } from './services/batch-lifecycle.service';
 export { type BatchRow } from './repositories/batches.repository';
 export { type BatchPresence, dailyPopulations, populationOn, type Removal } from './domain/batch-presence';
-export { assertRecordDate, backdateWindowDays, writtenOn } from './domain/record-date';
+export { assertRecordDate, backdateWindowDays, writtenAt, writtenOn } from './domain/record-date';
 export { type BatchScope, batchScopeOf, inBatchScope, onDevicesOf } from './domain/batch-scope';

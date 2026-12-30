@@ -11,6 +11,8 @@ export interface BatchTotals {
   readonly feedKg: string;
   /** Of the feed that came out of the stock (B21). */
   readonly feedCost: string;
+  /** Of vaccines, medicines and the like that came out of the stock (B23). */
+  readonly healthCost: string;
   /** The latest weighing (B19). */
   readonly latestSample?: { readonly sampleDate: string; readonly avgWeightKg: string };
 }
