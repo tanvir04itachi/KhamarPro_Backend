@@ -36,6 +36,14 @@ export const SYNC_ENTITIES = Object.freeze({
   mortality_detail: 'APPEND',
   power_outage: 'LWW_FIELD',
   sample: 'APPEND',
+  supplier: 'LWW_FIELD',
+  inventory_item: 'LWW_FIELD',
+  purchase: 'APPEND',
+  stock_lot: 'SERVER',
+  /** Its id is `<itemId>:<farmId>`. */
+  stock_balance: 'SERVER',
+  /** Only comes down so far. */
+  stock_movement: 'APPEND',
 } as const satisfies Record<string, SyncMergeClass>);
 export type SyncEntity = keyof typeof SYNC_ENTITIES;
 
