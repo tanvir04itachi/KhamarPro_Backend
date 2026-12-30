@@ -2,6 +2,8 @@ export { PrismaModule } from './prisma.module';
 export { PrismaService } from './prisma.service';
 export {
   AUTH_DB_ROLE,
+  SYSTEM_DB,
+  tenantJobDb,
   TenantPrismaService,
   type CommitHook,
   type DbContext,

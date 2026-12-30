@@ -16,6 +16,7 @@ import { ClockModule } from './infrastructure/clock/clock.module';
 import { HealthModule } from './infrastructure/health/health.module';
 import { LoggingModule } from './infrastructure/logging/logging.module';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
+import { QueueModule } from './infrastructure/queue';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { StorageModule } from './infrastructure/storage';
 import { SmsModule } from './integrations/sms/sms.module';
@@ -46,6 +47,7 @@ export class AppModule {
         ClockModule,
         PrismaModule,
         RedisModule,
+        QueueModule,
         HealthModule,
         StorageModule,
         SmsModule,

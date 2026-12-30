@@ -1,11 +1,13 @@
 import { type INestApplicationContext } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 
+import { WorkerRunner } from './infrastructure/queue';
+
 /**
- * Worker role: BullMQ processors. They arrive with B22 (queues and outbox); until then the role only
- * announces itself. Locally it runs in the same process as the API (PROCESS_ROLES).
+ * Worker role: runs the background jobs (B22). Locally it is the same process as the API (PROCESS_ROLES).
+ * It starts without Redis; the jobs then wait in the outbox.
  */
-export function startWorker(app: INestApplicationContext): Promise<void> {
-  app.get(Logger).log('worker role started (no processors registered yet: B22)', 'Worker');
-  return Promise.resolve();
+export function startWorker(app: INestApplicationContext): void {
+  app.get(WorkerRunner, { strict: false }).start();
+  app.get(Logger).log('worker role started', 'Worker');
 }

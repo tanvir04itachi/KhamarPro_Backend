@@ -3,6 +3,40 @@ import { Redis } from 'ioredis';
 
 import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 
+/** Runs `log` at most once a minute: a store that is down fails again and again. */
+export function onceAMinute(log: (error: unknown) => void): (error: unknown) => void {
+  let last = 0;
+  return (error) => {
+    const now = Date.now();
+    if (now - last <= 60_000) return;
+    last = now;
+    log(error);
+  };
+}
+
+export interface RedisClientOptions {
+  /** False: a command fails at once while there is no connection. */
+  readonly enableOfflineQueue?: boolean;
+  readonly maxRetriesPerRequest: number | null;
+}
+
+/** A client that keeps trying to connect. The caller connects and disconnects it. */
+export function redisClient(url: string, logger: Logger, options: RedisClientOptions): Redis {
+  const client = new Redis(url, {
+    lazyConnect: true,
+    connectTimeout: 5_000,
+    retryStrategy: (attempt) => Math.min(attempt * 500, 10_000),
+    ...options,
+  });
+  client.on(
+    'error',
+    onceAMinute((err) =>
+      logger.warn({ err: err instanceof Error ? err.message : err }, 'Redis unavailable; retrying'),
+    ),
+  );
+  return client;
+}
+
 /**
  * Redis-compatible store (Memurai on the developer's Windows machine). It is NOT durable: anything that must
  * survive a restart lives in Postgres. The app boots without Redis and reports it on /health.
@@ -10,30 +44,18 @@ import { APP_CONFIG, type AppConfig } from '../../config/configuration';
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
-  private lastErrorLoggedAt = 0;
   readonly client: Redis;
 
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
-    this.client = new Redis(config.redisUrl, {
-      lazyConnect: true,
+    this.client = redisClient(config.redisUrl, this.logger, {
       enableOfflineQueue: false,
       maxRetriesPerRequest: 1,
-      connectTimeout: 5_000,
-      retryStrategy: (attempt) => Math.min(attempt * 500, 10_000),
-    });
-    this.client.on('error', (err: Error) => {
-      // Reconnect attempts repeat; log at most once a minute.
-      const now = Date.now();
-      if (now - this.lastErrorLoggedAt > 60_000) {
-        this.lastErrorLoggedAt = now;
-        this.logger.warn({ err: err.message }, 'Redis unavailable; retrying');
-      }
     });
   }
 
   onModuleInit(): void {
     this.client.connect().catch(() => {
-      // Logged by the error handler above; the retry strategy keeps trying.
+      // Logged by redisClient; the retry strategy keeps trying.
     });
   }
 
