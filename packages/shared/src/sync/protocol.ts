@@ -44,6 +44,8 @@ export const SYNC_ENTITIES = Object.freeze({
   stock_balance: 'SERVER',
   /** Only comes down so far. */
   stock_movement: 'APPEND',
+  /** Only added; the decision about it is made online. */
+  stock_adjustment: 'APPEND',
 } as const satisfies Record<string, SyncMergeClass>);
 export type SyncEntity = keyof typeof SYNC_ENTITIES;
 
