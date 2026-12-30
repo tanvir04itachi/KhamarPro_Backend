@@ -10,8 +10,10 @@ const text = (example: string, description?: string) => ({
 });
 
 export class BatchFinanceKpis {
-  @ApiProperty({ example: '40800.00', description: 'Placement cost so far; other costs come with expenses' })
+  @ApiProperty({ example: '40800.00', description: 'Placement and feed; other costs come with expenses' })
   readonly costToDate!: string;
+  @ApiProperty({ example: '6875.00', description: 'Of the feed that came out of the stock' })
+  readonly feedCost!: string;
   @ApiProperty(text('28400.00', 'null until sales exist')) readonly projectedProfit!: string | null;
   @ApiProperty(text('118.20', 'null until sales exist')) readonly breakEvenPricePerKg!: string | null;
 }
@@ -40,7 +42,8 @@ export class BatchKpiResponse {
   readonly dailyGainG!: string | null;
   @ApiProperty(text('3.85', 'Fish: growth in % per day since placement')) readonly sgr!: string | null;
   @ApiProperty(text('781.460')) readonly biomassKg!: string | null;
-  @ApiProperty(text('4.2')) readonly feedDaysRemaining!: string | null;
+  @ApiProperty(text('4.2', 'Of the feed in store, for all batches of the farm together'))
+  readonly feedDaysRemaining!: string | null;
 
   @FinanceField()
   @ApiProperty({ type: BatchFinanceKpis, required: false, description: 'Only with finance.view' })

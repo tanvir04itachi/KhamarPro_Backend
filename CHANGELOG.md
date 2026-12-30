@@ -4,6 +4,17 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B21 consumption and costing (30 Dec 2026)
+
+- Daily entries can name the feed (`feed[].itemId`): it is taken out of the stock, oldest lot first, and its cost is charged to the batch (FR-INV-03). An edit moves only the difference; an entry waiting for approval takes nothing.
+- Costing by weighted average (default) or FIFO per tenant (FR-INV-08).
+- More feed than there is in stock needs a reason (`negativeStockOverride`, BR-03). It gets its real cost when the goods arrive.
+- `/inventory/adjustments`: spoilage, theft and corrected counts. Those of a manager wait for the owner (FR-INV-06).
+- `/inventory/stock` says per feed how many days it lasts (FR-INV-04, AC-10); batch figures have `feedCost` and `feedDaysRemaining`, and `costToDate` includes the feed.
+- Stock adjustments sync both ways.
+- Migration `20261230180000_costing`: `stock_adjustment`; `daily_record_entry.negative_stock_reason`.
+- `@khamarpro/shared` 0.13.0: sync entity `stock_adjustment`.
+
 ### Added — B20 inventory items and purchases (30 Dec 2026)
 
 - `/suppliers`: add, edit and list suppliers. A batch can name the one it came from (`sourceSupplierId`, FR-BAT-01).
@@ -11,7 +22,6 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 - `/inventory/purchases`: a bill fills the stock in one step. Transport and discount are shared by line value (landed cost), and the extra cost of buying on credit is shown (FR-INV-02, FR-INV-13). A purchase is never changed.
 - `/inventory/stock`: stock of a farm with its value and the days of feed left (FR-INV-04, AC-10). Also lots, movements and what expires soon.
 - Suppliers, items and purchases sync both ways; lots, movements and stock go to the phones.
-- Stock is not used up yet: that is B21.
 - Migration `20261230150000_inventory`: seven tables; `batch.source_supplier_id`.
 - `@khamarpro/shared` 0.12.0: `toStockUnit`, `PACK_UNITS`, sync entities of the inventory.
 

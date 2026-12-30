@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026)) |
+| Version | 1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026))) |
 | Source | SRS v1.0 §1.4, §7, §8 and the consolidated domain requirements |
 | Used by | Backend (source of truth for computed values), Mobile (local recomputation for instant feedback), Web (display only) |
 
@@ -215,6 +215,8 @@ The formula itself is configurable (SA-17); implement it as a strategy keyed by 
 - **FIFO:** consume from oldest lot with `qtyRemaining > 0`; split across lots; cost = Σ lotQty × lotUnitCost.
 - Lot unit cost includes the line's share of transport and discount, allocated by line value.
 - `feedDaysRemaining = qtyOnHandKg / avg(daily feedKg over last 3 recorded days)`.
+- **As built in B21:** both methods use up the oldest lot first; the method decides only the cost. The average is computed from the exact value of the stock, and the last consumption takes the whole rest, so the values of all movements add up to the value of the stock.
+- **Used without stock (BR-03):** costed at the last known average. The next goods cover it, oldest use first, and it gets their cost.
 
 ### 5.9 Cost Allocation (SRS §8.6)
 

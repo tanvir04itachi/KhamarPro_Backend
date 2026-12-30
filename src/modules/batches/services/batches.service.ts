@@ -23,7 +23,7 @@ import { BatchDetailResponse, BatchResponse } from '../dto/batch.response';
 import { BatchKpiRepository } from '../repositories/batch-kpi.repository';
 import { type BatchData, type BatchRow, BatchesRepository } from '../repositories/batches.repository';
 import { batchScopeOf } from '../domain/batch-scope';
-import { BatchKpiService } from './batch-kpi.service';
+import { BatchKpiService, placementCostOf } from './batch-kpi.service';
 
 /** What was placed: changing it rewrites every figure, so only an OWNER may, with a reason (M-34). */
 const PLACEMENT = ['startDate', 'initialQty', 'initialAvgWeightKg', 'unitCost', 'extraCosts'] as const;
@@ -73,7 +73,7 @@ function fieldsOf(b: BatchRow, kpis: BatchKpis): BatchResponse {
     version: b.version,
     createdAt: b.createdAt.toISOString(),
     updatedAt: b.updatedAt.toISOString(),
-    placementCost: kpis.costToDate,
+    placementCost: placementCostOf(b.data),
   };
 }
 

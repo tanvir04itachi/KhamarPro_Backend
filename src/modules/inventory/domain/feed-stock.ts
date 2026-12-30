@@ -1,5 +1,5 @@
 import { feedDaysRemaining, isLowStock } from '../../../shared/calculations';
-import { sum, toFixedString } from '../../../shared/money';
+import { type Decimal, sum, toDecimal, toFixedString } from '../../../shared/money';
 
 export interface FeedStock {
   readonly onHandKg: string;
@@ -9,10 +9,24 @@ export interface FeedStock {
   readonly lowBelowDays: string;
 }
 
+/** Days until the store is empty; nothing lasts when more was used than there was. */
+const daysLeft = (onHand: string, daily: Decimal): Decimal | null =>
+  feedDaysRemaining(onHand.startsWith('-') ? 0 : onHand, [daily]);
+
+/** The same for one item, from what the batches took of it. Null: not eaten in the last recorded days. */
+export function lasting(
+  qtyOnHand: string,
+  perDay: string | undefined,
+  lowBelowDays: string,
+): { readonly daysRemaining: string | null; readonly low: boolean } {
+  const days = perDay === undefined ? null : daysLeft(qtyOnHand, toDecimal(perDay));
+  return { daysRemaining: days && toFixedString(days, 1), low: isLowStock(days, lowBelowDays) };
+}
+
 /**
  * How long the feed of a farm lasts (FR-INV-04, AC-10, TV-04): all feed in store against what the running
- * batches eat, each as the average of its last 3 recorded days. Daily records do not name the item yet
- * (B21), so this is per farm. Without any feed bought here there is nothing to count down.
+ * batches eat, each as the average of its last 3 recorded days. Feed that was recorded without an item
+ * counts as eaten too. Without any feed bought here there is nothing to count down.
  */
 export function feedStock(input: {
   /** Null when no feed was ever put into the stock of this farm. */
@@ -21,7 +35,7 @@ export function feedStock(input: {
   readonly lowBelowDays: string;
 }): FeedStock {
   const daily = sum(input.dailyUseKg);
-  const days = input.onHandKg === null ? null : feedDaysRemaining(input.onHandKg, [daily]);
+  const days = input.onHandKg === null ? null : daysLeft(input.onHandKg, daily);
   return {
     onHandKg: toFixedString(input.onHandKg ?? 0, 3),
     dailyUseKg: toFixedString(daily, 3),

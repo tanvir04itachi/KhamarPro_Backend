@@ -28,6 +28,7 @@ export interface EntryRow {
   readonly isLate: boolean;
   readonly lateReason: string | null;
   readonly lateApprovalStatus: LateApprovalStatus | null;
+  readonly negativeStockReason: string | null;
   readonly clientCreatedAt: Date | null;
   readonly version: number;
   readonly createdAt: Date;
@@ -63,7 +64,8 @@ const toEntry = (e: EntryRecord): EntryRow => ({
     mortality: e.mortality,
     culls: e.culls,
     // Written only by this repository, from validated DTOs.
-    feed: e.feed as unknown as FeedLine[],
+    // Lines from before the inventory have no item.
+    feed: (e.feed as unknown as FeedLine[]).map((f) => ({ ...f, itemId: f.itemId ?? null })),
     waterL: e.waterL?.toFixed(3) ?? null,
     tempC: e.tempC?.toFixed(2) ?? null,
     humidityPct: e.humidityPct?.toFixed(2) ?? null,
@@ -79,6 +81,7 @@ const toEntry = (e: EntryRecord): EntryRow => ({
   isLate: e.isLate,
   lateReason: e.lateReason,
   lateApprovalStatus: e.lateApprovalStatus,
+  negativeStockReason: e.negativeStockReason,
   clientCreatedAt: e.clientCreatedAt,
   version: e.version,
   createdAt: e.createdAt,
@@ -183,6 +186,7 @@ export class DailyRecordsRepository {
       readonly isLate: boolean;
       readonly lateReason: string | null;
       readonly lateApprovalStatus: LateApprovalStatus | null;
+      readonly negativeStockReason: string | null;
       readonly clientCreatedAt: Date | null;
       readonly createdAt: Date;
       readonly data: EntryData;
@@ -195,12 +199,23 @@ export class DailyRecordsRepository {
   }
 
   /** Also after a change of the details only, so the entry moves in the change feed. */
-  async update(db: TxClient, id: string, data: EntryData): Promise<void> {
-    await db.dailyRecordEntry.update({ where: { id }, data: toColumns(data) });
+  async update(db: TxClient, id: string, data: EntryData, negativeStockReason?: string): Promise<void> {
+    await db.dailyRecordEntry.update({
+      where: { id },
+      data: { ...toColumns(data), ...(negativeStockReason === undefined ? {} : { negativeStockReason }) },
+    });
   }
 
-  async setApproval(db: TxClient, id: string, lateApprovalStatus: LateApprovalStatus): Promise<void> {
-    await db.dailyRecordEntry.update({ where: { id }, data: { lateApprovalStatus } });
+  async setApproval(
+    db: TxClient,
+    id: string,
+    lateApprovalStatus: LateApprovalStatus,
+    negativeStockReason?: string,
+  ): Promise<void> {
+    await db.dailyRecordEntry.update({
+      where: { id },
+      data: { lateApprovalStatus, ...(negativeStockReason === undefined ? {} : { negativeStockReason }) },
+    });
   }
 
   async findDetail(

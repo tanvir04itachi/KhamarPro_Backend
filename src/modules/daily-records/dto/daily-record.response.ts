@@ -9,6 +9,7 @@ export class PersonResponse {
 }
 
 export class FeedLineResponse {
+  @ApiProperty({ ...nullable, format: 'uuid' }) readonly itemId!: string | null;
   @ApiProperty(nullable) readonly feedName!: string | null;
   @ApiProperty({ example: '2.500' }) readonly qty!: string;
   @ApiProperty({ example: 'BAG' }) readonly qtyUnit!: string;
@@ -53,6 +54,8 @@ export class DailyEntryResponse {
     description: 'null: no approval needed. PENDING and REJECTED entries do not count.',
   })
   readonly lateApprovalStatus!: LateApprovalStatus | null;
+  @ApiProperty({ ...nullable, description: 'Why more feed was recorded than was in stock (BR-03)' })
+  readonly negativeStockReason!: string | null;
   @ApiProperty(nullable) readonly clientCreatedAt!: string | null;
   @ApiProperty({ example: 1 }) readonly version!: number;
   @ApiProperty() readonly createdAt!: string;
@@ -64,6 +67,8 @@ export class SavedDailyEntryResponse extends DailyEntryResponse {
   @ApiProperty({ example: 953 }) readonly populationAfter!: number;
   @ApiProperty({ description: 'Several devices wrote on this day: check it' })
   readonly conflictFlag!: boolean;
+  @ApiProperty({ description: 'Feed of this entry is still missing in the stock' })
+  readonly negativeStock!: boolean;
 }
 
 export class RevisionResponse {

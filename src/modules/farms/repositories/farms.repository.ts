@@ -76,12 +76,15 @@ export class FarmsRepository {
     return f ? toFarm(f) : null;
   }
 
-  /** Locks the live farm row, so an edit, a delete and a new unit do not overlap. */
+  /**
+   * Locks the live farm row, so an edit, a delete and a new unit do not overlap. Rows that only name the
+   * farm can still be added: a feed entry must not wait for a purchase that waits for it (deadlock).
+   */
   async lock(db: TxClient, tenantId: string, id: string): Promise<boolean> {
     const rows = await db.$queryRaw<unknown[]>`
       SELECT 1 FROM farm
        WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid AND deleted_at IS NULL
-         FOR UPDATE`;
+         FOR NO KEY UPDATE`;
     return rows.length > 0;
   }
 

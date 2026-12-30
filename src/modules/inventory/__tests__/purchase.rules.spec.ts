@@ -1,13 +1,7 @@
 import { DomainError } from '../../../shared/errors/domain-error';
 import { LocalDate, sum, toFixedString } from '../../../shared/money';
-import { feedStock } from '../domain/feed-stock';
-import {
-  afterReceipt,
-  type ItemMeasure,
-  type PurchaseInput,
-  stockOfLines,
-  toPurchaseData,
-} from '../domain/purchase.rules';
+import { feedStock, lasting } from '../domain/feed-stock';
+import { type ItemMeasure, type PurchaseInput, stockOfLines, toPurchaseData } from '../domain/purchase.rules';
 
 const TODAY = LocalDate.parse('2026-12-28');
 const detailsOf = (fn: () => unknown): unknown => {
@@ -125,21 +119,6 @@ describe('stockOfLines (landed cost, DomainModel §5.8)', () => {
   });
 });
 
-describe('afterReceipt (WAVG, FR-INV-08)', () => {
-  it('averages by value and keeps the value exact', () => {
-    const first = afterReceipt(
-      { qtyOnHand: '0.000', avgCost: '0.000000', value: '0.00' },
-      { qtyBase: '100.000', value: '5000.00', unitCost: '50.000000' },
-    );
-    expect(first).toEqual({ qtyOnHand: '100.000', avgCost: '50.000000', value: '5000.00' });
-    expect(afterReceipt(first, { qtyBase: '200.000', value: '11000.01', unitCost: '55.000050' })).toEqual({
-      qtyOnHand: '300.000',
-      avgCost: '53.333367',
-      value: '16000.01',
-    });
-  });
-});
-
 describe('feedStock (AC-10, FR-INV-04)', () => {
   it('TV-04: 280 kg at 100 kg a day is 2.8 days, which is low', () => {
     expect(feedStock({ onHandKg: '280', dailyUseKg: ['60', '40'], lowBelowDays: '3' })).toEqual({
@@ -158,5 +137,16 @@ describe('feedStock (AC-10, FR-INV-04)', () => {
     [null, ['100'], null, false],
   ])('%s kg at %j', (onHandKg, dailyUseKg, daysRemaining, low) => {
     expect(feedStock({ onHandKg, dailyUseKg, lowBelowDays: '3' })).toMatchObject({ daysRemaining, low });
+  });
+});
+
+describe('lasting (per item, FR-INV-04)', () => {
+  it.each([
+    ['280.000', '100.000', '2.8', true],
+    ['300.000', '100.000', '3.0', false],
+    ['-5.000', '100.000', '0.0', true],
+    ['280.000', undefined, null, false],
+  ])('%s kg at %s a day', (onHand, perDay, daysRemaining, low) => {
+    expect(lasting(onHand, perDay, '3')).toEqual({ daysRemaining, low });
   });
 });

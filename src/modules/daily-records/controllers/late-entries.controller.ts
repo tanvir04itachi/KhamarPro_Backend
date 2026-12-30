@@ -38,7 +38,8 @@ export class LateEntriesController {
     @Param('approvalId', IdParamPipe) approvalId: string,
     @Body() dto: ApproveLateEntryDto,
   ): Promise<LateEntryResponse> {
-    return this.approvals.decide(ctx, approvalId, 'APPROVED', dto.note ?? null);
+    const override = dto.negativeStockOverride?.reason.trim();
+    return this.approvals.decide(ctx, approvalId, 'APPROVED', dto.note ?? null, override);
   }
 
   @Post(':approvalId/reject')

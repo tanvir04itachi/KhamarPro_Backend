@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.18 (30 Dec 2026) — B20 marked done, with the commits as made and what B20 leaves out (1.17 (30 Dec 2026) — B19 marked done, with the commits as made and what B19 leaves out (1.16 (30 Dec 2026) — B18 follow-up: corrections made offline (1.15 (29 Dec 2026) — B18 marked done, with the commits as made and what B18 leaves out (1.14 (29 Dec 2026) — B17 marked done, with the commits as made and what B17 leaves out (1.13 (28 Dec 2026) — B16 marked done, with the commits as made and what B16 leaves out (1.12 (28 Dec 2026) — B15 marked done, with the commits as made and what B15 leaves out (1.11 (28 Dec 2026) — B14 marked done, with the commits as made and what B14 leaves out (1.10 (28 Dec 2026) — B13 marked done, with the commits as made and what B13 leaves out (1.9 (28 Dec 2026) — B12 marked done, with the commits as made and what B12 leaves out (1.8 (27 Dec 2026) — B11 marked done with the commits as made (the planned recovery-code header was over 72 characters) and what B11 leaves out (1.7 (27 Dec 2026) — B10 marked done; two commit headers start with "add" (commitlint refuses a capital letter) (1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting)))))))))))))) |
+| Version | 1.20 (30 Dec 2026) — follow-ups decided by the owner: cancelling a purchase (B29), changed cost of a closed batch (B30), owner-only costing method (1.19 (30 Dec 2026) — B21 marked done, with the commits as made and what B21 leaves out (1.18 (30 Dec 2026) — B20 marked done, with the commits as made and what B20 leaves out (1.17 (30 Dec 2026) — B19 marked done, with the commits as made and what B19 leaves out (1.16 (30 Dec 2026) — B18 follow-up: corrections made offline (1.15 (29 Dec 2026) — B18 marked done, with the commits as made and what B18 leaves out (1.14 (29 Dec 2026) — B17 marked done, with the commits as made and what B17 leaves out (1.13 (28 Dec 2026) — B16 marked done, with the commits as made and what B16 leaves out (1.12 (28 Dec 2026) — B15 marked done, with the commits as made and what B15 leaves out (1.11 (28 Dec 2026) — B14 marked done, with the commits as made and what B14 leaves out (1.10 (28 Dec 2026) — B13 marked done, with the commits as made and what B13 leaves out (1.9 (28 Dec 2026) — B12 marked done, with the commits as made and what B12 leaves out (1.8 (27 Dec 2026) — B11 marked done with the commits as made (the planned recovery-code header was over 72 characters) and what B11 leaves out (1.7 (27 Dec 2026) — B10 marked done; two commit headers start with "add" (commitlint refuses a capital letter) (1.6 (26 Dec 2026) — B09 marked done, with the §3 auth endpoints it does not cover; two B09 commit headers shortened to the 72-character limit (1.5, 26 Dec 2026: no Docker: native PostgreSQL 18 + Memurai (B04), integration tests on throwaway local databases, tester codes deferred with hosting (B09, B37); the docs mirrored to GitHub name no local tool files and no coding assistants (1.4, 26 Dec 2026: local build, no hosting: GitHub stores the full source and runs no workflows; B05a and deploy workflows deferred (A0); 1.3, 21 Dec 2026: deployment files only on GitHub; 1.2, 18 Dec 2026: "On the farm" notes for every Part B phase; 1.1, 12 Dec 2026: free-tier prototype hosting)))))))))))))))) |
 | Repo | `khamarpro-backend` |
 | Companion files | `Frontend/GitWorkflow.md`, `MobileApp/GitWorkflow.md` (same conventions, different steps) |
 
@@ -412,11 +412,13 @@ At milestone M3 alerts work end to end.
 - **Branch:** `feature/b20-inventory-purchases`
 - **Commits:** `feat(shared): stock units and inventory sync entities` · `db(inventory): items, suppliers, purchases, lots, movements, balances` · `feat(suppliers): suppliers and the source of a batch` · `feat(inventory): purchases with landed cost, stock and feed days` · `docs: inventory and purchases (B20)`
 - **Refs:** FR-INV-01, 02, 04, 13 (part); FR-BAT-01; AC-10 (the days, not the alert); M-46 to M-48, M-50, M-51, W-24 to W-27
-- **Done 30 Dec 2026** (PROJECT_LOG Entry 46). Stock only goes up until B21 takes the feed of the daily records out of it. Not in B20: consumption and adjustments (B21), the valuation report, dealer credit (B33–B34), payments after the purchase and the supplier ledger (B29), opening stock (B45), transfers and feed mixes (R1.0), low-stock and expiry alerts (alerts steps).
+- **Done 30 Dec 2026** (PROJECT_LOG Entry 46). Not in B20: consumption and adjustments (B21), the valuation report, dealer credit (B33–B34), payments after the purchase and the supplier ledger (B29), opening stock (B45), transfers and feed mixes (R1.0), low-stock and expiry alerts (alerts steps).
 
 ### B21 — Consumption and costing
 - **Branch:** `feature/b21-costing`
-- **Commits:** `feat(inventory): FIFO and WAVG consumption with row locks` · `feat(daily-records): consume feed stock on daily entry` · `feat(inventory): adjustments with approval and negative-stock override` · `test(inventory): AC-10 and costing coverage ≥ 90%`
+- **Commits:** `feat(inventory): costing core and tables for adjustments` · `feat(inventory): stock accounts, feed use and adjustments` · `feat(daily-records): consume feed stock on daily entry` · `test(inventory): costing, consumption and adjustments` · `docs: consumption and costing (B21)`
+- **Refs:** FR-INV-03 (feed), 04, 06, 08; FR-DLY-03; FR-BAT-08 (feed cost); BR-03; INV-04, INV-05; AC-10 (the days, not the alert); M-40, M-46, M-47, M-49, W-27
+- **Done 30 Dec 2026** (PROJECT_LOG Entry 47). When the `/tenant` endpoints are built, only the owner may change `costingMethod`, and it applies to later use only. Not in B21: medicine and vaccines out of the stock (B23–B24), changing the costing method through the API (`/tenant` endpoints), choosing a lot, the valuation report, transfers and feed mixes (R1.0), the low-stock alert (alerts steps).
 
 ### B22 — Queues and outbox
 - **Branch:** `feature/b22-queues-outbox`
@@ -462,10 +464,12 @@ At milestone M3 alerts work end to end.
 ### B29 — Expenses and suppliers
 - **Branch:** `feature/b29-expenses`
 - **Commits:** `feat(finance): expenses with categories and allocation rules` · `feat(finance): supplier ledger and credit age` · `feat(finance): expense allocation job (DAYS, AREA, POP_DAYS)`
+- **Also (owner, 30 Dec 2026):** cancel a purchase. Purchases stay append-only; cancelling reverses the bill, its stock and what is due, so that a wrong price, supplier or amount can be entered again.
 
 ### B30 — Profit and cash book
 - **Branch:** `feature/b30-profit`
 - **Commits:** `feat(finance): batch profit FULL and DIRECT modes (AC-02)` · `feat(finance): cash book and daily summary` · `feat(sales): sales memo PDF in Bangla`
+- **Also (owner, 30 Dec 2026):** the profit of a closed batch shows when its feed cost changed after closing, because a bill was entered later.
 
 ### B31 — PDF rendering infrastructure
 - **Branch:** `feature/b31-pdf`

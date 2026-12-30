@@ -96,6 +96,7 @@ model Tenant {
   purchaseLines        PurchaseLine[]
   stockLots            StockLot[]
   stockMovements       StockMovement[]
+  stockAdjustments     StockAdjustment[]
   stockBalances        StockBalance[]
   mediaUploads         MediaUpload[]
   syncOps              SyncOpLog[]
@@ -146,6 +147,8 @@ model AppUser {
   inventoryItems          InventoryItem[]
   purchases               Purchase[]
   stockMovements          StockMovement[]
+  createdAdjustments      StockAdjustment[]      @relation("AdjustmentCreator")
+  decidedAdjustments      StockAdjustment[]      @relation("AdjustmentDecider")
   samples                 Sample[]
   mediaUploaded           Media[]
   stockingLinesCreated    StockingLine[]
@@ -445,15 +448,16 @@ model Farm {
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
 
-  tenant     Tenant          @relation(fields: [tenantId], references: [id])
-  creator    AppUser?        @relation(fields: [createdBy], references: [id])
-  units      Unit[]
-  farmAccess FarmAccess[]
-  outages    PowerOutage[]
-  purchases  Purchase[]
-  stockLots  StockLot[]
-  movements  StockMovement[]
-  balances   StockBalance[]
+  tenant           Tenant            @relation(fields: [tenantId], references: [id])
+  creator          AppUser?          @relation(fields: [createdBy], references: [id])
+  units            Unit[]
+  farmAccess       FarmAccess[]
+  outages          PowerOutage[]
+  purchases        Purchase[]
+  stockLots        StockLot[]
+  movements        StockMovement[]
+  stockAdjustments StockAdjustment[]
+  balances         StockBalance[]
 
   /// Target of the composite FKs of unit and farm_access, so neither can point into another tenant.
   @@unique([tenantId, id])
@@ -994,35 +998,37 @@ enum LateApprovalStatus {
 
 /// What one person entered for a batch and day; several entries of a day add up (FR-SYN-05).
 model DailyRecordEntry {
-  id                 String              @id @db.Uuid
-  tenantId           String              @map("tenant_id") @db.Uuid
-  batchId            String              @map("batch_id") @db.Uuid
-  recordDate         DateTime            @map("record_date") @db.Date
-  mortality          Int                 @default(0)
-  culls              Int                 @default(0)
-  /// [{ feedName, qty, qtyUnit, kgPerUnit, kg }]
-  feed               Json                @default("[]")
-  feedKg             Decimal             @default(0) @map("feed_kg") @db.Decimal(14, 3)
-  waterL             Decimal?            @map("water_l") @db.Decimal(12, 3)
-  tempC              Decimal?            @map("temp_c") @db.Decimal(5, 2)
-  humidityPct        Decimal?            @map("humidity_pct") @db.Decimal(5, 2)
-  tasksDone          String[]            @default([]) @map("tasks_done")
-  notes              String?
-  source             EntrySource
+  id                  String              @id @db.Uuid
+  tenantId            String              @map("tenant_id") @db.Uuid
+  batchId             String              @map("batch_id") @db.Uuid
+  recordDate          DateTime            @map("record_date") @db.Date
+  mortality           Int                 @default(0)
+  culls               Int                 @default(0)
+  /// [{ itemId, feedName, qty, qtyUnit, kgPerUnit, kg }]
+  feed                Json                @default("[]")
+  feedKg              Decimal             @default(0) @map("feed_kg") @db.Decimal(14, 3)
+  waterL              Decimal?            @map("water_l") @db.Decimal(12, 3)
+  tempC               Decimal?            @map("temp_c") @db.Decimal(5, 2)
+  humidityPct         Decimal?            @map("humidity_pct") @db.Decimal(5, 2)
+  tasksDone           String[]            @default([]) @map("tasks_done")
+  notes               String?
+  source              EntrySource
   /// The signed-in device; two devices on one day flag the day for review.
-  deviceId           String              @map("device_id") @db.Uuid
-  enteredBy          String              @map("entered_by") @db.Uuid
-  isLate             Boolean             @map("is_late")
-  lateReason         String?             @map("late_reason")
+  deviceId            String              @map("device_id") @db.Uuid
+  enteredBy           String              @map("entered_by") @db.Uuid
+  isLate              Boolean             @map("is_late")
+  lateReason          String?             @map("late_reason")
   /// NULL: no approval needed. Only NULL and APPROVED entries count.
-  lateApprovalStatus LateApprovalStatus? @map("late_approval_status")
-  clientCreatedAt    DateTime?           @map("client_created_at") @db.Timestamptz
-  version            Int                 @default(1)
-  syncSeq            BigInt              @default(0) @map("sync_seq")
+  lateApprovalStatus  LateApprovalStatus? @map("late_approval_status")
+  /// Why more feed was recorded than is in stock (BR-03).
+  negativeStockReason String?             @map("negative_stock_reason")
+  clientCreatedAt     DateTime?           @map("client_created_at") @db.Timestamptz
+  version             Int                 @default(1)
+  syncSeq             BigInt              @default(0) @map("sync_seq")
   /// { column: version of its last change }, set by the track_fields trigger (SyncProtocol §6.1).
-  fieldVersions      Json                @default("{}") @map("field_versions")
-  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt          DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  fieldVersions       Json                @default("{}") @map("field_versions")
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
   tenant    Tenant                @relation(fields: [tenantId], references: [id])
   batch     Batch                 @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
@@ -1330,13 +1336,14 @@ model InventoryItem {
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  tenant    Tenant          @relation(fields: [tenantId], references: [id])
-  product   Product?        @relation(fields: [productId], references: [id], onDelete: Restrict)
-  creator   AppUser         @relation(fields: [createdBy], references: [id], onDelete: Restrict)
-  lines     PurchaseLine[]
-  lots      StockLot[]
-  movements StockMovement[]
-  balances  StockBalance[]
+  tenant           Tenant            @relation(fields: [tenantId], references: [id])
+  product          Product?          @relation(fields: [productId], references: [id], onDelete: Restrict)
+  creator          AppUser           @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  lines            PurchaseLine[]
+  lots             StockLot[]
+  movements        StockMovement[]
+  stockAdjustments StockAdjustment[]
+  balances         StockBalance[]
 
   @@unique([tenantId, id])
   @@index([tenantId, syncSeq])
@@ -1472,8 +1479,58 @@ model StockMovement {
 
   @@index([tenantId, syncSeq])
   @@index([tenantId, itemId, farmId, movedOn, id])
+  @@index([tenantId, refId])
   @@index([tenantId, farmId, movedOn, id])
   @@map("stock_movement")
+}
+
+enum AdjustmentReason {
+  SPOILAGE
+  THEFT
+  COUNT
+  OTHER
+
+  @@map("adjustment_reason")
+}
+
+enum AdjustmentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("adjustment_status")
+}
+
+/// Spoilage, theft or a corrected count (FR-INV-06). Changes the stock once it is approved.
+model StockAdjustment {
+  id           String           @id @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  itemId       String           @map("item_id") @db.Uuid
+  farmId       String           @map("farm_id") @db.Uuid
+  /// In the unit of the item; negative when something is missing.
+  qty          Decimal          @db.Decimal(14, 3)
+  reason       AdjustmentReason
+  note         String
+  status       AdjustmentStatus
+  createdBy    String           @map("created_by") @db.Uuid
+  decidedBy    String?          @map("decided_by") @db.Uuid
+  decidedAt    DateTime?        @map("decided_at") @db.Timestamptz
+  decisionNote String?          @map("decision_note")
+  version      Int              @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq      BigInt           @default(0) @map("sync_seq")
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id])
+  item    InventoryItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict)
+  farm    Farm          @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+  creator AppUser       @relation("AdjustmentCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  decider AppUser?      @relation("AdjustmentDecider", fields: [decidedBy], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, status, createdAt, id])
+  @@index([tenantId, syncSeq])
+  @@map("stock_adjustment")
 }
 
 /// Stock of an item on a farm, for fast reads and the weighted average.

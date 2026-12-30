@@ -1,9 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { LateApprovalStatus } from '@prisma/client';
-import { IsIn, IsString, Length, Matches } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsIn, IsString, Length, Matches, ValidateNested } from 'class-validator';
 
 import { PaginationQuery } from '../../../common/dto/pagination.dto';
 import { IsOptionalNotNull } from '../../../common/validation/is-optional-not-null';
+import { NegativeStockOverrideDto } from './daily-record.dto';
 import { DailyEntryResponse, PersonResponse } from './daily-record.response';
 
 export class ListLateEntriesQuery extends PaginationQuery {
@@ -19,6 +21,12 @@ export class ApproveLateEntryDto {
   @IsString()
   @Length(1, 1000)
   readonly note?: string;
+
+  @ApiPropertyOptional({ description: 'When the feed is more than the stock and the entry gives no reason' })
+  @IsOptionalNotNull()
+  @ValidateNested()
+  @Type(() => NegativeStockOverrideDto)
+  readonly negativeStockOverride?: NegativeStockOverrideDto;
 }
 
 export class RejectLateEntryDto {

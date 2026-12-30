@@ -297,6 +297,16 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
     moved_on: '2026-12-02',
     created_by: await newUser(ctx),
   }),
+  stock_adjustment: async (ctx) => ({
+    id: uuid7(),
+    item_id: await newItem(ctx),
+    farm_id: await newFarm(ctx),
+    qty: '-25',
+    reason: 'SPOILAGE',
+    note: 'x',
+    status: 'PENDING',
+    created_by: await newUser(ctx),
+  }),
   stock_balance: async (ctx) => ({
     item_id: await newItem(ctx),
     farm_id: await newFarm(ctx),

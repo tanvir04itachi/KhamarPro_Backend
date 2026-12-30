@@ -129,6 +129,7 @@ export class BatchClosingService {
           lost: (before?.lost ?? 0) + change.lost,
           sold: before?.sold ?? 0,
           feedKg: toFixedString(toDecimal(before?.feedKg ?? '0').plus(change.feedKg), 3),
+          feedCost: before?.feedCost ?? '0.00',
         };
         const left = unitsLeft(batch.data.initialQty, totals);
         assertTotals(totals, left);

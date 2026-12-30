@@ -29,7 +29,16 @@ const FEED_UNITS = ['KG', 'G', 'BAG', 'SCOOP'] as const;
 const MEMBER_SOURCES = [EntrySource.OWNER_APP, EntrySource.WORKER_APP, EntrySource.WEB] as const;
 
 export class FeedLineDto {
-  @ApiPropertyOptional({ nullable: true, example: 'স্টার্টার', description: 'Free text until inventory' })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description: 'A feed in stock (GET /inventory/items?category=FEED): it is taken out of the stock',
+  })
+  @IsOptional()
+  @IsUUID('all')
+  readonly itemId?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, example: 'স্টার্টার', description: 'Default: name of the item' })
   @IsOptional()
   @IsString()
   @Length(1, 100)
@@ -46,11 +55,20 @@ export class FeedLineDto {
   @ApiPropertyOptional({
     nullable: true,
     example: '25',
-    description: 'Weight of one BAG or SCOOP; required there',
+    description: 'Weight of one BAG or SCOOP; required there, unless the item has a pack size (BAG)',
   })
   @IsOptional()
   @IsDecimalString({ scale: 3, min: '0', exclusiveMin: true, max: '1000' })
   readonly kgPerUnit?: string | null;
+}
+
+/** BR-03: the user says that more was used than is in stock, and why. */
+export class NegativeStockOverrideDto {
+  @ApiProperty({ example: 'কেনার হিসাব এখনো লেখা হয়নি' })
+  @IsString()
+  @Length(1, 1000)
+  @Matches(/\S/)
+  readonly reason!: string;
 }
 
 export class CauseCountDto {
@@ -130,6 +148,12 @@ export class EntryFieldsDto {
   @IsString()
   @Length(0, 1000)
   readonly notes?: string | null;
+
+  @ApiPropertyOptional({ description: 'Only when the feed is more than the stock (422 INSUFFICIENT_STOCK)' })
+  @IsOptionalNotNull()
+  @ValidateNested()
+  @Type(() => NegativeStockOverrideDto)
+  readonly negativeStockOverride?: NegativeStockOverrideDto;
 }
 
 export class CreateDailyRecordDto extends EntryFieldsDto {

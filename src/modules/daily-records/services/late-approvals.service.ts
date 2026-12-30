@@ -12,6 +12,7 @@ import { DailyRecordsRepository } from '../repositories/daily-records.repository
 import { type ApprovalRow, LateApprovalsRepository } from '../repositories/late-approvals.repository';
 import { entryView, person } from './daily-record.view';
 import { DayService } from './day.service';
+import { EntryFeedService } from './entry-feed.service';
 import { MortalityPhotosService } from './mortality-photos.service';
 
 /** The queue of entries written after the back-date window (BR-05; W-22). */
@@ -22,6 +23,7 @@ export class LateApprovalsService {
     private readonly approvals: LateApprovalsRepository,
     private readonly records: DailyRecordsRepository,
     private readonly days: DayService,
+    private readonly feed: EntryFeedService,
     private readonly photos: MortalityPhotosService,
     private readonly ledger: BatchLedgerService,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -49,6 +51,7 @@ export class LateApprovalsService {
     id: string,
     status: Exclude<LateApprovalStatus, 'PENDING'>,
     note: string | null,
+    override?: string,
   ): Promise<LateEntryResponse> {
     const tenantId = this.tenant(ctx);
     const now = this.clock.now();
@@ -73,10 +76,11 @@ export class LateApprovalsService {
         decidedBy: ctx.userId,
         decidedAt: now,
       });
-      await this.records.setApproval(tx, current.entryId, status);
+      await this.records.setApproval(tx, current.entryId, status, override);
       if (status === 'APPROVED') {
         const entry = await this.records.find(tx, tenantId, current.entryId);
         if (!entry) throw new DomainError('NOT_FOUND');
+        await this.feed.take(tx, tenantId, ctx.userId, batch, entry, entry.negativeStockReason);
         await this.days.rebuild(tx, tenantId, batch, entry.recordDate);
       }
       return this.view(tx, tenantId, decided);

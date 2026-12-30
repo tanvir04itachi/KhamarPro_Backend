@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { type RequestContext, toDbContext } from '../../../common/auth';
 import { TenantPrismaService } from '../../../infrastructure/prisma';
+import { FEED_DAYS_WINDOW } from '../../../shared/calculations';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { dhakaDate, LocalDate, sum, toFixedString } from '../../../shared/money';
 import { decodeCursor, type Page, pageLimit, toPage } from '../../../shared/pagination/cursor';
@@ -10,7 +11,7 @@ import { BatchLedgerService } from '../../batches';
 import { CatalogService } from '../../catalog';
 import { FarmDirectoryService } from '../../farms';
 import { farmsOf } from '../domain/farms-of';
-import { feedStock } from '../domain/feed-stock';
+import { feedStock, lasting } from '../domain/feed-stock';
 import {
   ExpiringLotResponse,
   type ExpiringQuery,
@@ -49,6 +50,7 @@ export class StockService {
         throw new DomainError('NOT_FOUND');
       }
       const items = await this.stock.overview(tx, tenantId, farmId);
+      const use = await this.stock.dailyUse(tx, tenantId, farmId, FEED_DAYS_WINDOW);
       const feed = items.filter((i) => i.category === 'FEED').map((i) => i.qtyOnHand);
       return Object.assign(new StockResponse(), {
         farmId,
@@ -58,7 +60,11 @@ export class StockService {
           dailyUseKg: await this.batches.dailyFeedKg(tx, tenantId, farmId),
           lowBelowDays,
         }),
-        items: items.map((i) => Object.assign(new StockItemResponse(), i)),
+        items: items.map((i) =>
+          Object.assign(new StockItemResponse(), i, {
+            ...lasting(i.qtyOnHand, use.get(i.itemId), lowBelowDays),
+          }),
+        ),
       });
     });
   }

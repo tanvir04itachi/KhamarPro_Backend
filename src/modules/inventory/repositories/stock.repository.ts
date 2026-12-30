@@ -1,15 +1,23 @@
 import { Injectable } from '@nestjs/common';
-import { type ItemCategory, type MovementType, type Prisma, type StockUnit } from '@prisma/client';
+import { type ItemCategory, type Prisma, type StockUnit } from '@prisma/client';
 
 import { type TxClient } from '../../../infrastructure/prisma';
+import { uuid7 } from '../../../shared/ids/uuid7';
 import { type LocalDate } from '../../../shared/money';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
 import { type FeedRange, inFeedRange } from '../../sync';
-import { type Balance } from '../domain/purchase.rules';
+import { type Balance, type CostingMethod, type Owed, StockAccount, type Taken } from '../domain/costing';
 import { betweenDays, dayOf, type DayRange, fromColumn, toColumn } from './purchases.repository';
 
 /** More lots than a screen can show; the devices get all of them through the sync. */
 const MAX_LOTS = 200;
+
+/** The order in which lots are used up. */
+const OLDEST_FIRST: Prisma.StockLotOrderByWithRelationInput[] = [
+  { receivedOn: 'asc' },
+  { createdAt: 'asc' },
+  { id: 'asc' },
+];
 
 const WITH_ITEM = {
   item: { select: { name: true, unit: true } },
@@ -45,6 +53,7 @@ const toMovement = (m: Prisma.StockMovementGetPayload<object>) => ({
   refType: m.refType,
   refId: m.refId,
   batchId: m.batchId,
+  createdBy: m.createdBy,
   movedOn: fromColumn(m.movedOn),
   reason: m.reason,
   createdAt: m.createdAt.toISOString(),
@@ -85,14 +94,22 @@ const onFarms = (farmIds: readonly string[] | null) => (farmIds ? { farmId: { in
 /** stock_lot, stock_movement and stock_balance access. Runs in the caller's RLS context. */
 @Injectable()
 export class StockRepository {
-  /** Locks the stock of these items on a farm, in a fixed order, and creates what is missing. */
-  async lockBalances(
+  /**
+   * The stock of these items on a farm, locked in a fixed order; what is missing is created. The lots
+   * that the record `correctedRef` used are loaded even when nothing is left of them.
+   */
+  async openAccounts(
     db: TxClient,
-    tenantId: string,
-    farmId: string,
-    itemIds: readonly string[],
-  ): Promise<Map<string, Balance>> {
-    const ids = [...new Set(itemIds)].sort();
+    where: {
+      readonly tenantId: string;
+      readonly farmId: string;
+      readonly itemIds: readonly string[];
+      readonly correctedRef?: string;
+    },
+    method: CostingMethod,
+  ): Promise<Map<string, StockAccount>> {
+    const { tenantId, farmId, correctedRef } = where;
+    const ids = [...new Set(where.itemIds)].sort();
     await db.stockBalance.createMany({
       data: ids.map((itemId) => ({ tenantId, farmId, itemId })),
       skipDuplicates: true,
@@ -101,64 +118,174 @@ export class StockRepository {
       SELECT 1 FROM stock_balance
        WHERE tenant_id = ${tenantId}::uuid AND farm_id = ${farmId}::uuid AND item_id = ANY(${ids}::uuid[])
        ORDER BY item_id FOR UPDATE`;
-    const rows = await db.stockBalance.findMany({ where: { tenantId, farmId, itemId: { in: ids } } });
-    return new Map(rows.map((b) => [b.itemId, toBalance(b)]));
+    // Read under the lock: a purchase may just have covered what the record used without stock.
+    const used = correctedRef ? await this.takenBy(db, tenantId, correctedRef) : [];
+    const usedLots = used.flatMap((t) => (t.lotId ? [t.lotId] : []));
+    const balances = await db.stockBalance.findMany({ where: { tenantId, farmId, itemId: { in: ids } } });
+    const lots = await db.stockLot.findMany({
+      where: {
+        tenantId,
+        farmId,
+        itemId: { in: ids },
+        OR: [{ qtyRemaining: { gt: 0 } }, { id: { in: usedLots } }],
+      },
+      orderBy: OLDEST_FIRST,
+    });
+    const owed = await this.owed(db, tenantId, farmId, ids);
+    return new Map(
+      balances.map((b) => [
+        b.itemId,
+        new StockAccount(
+          method,
+          toBalance(b),
+          lots
+            .filter((l) => l.itemId === b.itemId)
+            .map((l) => ({
+              id: l.id,
+              receivedOn: fromColumn(l.receivedOn),
+              qtyRemaining: l.qtyRemaining.toFixed(3),
+              unitCost: l.unitCost.toFixed(6),
+            })),
+          owed.filter((o) => o.itemId === b.itemId),
+        ),
+      ]),
+    );
   }
 
-  async saveBalance(db: TxClient, farmId: string, itemId: string, balance: Balance): Promise<void> {
-    await db.stockBalance.update({ where: { itemId_farmId: { itemId, farmId } }, data: { ...balance } });
+  /** What was used without stock and is not covered yet, in the order it was used. */
+  private async owed(
+    db: TxClient,
+    tenantId: string,
+    farmId: string,
+    itemIds: readonly string[],
+  ): Promise<(Owed & { readonly itemId: string })[]> {
+    const rows = await db.$queryRaw<
+      {
+        itemId: string;
+        refType: string;
+        refId: string;
+        batchId: string | null;
+        movedOn: string;
+        reason: string | null;
+        qty: string;
+        value: string;
+      }[]
+    >`
+      SELECT item_id::text AS "itemId", ref_type AS "refType", ref_id::text AS "refId",
+             batch_id::text AS "batchId", max(moved_on)::text AS "movedOn", max(reason) AS reason,
+             (-sum(qty))::text AS qty, (-sum(value))::text AS value
+        FROM stock_movement
+       WHERE tenant_id = ${tenantId}::uuid AND farm_id = ${farmId}::uuid
+         AND item_id = ANY(${[...itemIds]}::uuid[]) AND lot_id IS NULL
+       GROUP BY item_id, ref_type, ref_id, batch_id
+      HAVING sum(qty) <> 0
+       ORDER BY min(sync_seq)`;
+    return rows.map(({ itemId, qty, value, ...purpose }) => ({
+      itemId,
+      qty,
+      value,
+      purpose: { ...purpose, type: 'CONSUME' },
+    }));
   }
 
-  /** One lot with the movement that brought it in. */
-  async receive(
+  /** What one record has taken so far, net of its corrections. */
+  async takenBy(
+    db: TxClient,
+    tenantId: string,
+    refId: string,
+  ): Promise<(Taken & { readonly itemId: string })[]> {
+    return db.$queryRaw`
+      SELECT item_id::text AS "itemId", lot_id::text AS "lotId",
+             (-sum(qty))::text AS qty, (-sum(value))::text AS value
+        FROM stock_movement
+       WHERE tenant_id = ${tenantId}::uuid AND ref_id = ${refId}::uuid AND type = 'CONSUME'
+       GROUP BY item_id, lot_id
+      HAVING sum(qty) <> 0`;
+  }
+
+  /** Whether a record used more than there was and nothing has covered it yet. */
+  async withoutStock(db: TxClient, tenantId: string, refId: string): Promise<boolean> {
+    return (await this.takenBy(db, tenantId, refId)).some((t) => t.lotId === null);
+  }
+
+  async addLot(
     db: TxClient,
     lot: {
       readonly id: string;
-      readonly movementId: string;
-      readonly type: MovementType;
       readonly tenantId: string;
       readonly farmId: string;
       readonly itemId: string;
-      readonly purchaseLineId: string;
+      readonly purchaseLineId: string | null;
       readonly qty: string;
       readonly unitCost: string;
-      readonly value: string;
       readonly expiryDate: string | null;
       readonly receivedOn: string;
-      readonly refType: string;
-      readonly refId: string;
+      readonly createdAt: Date;
+    },
+  ): Promise<void> {
+    const { qty, expiryDate, receivedOn, ...row } = lot;
+    await db.stockLot.create({
+      data: {
+        ...row,
+        qtyIn: qty,
+        qtyRemaining: qty,
+        expiryDate: expiryDate && toColumn(expiryDate),
+        receivedOn: toColumn(receivedOn),
+      },
+    });
+  }
+
+  /** Writes what changed in an account. New lots must be there already. */
+  async saveAccount(
+    db: TxClient,
+    account: StockAccount,
+    row: {
+      readonly tenantId: string;
+      readonly farmId: string;
+      readonly itemId: string;
       readonly createdBy: string;
       readonly createdAt: Date;
     },
   ): Promise<void> {
-    const { tenantId, farmId, itemId, unitCost, createdAt } = lot;
-    const day = toColumn(lot.receivedOn);
-    const same = { tenantId, farmId, itemId, unitCost, createdAt };
-    await db.stockLot.create({
-      data: {
-        ...same,
-        id: lot.id,
-        purchaseLineId: lot.purchaseLineId,
-        qtyIn: lot.qty,
-        qtyRemaining: lot.qty,
-        expiryDate: lot.expiryDate && toColumn(lot.expiryDate),
-        receivedOn: day,
-      },
+    const { farmId, itemId } = row;
+    for (const { id, qtyRemaining } of account.changedLots()) {
+      await db.stockLot.update({ where: { id }, data: { qtyRemaining } });
+    }
+    // One by one: sync_seq keeps the order in which things were used.
+    for (const { movedOn, ...move } of account.moves) {
+      await db.stockMovement.create({
+        data: { ...row, ...move, id: uuid7(row.createdAt.getTime()), movedOn: toColumn(movedOn) },
+      });
+    }
+    await db.stockBalance.update({
+      where: { itemId_farmId: { itemId, farmId } },
+      data: { ...account.balance() },
     });
-    await db.stockMovement.create({
-      data: {
-        ...same,
-        id: lot.movementId,
-        lotId: lot.id,
-        type: lot.type,
-        qty: lot.qty,
-        value: lot.value,
-        refType: lot.refType,
-        refId: lot.refId,
-        movedOn: day,
-        createdBy: lot.createdBy,
-      },
-    });
+  }
+
+  /** Per item: what the running batches of a farm ate of it per day, over their last recorded days. */
+  async dailyUse(
+    db: TxClient,
+    tenantId: string,
+    farmId: string,
+    days: number,
+  ): Promise<ReadonlyMap<string, string>> {
+    const rows = await db.$queryRaw<{ itemId: string; perDay: string }[]>`
+      SELECT m.item_id::text AS "itemId", sum(-m.qty / d.days)::numeric(14, 3)::text AS "perDay"
+        FROM batch b
+        CROSS JOIN LATERAL (
+          SELECT min(record_date) AS since, count(*) AS days
+            FROM (SELECT record_date FROM daily_record
+                   WHERE batch_id = b.id AND tenant_id = b.tenant_id AND entry_count > 0
+                   ORDER BY record_date DESC LIMIT ${days}) r
+        ) d
+        JOIN stock_movement m ON m.tenant_id = b.tenant_id AND m.batch_id = b.id AND m.type = 'CONSUME'
+                             AND m.moved_on >= d.since
+       WHERE b.tenant_id = ${tenantId}::uuid AND b.farm_id = ${farmId}::uuid
+         AND b.status = 'ACTIVE' AND b.deleted_at IS NULL
+       GROUP BY m.item_id
+      HAVING sum(-m.qty / d.days) > 0`;
+    return new Map(rows.map((r) => [r.itemId, r.perDay]));
   }
 
   /** Everything that was ever in stock on the farm, by category and name. */
@@ -205,7 +332,7 @@ export class StockRepository {
         qtyRemaining: { gt: 0 },
         ...onFarms(filter.farmIds),
       },
-      orderBy: [{ receivedOn: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
+      orderBy: OLDEST_FIRST,
       take: MAX_LOTS,
       include: WITH_ITEM,
     });

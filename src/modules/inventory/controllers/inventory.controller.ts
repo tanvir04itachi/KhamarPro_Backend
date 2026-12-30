@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { Capability, Ctx, type RequestContext } from '../../../common/auth';
@@ -6,6 +6,13 @@ import { Envelope } from '../../../common/http/envelope';
 import { expectedVersion } from '../../../common/http/if-match';
 import { IdParamPipe } from '../../../common/pipes/id-param.pipe';
 import { type Page } from '../../../shared/pagination/cursor';
+import {
+  AdjustmentResponse,
+  ApproveAdjustmentDto,
+  CreateAdjustmentDto,
+  ListAdjustmentsQuery,
+  RejectAdjustmentDto,
+} from '../dto/adjustment.dto';
 import { CreateItemDto, ItemResponse, ListItemsQuery, UpdateItemDto } from '../dto/item.dto';
 import { CreatePurchaseDto, ListPurchasesQuery, PurchaseResponse } from '../dto/purchase.dto';
 import {
@@ -18,6 +25,7 @@ import {
   StockQuery,
   StockResponse,
 } from '../dto/stock.dto';
+import { AdjustmentsService } from '../services/adjustments.service';
 import { ItemsService } from '../services/items.service';
 import { PurchasesService } from '../services/purchases.service';
 import { StockService } from '../services/stock.service';
@@ -35,6 +43,7 @@ export class InventoryController {
     private readonly items: ItemsService,
     private readonly purchases: PurchasesService,
     private readonly stock: StockService,
+    private readonly adjustments: AdjustmentsService,
   ) {}
 
   @Get('items')
@@ -104,6 +113,57 @@ export class InventoryController {
   @ApiResponse({ status: 200, type: [MovementResponse] })
   async movements(@Ctx() ctx: RequestContext, @Query() query: MovementsQuery): Promise<Envelope<unknown>> {
     return paged(await this.stock.movements(ctx, query));
+  }
+
+  @Get('adjustments')
+  @Capability('stock.view')
+  @ApiOperation({ summary: 'Stock adjustments, oldest first; ?status=PENDING for the queue (W-27)' })
+  @ApiResponse({ status: 200, type: [AdjustmentResponse] })
+  async listAdjustments(
+    @Ctx() ctx: RequestContext,
+    @Query() query: ListAdjustmentsQuery,
+  ): Promise<Envelope<unknown>> {
+    return paged(await this.adjustments.list(ctx, query));
+  }
+
+  @Post('adjustments')
+  @Capability('stock.manage')
+  @ApiOperation({
+    summary: 'Correct the stock (OWNER, MANAGER; FR-INV-06, M-49)',
+    description: 'That of an owner counts at once, that of a manager when an owner has approved it.',
+  })
+  @ApiResponse({ status: 201, type: AdjustmentResponse })
+  createAdjustment(
+    @Ctx() ctx: RequestContext,
+    @Body() dto: CreateAdjustmentDto,
+  ): Promise<AdjustmentResponse> {
+    return this.adjustments.create(ctx, dto);
+  }
+
+  @Post('adjustments/:adjustmentId/approve')
+  @HttpCode(200)
+  @Capability('stock.approve_adjustment')
+  @ApiOperation({ summary: 'Approve: the stock changes now (OWNER)' })
+  @ApiResponse({ status: 200, type: AdjustmentResponse })
+  approveAdjustment(
+    @Ctx() ctx: RequestContext,
+    @Param('adjustmentId', IdParamPipe) adjustmentId: string,
+    @Body() dto: ApproveAdjustmentDto,
+  ): Promise<AdjustmentResponse> {
+    return this.adjustments.decide(ctx, adjustmentId, 'APPROVED', dto.note ?? null);
+  }
+
+  @Post('adjustments/:adjustmentId/reject')
+  @HttpCode(200)
+  @Capability('stock.approve_adjustment')
+  @ApiOperation({ summary: 'Reject with a reason: the stock stays as it is (OWNER)' })
+  @ApiResponse({ status: 200, type: AdjustmentResponse })
+  rejectAdjustment(
+    @Ctx() ctx: RequestContext,
+    @Param('adjustmentId', IdParamPipe) adjustmentId: string,
+    @Body() dto: RejectAdjustmentDto,
+  ): Promise<AdjustmentResponse> {
+    return this.adjustments.decide(ctx, adjustmentId, 'REJECTED', dto.note);
   }
 
   @Get('purchases')
