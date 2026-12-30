@@ -50,6 +50,15 @@ describe('Health tables (B23) as khamar_app', () => {
 
   /** Given on 11 December. */
   const WITHDRAWAL = { withdrawal_days: 7, withdrawal_until: '2026-12-18', withdrawal_verified: true };
+  /** Seen, not given: none of the fields of goods. */
+  const DISEASE = {
+    type: 'DISEASE',
+    item_id: null,
+    product_name: null,
+    qty: null,
+    qty_unit: null,
+    notes: 'x',
+  };
   const CANCEL = `UPDATE health_event SET cancelled_at = now(), cancelled_by = created_by, cancel_reason = 'x'
                    WHERE id = $1::uuid`;
 
@@ -68,6 +77,14 @@ describe('Health tables (B23) as khamar_app', () => {
     ['health_event', { item_id: null, negative_stock_reason: 'x' }, /health_event_stock_check/],
     ['health_event', { cancel_reason: 'x' }, /health_event_cancel_check/],
     ['health_event', { withdrawal_days: 7 }, /health_event_withdrawal_check/],
+    ['health_event', { product_name: null }, /health_event_disease_check/],
+    ['health_event', { severity: 'MILD' }, /health_event_disease_check/],
+    ['health_event', { notifiable_suspected: true }, /health_event_disease_check/],
+    ['health_event', { type: 'DISEASE' }, /health_event_disease_check/],
+    ['health_event', { ...DISEASE, notes: null }, /health_event_disease_check/],
+    ['health_event', { ...DISEASE, symptom_ids: null }, /health_event_disease_check/],
+    ['health_event', { ...DISEASE, product_name: 'x' }, /health_event_disease_check/],
+    ['health_event', { ...DISEASE, withdrawal_verified: false }, /health_event_disease_check/],
     ['health_event', { withdrawal_until: '2026-12-18' }, /health_event_withdrawal_check/],
     ['health_event', { withdrawal_verified: true }, /health_event_withdrawal_check/],
     ['health_event', { ...WITHDRAWAL, withdrawal_verified: null }, /health_event_withdrawal_check/],
@@ -115,6 +132,26 @@ describe('Health tables (B23) as khamar_app', () => {
     expect(after.version).toBe(before.version + 1);
     expect(after.syncSeq > before.syncSeq).toBe(true);
     await expect(exec(CANCEL, id)).rejects.toThrow(/APPEND_ONLY/);
+  });
+
+  it('takes a disease with symptoms or a note', async () => {
+    await insert('health_event', DISEASE);
+    const id = await insert('health_event', { ...DISEASE, notes: null, symptom_ids: [uuid7()] });
+    await expect(exec("UPDATE health_event SET severity = 'MILD' WHERE id = $1::uuid", id)).rejects.toThrow(
+      /APPEND_ONLY/,
+    );
+  });
+
+  it('lets everybody read the offices, and only the platform write them', async () => {
+    const office = { id: uuid7(), kind: 'LIVESTOCK', district: 'D', upazila: 'U' };
+    const as = (role: string) => ({ tenantId: null, userId: null, role });
+    await expect(tenantDb.run(A, (tx) => insertRow(tx, 'government_office', office))).rejects.toThrow(
+      /row-level security/,
+    );
+    await tenantDb.run(as('SUPER_ADMIN'), (tx) => insertRow(tx, 'government_office', office));
+    expect(await tenantDb.run(A, (tx) => tx.governmentOffice.count())).toBe(1);
+    expect(await exec("UPDATE government_office SET phone = '1'")).toBe(0);
+    expect(await exec('DELETE FROM government_office')).toBe(0);
   });
 
   it('never deletes a task or a record', async () => {

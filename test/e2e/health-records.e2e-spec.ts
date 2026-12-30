@@ -473,7 +473,7 @@ describe('Schedules and health records (B23) over HTTP and sync', () => {
       expect(await issue({ durationDays: 3 })).toMatchObject({ issue: 'notForVaccination' });
       expect(await issue({ administeredBy: stranger.userId })).toMatchObject({ field: 'administeredBy' });
       expect(await issue({ scheduleTaskId: weighing.id })).toMatchObject({ issue: 'otherKind' });
-      expect(await issue({ type: 'DISEASE' })).toMatchObject({ field: 'type' });
+      expect(await issue({ type: 'POST_MORTEM' })).toMatchObject({ field: 'type' });
       expect(await issue({ eventDate: '2026-12-09' })).toMatchObject({ field: 'eventDate' });
       expect(await issue({ eventDate: '2026-12-29' })).toMatchObject({ field: 'eventDate' });
       expect(await read(`/batches/${id}/health-events`)).toEqual([]);
