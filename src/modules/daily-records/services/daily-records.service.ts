@@ -24,7 +24,6 @@ import {
   type EntryData,
   photosByCause,
   sumByCause,
-  toFeedLine,
 } from '../domain/daily-record.rules';
 import {
   type AddMortalityDetailDto,
@@ -42,6 +41,7 @@ import { DailyRecordsRepository, type EntryRow } from '../repositories/daily-rec
 import { LateApprovalsRepository } from '../repositories/late-approvals.repository';
 import { entryView, person } from './daily-record.view';
 import { counts, DayService } from './day.service';
+import { EntryFeedService } from './entry-feed.service';
 import { MortalityPhotosService } from './mortality-photos.service';
 
 const EMPTY: EntryData = {
@@ -58,11 +58,11 @@ const EMPTY: EntryData = {
 const fixed = (value: string | null, scale: number): string | null => value && toFixedString(value, scale);
 
 /** Applies the fields of a request: left out = keep, null = clear. */
-function withFields(base: EntryData, dto: EntryFieldsDto): EntryData {
+function withFields(base: EntryData, dto: EntryFieldsDto, feed: EntryData['feed']): EntryData {
   return {
     mortality: dto.mortality ?? base.mortality,
     culls: dto.culls ?? base.culls,
-    feed: dto.feed?.map(toFeedLine) ?? base.feed,
+    feed,
     waterL: dto.waterL !== undefined ? fixed(dto.waterL, 3) : base.waterL,
     tempC: dto.tempC !== undefined ? fixed(dto.tempC, 2) : base.tempC,
     humidityPct: dto.humidityPct !== undefined ? fixed(dto.humidityPct, 2) : base.humidityPct,
@@ -95,6 +95,7 @@ export class DailyRecordsService {
     private readonly records: DailyRecordsRepository,
     private readonly approvals: LateApprovalsRepository,
     private readonly days: DayService,
+    private readonly feed: EntryFeedService,
     private readonly photos: MortalityPhotosService,
     private readonly ledger: BatchLedgerService,
     private readonly catalog: CatalogService,
@@ -174,16 +175,17 @@ export class DailyRecordsService {
     const id = dto.id?.toLowerCase() ?? uuid7(now.getTime());
     const recordDate = LocalDate.parse(dto.recordDate);
     const clientCreatedAt = dto.clientCreatedAt ? new Date(dto.clientCreatedAt) : null;
-    const data = withFields(EMPTY, dto);
     const details = causesOf(dto.mortalityDetails);
     const photos = photosOf(dto.mortalityDetails);
-    assertExplained(details, data.mortality);
+    assertExplained(details, dto.mortality ?? 0);
     await this.assertCauses(details);
 
     return createOnce(() =>
       this.db.run(toDbContext(ctx), async (tx) => {
         const batch = await this.ledger.lock(tx, tenantId, batchId);
         const existing = await this.records.find(tx, tenantId, id);
+        const feed = await this.feed.lines(tx, tenantId, dto.feed ?? [], existing?.data.feed);
+        const data = withFields(EMPTY, dto, feed);
         if (existing) {
           const same =
             existing.batchId === batchId &&
@@ -228,6 +230,7 @@ export class DailyRecordsService {
           isLate: late.isLate,
           lateReason: late.isLate ? (dto.lateReason ?? null) : null,
           lateApprovalStatus: status,
+          negativeStockReason: dto.negativeStockOverride?.reason.trim() ?? null,
           clientCreatedAt,
           createdAt: now,
           data,
@@ -253,7 +256,7 @@ export class DailyRecordsService {
             createdAt: now,
           });
         }
-        return this.rebuilt(tx, tenantId, batch, id, recordDate.toString());
+        return this.rebuilt(tx, ctx, tenantId, batch, id, dto.negativeStockOverride?.reason);
       }),
     );
   }
@@ -281,7 +284,8 @@ export class DailyRecordsService {
       if (isPast && dto.reason === undefined) {
         throw new DomainError('VALIDATION_FAILED', [{ field: 'reason', issue: 'required' }]);
       }
-      const data = withFields(entry.data, dto);
+      const feed = dto.feed && (await this.feed.lines(tx, tenantId, dto.feed, entry.data.feed));
+      const data = withFields(entry.data, dto, feed ?? entry.data.feed);
       const details = wanted ?? entry.details;
       assertExplained(details, data.mortality);
       const before = { ...entry.data, mortalityDetails: entry.details };
@@ -291,7 +295,8 @@ export class DailyRecordsService {
       );
       if (changed.length === 0) return this.saved(tx, tenantId, batch, entry);
 
-      await this.records.update(tx, entryId, data);
+      const override = dto.negativeStockOverride?.reason.trim();
+      await this.records.update(tx, entryId, data, override);
       const place = { tenantId, batchId: batch.id, recordDate: entry.recordDate, id: entryId };
       await this.addDetails(tx, ctx, place, causeCorrections(entry.details, details), now);
       await this.records.addRevision(tx, {
@@ -303,7 +308,7 @@ export class DailyRecordsService {
         changedBy: ctx.userId,
         changedAt: now,
       });
-      return this.rebuilt(tx, tenantId, batch, entryId, entry.recordDate);
+      return this.rebuilt(tx, ctx, tenantId, batch, entryId, override);
     });
   }
 
@@ -340,7 +345,7 @@ export class DailyRecordsService {
           createdAt: now,
         });
         await this.records.update(tx, entryId, entry.data);
-        return this.rebuilt(tx, tenantId, batch, entryId, entry.recordDate);
+        return this.rebuilt(tx, ctx, tenantId, batch, entryId, undefined);
       }),
     );
   }
@@ -389,16 +394,19 @@ export class DailyRecordsService {
     return { batch, entry };
   }
 
+  /** After a write: the stock follows the entry, then the day and the figures of the batch. */
   private async rebuilt(
     tx: TxClient,
+    ctx: RequestContext,
     tenantId: string,
     batch: BatchRow,
     entryId: string,
-    date: string,
+    override: string | undefined,
   ): Promise<SavedDailyEntryResponse> {
-    const { day, population } = await this.days.rebuild(tx, tenantId, batch, date);
     const entry = await this.records.find(tx, tenantId, entryId);
     if (!entry) throw new DomainError('NOT_FOUND');
+    if (counts(entry)) await this.feed.take(tx, tenantId, ctx.userId, batch, entry, override ?? null);
+    const { day, population } = await this.days.rebuild(tx, tenantId, batch, entry.recordDate);
     return this.savedView(tx, tenantId, entry, population, day.conflictFlag);
   }
 
@@ -423,7 +431,12 @@ export class DailyRecordsService {
   ): Promise<SavedDailyEntryResponse> {
     const names = await this.records.names(tx, [entry.enteredBy]);
     const media = await this.photos.statuses(tx, tenantId, [entry]);
-    return { ...entryView(entry, names, media), populationAfter, conflictFlag: dayFlag && counts(entry) };
+    return {
+      ...entryView(entry, names, media),
+      populationAfter,
+      conflictFlag: dayFlag && counts(entry),
+      negativeStock: entry.negativeStockReason !== null && (await this.feed.isShort(tx, tenantId, entry.id)),
+    };
   }
 
   private async addDetails(

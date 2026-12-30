@@ -1,10 +1,12 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 
 import { BATCH_SCOPE_PORT, type BatchScopePort, type RequestContext } from '../../../common/auth';
 import { validateDto } from '../../../common/validation/validate-dto';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { onDevicesOf } from '../../batches';
+import { FeedStockService } from '../../inventory';
 import {
   assertParentPlace,
   idIn,
@@ -32,6 +34,7 @@ export class DailyRecordSyncHandler implements OnModuleInit {
     private readonly records: DailyRecordsService,
     private readonly repository: DailyRecordsRepository,
     private readonly photos: MortalityPhotosService,
+    private readonly feedStock: FeedStockService,
     @Inject(BATCH_SCOPE_PORT) private readonly batches: BatchScopePort,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -47,6 +50,7 @@ export class DailyRecordSyncHandler implements OnModuleInit {
           assertOwnEntry(ctx, payload);
           const place = await this.batches.placeOfBatch(ctx, idIn(payload, 'batchId'));
           assertParentPlace(ctx, 'batchId', place);
+          await this.feedStock.assertArrived(ctx, itemsIn(payload));
         },
         save: (ctx, id, payload) =>
           this.records.create(
@@ -67,7 +71,7 @@ export class DailyRecordSyncHandler implements OnModuleInit {
           'clientCreatedAt',
           'lateReason',
         ],
-        remarks: ['reason', 'clientEditedAt'],
+        remarks: ['reason', 'clientEditedAt', 'negativeStockOverride'],
         // Causes are rows of their own.
         columns: { mortalityDetails: ['*'] },
         read: (ctx, id) => this.records.get(ctx, id),
@@ -129,6 +133,13 @@ export class DailyRecordSyncHandler implements OnModuleInit {
       },
     });
   }
+}
+
+/** The feeds an entry names. What is no id is refused with the other fields. */
+function itemsIn({ feed }: Payload): string[] {
+  const lines: unknown[] = Array.isArray(feed) ? feed : [];
+  const ids = lines.map((l) => (l as { itemId?: unknown } | null)?.itemId);
+  return ids.flatMap((id) => (typeof id === 'string' && isUUID(id) ? [id.toLowerCase()] : []));
 }
 
 /** The entry belongs to who is signed in: each account has its own database on the phone. */

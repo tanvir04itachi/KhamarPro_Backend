@@ -2,6 +2,7 @@ import { DomainError } from '../../../shared/errors/domain-error';
 import {
   assertExplained,
   causeCorrections,
+  feedByItem,
   type CountedEntry,
   mergeDay,
   sumByCause,
@@ -79,6 +80,7 @@ describe('mergeDay (FR-SYN-05, SyncProtocol §6.2)', () => {
 describe('entry rules', () => {
   it('converts feed and wants the weight of a bag, but not of a kg', () => {
     expect(toFeedLine({ qty: '2.5', qtyUnit: 'BAG', kgPerUnit: '25' })).toEqual({
+      itemId: null,
       feedName: null,
       qty: '2.500',
       qtyUnit: 'BAG',
@@ -91,6 +93,34 @@ describe('entry rules', () => {
     expect(detailsOf(() => toFeedLine({ qty: '1', qtyUnit: 'KG', kgPerUnit: '2' }))).toEqual([
       { field: 'feed.kgPerUnit', issue: 'onlyForBagOrScoop' },
     ]);
+  });
+
+  it('takes name and bag weight from the item when they are left out', () => {
+    const item = { feedName: 'গ্রোয়ার', kgPerUnit: '50.000' };
+    expect(toFeedLine({ itemId: 'A', qty: '2', qtyUnit: 'BAG' }, item)).toMatchObject({
+      itemId: 'a',
+      ...item,
+      kg: '100.000',
+    });
+    expect(
+      toFeedLine({ itemId: 'a', feedName: 'x', qty: '2', qtyUnit: 'BAG', kgPerUnit: '25' }, item),
+    ).toMatchObject({ feedName: 'x', kg: '50.000' });
+    expect(toFeedLine({ itemId: 'a', qty: '2', qtyUnit: 'KG' }, item)).toMatchObject({ kgPerUnit: null });
+    // The weight of a scoop is not that of a bag.
+    expect(detailsOf(() => toFeedLine({ itemId: 'a', qty: '2', qtyUnit: 'SCOOP' }, item))).toMatchObject([
+      { field: 'feed.kgPerUnit', issue: 'required' },
+    ]);
+  });
+
+  it('adds feed up per item in stock', () => {
+    const line = (itemId: string | null, qty: string) => toFeedLine({ itemId, qty, qtyUnit: 'KG' });
+    const feed = [line('a', '10'), line('b', '5'), line(null, '7'), line('a', '2.5'), line('c', '0')];
+    expect(feedByItem(feed)).toEqual(
+      new Map([
+        ['a', '12.500'],
+        ['b', '5.000'],
+      ]),
+    );
   });
 
   it('explains at most the deaths there were', () => {

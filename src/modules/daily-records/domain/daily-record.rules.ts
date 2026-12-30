@@ -3,6 +3,8 @@ import { DomainError } from '../../../shared/errors/domain-error';
 import { sum, toFixedString } from '../../../shared/money';
 
 export interface FeedLine {
+  /** The feed in stock it was taken from; null: only written down. */
+  readonly itemId: string | null;
   readonly feedName: string | null;
   readonly qty: string;
   readonly qtyUnit: FeedUnit;
@@ -31,21 +33,41 @@ export interface EntryData {
 export const feedTotalKg = (feed: readonly FeedLine[]): string =>
   toFixedString(sum(feed.map((f) => f.kg)), 3);
 
-export function toFeedLine(line: {
+export interface FeedLineInput {
+  readonly itemId?: string | null;
   readonly feedName?: string | null;
   readonly qty: string;
   readonly qtyUnit: FeedUnit;
   readonly kgPerUnit?: string | null;
-}): FeedLine {
+}
+
+/** Name and bag weight that a line may leave out. */
+export interface FeedDefaults {
+  readonly feedName: string | null;
+  readonly kgPerUnit: string | null;
+}
+
+/** Kilograms per item in stock, zeros left out. */
+export function feedByItem(feed: readonly FeedLine[]): Map<string, string> {
+  const ids = [...new Set(feed.flatMap((f) => (f.itemId ? [f.itemId] : [])))];
+  return new Map(
+    ids
+      .map((id) => [id, feedTotalKg(feed.filter((f) => f.itemId === id))] as const)
+      .filter(([, kg]) => kg !== '0.000'),
+  );
+}
+
+export function toFeedLine(line: FeedLineInput, defaults?: FeedDefaults): FeedLine {
   const fixedWeight = line.qtyUnit === 'KG' || line.qtyUnit === 'G';
-  const given = line.kgPerUnit ?? null;
+  const given = line.kgPerUnit ?? (line.qtyUnit === 'BAG' ? defaults?.kgPerUnit : null) ?? null;
   if (fixedWeight === (given !== null)) {
     throw new DomainError('VALIDATION_FAILED', [
       { field: 'feed.kgPerUnit', issue: fixedWeight ? 'onlyForBagOrScoop' : 'required' },
     ]);
   }
   return {
-    feedName: line.feedName ?? null,
+    itemId: line.itemId?.toLowerCase() ?? null,
+    feedName: line.feedName ?? defaults?.feedName ?? null,
     qty: toFixedString(line.qty, 3),
     qtyUnit: line.qtyUnit,
     kgPerUnit: given === null ? null : toFixedString(given, 3),
