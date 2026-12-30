@@ -4,6 +4,14 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B25 diseases and symptoms (30 Dec 2026)
+
+- Health records of the type `DISEASE`: symptoms from the catalog, severity, photos or short videos and a note (FR-HLT-09); online and offline. Vets can record them too; accountants do not see them.
+- When the symptoms may point to a disease that must be reported, the answer has a warning and the upazila livestock or fisheries office (FR-HLT-17). Its phone number is empty until entered.
+- Uploads with the purpose `SYMPTOM`.
+- `@khamarpro/shared` 0.15.0: `SymptomSeverity`, `OfficeKind`, warning `NOTIFIABLE_SUSPECTED`.
+- Migration `20261231140000_disease_logs`: four columns of `health_event`, table `government_office`.
+
 ### Added — B24 withdrawal periods (30 Dec 2026)
 
 - Health records keep the withdrawal days known at that time, the last day of the period and whether an expert approved it (FR-HLT-07, FR-HLT-18). Unknown is shown as unknown, never as zero.
