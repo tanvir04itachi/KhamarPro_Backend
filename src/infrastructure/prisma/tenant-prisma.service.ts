@@ -19,6 +19,15 @@ export interface DbContext {
  */
 export const AUTH_DB_ROLE = 'AUTH';
 
+/**
+ * The context of the relay, the scheduler and the cleanup, which work across tenants (migration
+ * 20261230210000_queues says which tables). A job of one tenant never uses it: it runs in its tenant.
+ */
+export const SYSTEM_DB: DbContext = { tenantId: null, userId: null, role: 'SYSTEM' };
+
+/** A job of one tenant: sees that tenant only, without a user. */
+export const tenantJobDb = (tenantId: string): DbContext => ({ tenantId, userId: null, role: null });
+
 export type TxClient = Prisma.TransactionClient;
 
 /** Runs at the end of a transaction, inside it, with what the transaction returns. */

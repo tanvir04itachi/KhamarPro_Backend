@@ -4,6 +4,15 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B22 queues and outbox (30 Dec 2026)
+
+- Background jobs with BullMQ 6 on Memurai. A job is written to `job_outbox` in the transaction that needs it and deleted when it is done; what Redis loses is queued again. The API works without Redis.
+- Worker and scheduler roles do their work now: 5 attempts per job, and every cron slot runs once (`cron_run`), also after a stop.
+- `POST /internal/cron/tick` with `X-Cron-Secret` for an external timer.
+- `kpi-refresh`: computes the stored figures of a changed batch once more.
+- Nightly `cleanup` at 03:30: processed sync ops after 30 days, unfinished uploads after 24 hours, login codes and attempts after one day, old job rows.
+- Migration `20261230210000_queues`: `job_outbox`, `cron_run`, access rules for the cleanup.
+
 ### Added — B21 consumption and costing (30 Dec 2026)
 
 - Daily entries can name the feed (`feed[].itemId`): it is taken out of the stock, oldest lot first, and its cost is charged to the batch (FR-INV-03). An edit moves only the difference; an entry waiting for approval takes nothing.

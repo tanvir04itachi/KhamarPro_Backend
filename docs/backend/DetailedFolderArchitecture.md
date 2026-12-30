@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.16 (30 Dec 2026) — costing and adjustments in `modules/inventory/` as built in B21 (1.15 (30 Dec 2026) — `modules/inventory/` as built in B20; suppliers are a module of their own (1.14 (30 Dec 2026) — `modules/sampling/` as built in B19; `record-date.ts` in the batches module (1.13 (29 Dec 2026) — `modules/sync/` and the `sync/` folders of farms, batches and daily records as built in B18; `validate-dto.ts` (1.12 (29 Dec 2026) — `infrastructure/storage/` and `modules/media/` as built in B17 (1.11 (28 Dec 2026) — power outages in `modules/daily-records/`; `batch-presence.ts` in the batches module (B16) (1.10 (28 Dec 2026) — `modules/daily-records/` and the batches public API as built in B15; `common/auth/assert-place.ts` (1.9 (28 Dec 2026) — batches module as built in B14 (1.8 (28 Dec 2026) — `prisma/seed/` and `modules/catalog/` as built in B13 (1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`)))))))))))))) |
+| Version | 1.17 (30 Dec 2026) — §5 `queue/` and `cron/`, §8 `src/jobs/` as built in B22 (1.16 (30 Dec 2026) — costing and adjustments in `modules/inventory/` as built in B21 (1.15 (30 Dec 2026) — `modules/inventory/` as built in B20; suppliers are a module of their own (1.14 (30 Dec 2026) — `modules/sampling/` as built in B19; `record-date.ts` in the batches module (1.13 (29 Dec 2026) — `modules/sync/` and the `sync/` folders of farms, batches and daily records as built in B18; `validate-dto.ts` (1.12 (29 Dec 2026) — `infrastructure/storage/` and `modules/media/` as built in B17 (1.11 (28 Dec 2026) — power outages in `modules/daily-records/`; `batch-presence.ts` in the batches module (B16) (1.10 (28 Dec 2026) — `modules/daily-records/` and the batches public API as built in B15; `common/auth/assert-place.ts` (1.9 (28 Dec 2026) — batches module as built in B14 (1.8 (28 Dec 2026) — `prisma/seed/` and `modules/catalog/` as built in B13 (1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`))))))))))))))) |
 | Repo | `khamarpro-backend` |
 | Related | `KhamarProBackendArchitecture.md`, `CodingStandards.md` |
 
@@ -80,7 +80,7 @@ khamarpro-backend/
 │   ├── infrastructure/                # §5 Prisma, Redis, queues, storage, telemetry
 │   ├── integrations/                  # §6 ports + adapters (SMS, push, payments, weather, PDF)
 │   ├── modules/                       # §7 feature modules
-│   └── jobs/                          # §8 queue names, processors registry, outbox relay
+│   └── jobs/                          # §8 queue names and cron definitions
 ├── test/
 │   ├── fixtures/                      # API/seed fixtures (TV-01…TV-08 live in @khamarpro/shared, not here)
 │   ├── factories/                     # test data builders (tenantFactory, batchFactory…)
@@ -241,12 +241,13 @@ infrastructure/
 ├── redis/
 │   ├── redis.module.ts
 │   └── redis.service.ts
-├── queue/
-│   ├── queue.module.ts                # BullMQ connection, default job options
-│   ├── queue-names.ts
-│   └── outbox/
-│       ├── outbox.repository.ts       # job_outbox insert inside business txn
-│       └── outbox-relay.processor.ts  # polls/LISTEN → enqueue → mark sent
+├── queue/                             # B22
+│   ├── queue.module.ts                # global: outbox, worker, scheduler, cleanup
+│   ├── outbox.service.ts              # enqueue(tx, …): the only way to start a job
+│   ├── outbox.repository.ts           # job_outbox
+│   ├── job-registry.service.ts        # modules register the processor of their queue
+│   ├── worker-runner.service.ts       # worker role: relay, recheck against Redis, BullMQ workers
+│   └── cleanup.service.ts             # the `cleanup` job; modules register a task for their tables
 ├── storage/
 │   ├── storage.port.ts                # put, get, delete, signedUrl; size(bucket) comes with the usage page
 │   ├── storage.module.ts              # picks driver from STORAGE_DRIVER
@@ -258,6 +259,7 @@ infrastructure/
 │   └── cache.service.ts               # typed get/set with TTL, tag invalidation
 ├── cron/
 │   ├── cron-runner.service.ts         # tick(): due slots → insert cron_run → enqueue
+│   ├── cron-run.repository.ts
 │   └── cron.controller.ts             # POST /internal/cron/tick (X-Cron-Secret)
 ├── telemetry/
 │   ├── otel.ts                        # only when OTEL_ENABLED=true (launch)
@@ -354,7 +356,7 @@ modules/batches/
 ├── events/                             # later
 │   ├── batch-created.event.ts
 │   └── batch-closed.event.ts
-├── processors/                         # worker-side BullMQ processors owned by this module
+├── processors/                         # processors owned by this module, registered with JobRegistry
 │   └── kpi-refresh.processor.ts
 └── __tests__/
     └── batches.rules.spec.ts          # database and HTTP tests: test/integration, test/e2e
@@ -421,11 +423,8 @@ modules/
 
 ```
 jobs/
-├── queue-names.ts                     # ALERT_EVAL, NOTIFY_PUSH, NOTIFY_SMS, SCHEDULE_GEN, KPI_REFRESH,
-│                                      # REPORT, PDF, EXPORT, WEATHER_FETCH, HEAT_RISK, PRICE_AGG,
-│                                      # BILLING_RENEWAL, ANALYTICS, CHURN, OUTBOX_RELAY, MEDIA_PROCESS
-├── processors.registry.ts             # worker.module imports module processors
-└── crons.ts                           # CronRunner definitions (cron expr → queue + payload, maxLateness)
+├── queue-names.ts                     # queues that exist, the ids their jobs carry, concurrency
+└── crons.ts                           # CronRunner definitions (cron expr → queue, maxLateness)
 ```
 
 ---

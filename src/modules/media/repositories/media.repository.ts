@@ -90,8 +90,34 @@ export class MediaRepository {
     await db.mediaUpload.create({ data: { ...upload, tenantId, mediaId: media.id } });
   }
 
-  async keepUntil(db: TxClient, uploadId: string, expiresAt: Date): Promise<void> {
-    await db.mediaUpload.update({ where: { id: uploadId }, data: { expiresAt } });
+  /** False when `cleanup` has just deleted the upload. */
+  async keepUntil(db: TxClient, uploadId: string, expiresAt: Date): Promise<boolean> {
+    const { count } = await db.mediaUpload.updateMany({ where: { id: uploadId }, data: { expiresAt } });
+    return count === 1;
+  }
+
+  /** Unfinished uploads nobody went on with, of every tenant. As SYSTEM. */
+  async abandoned(db: TxClient, now: Date, limit: number): Promise<string[]> {
+    const rows = await db.mediaUpload.findMany({
+      where: { expiresAt: { lt: now }, media: { status: 'UPLOADING' } },
+      select: { id: true },
+      take: limit,
+    });
+    return rows.map((r) => r.id);
+  }
+
+  /**
+   * Deletes an abandoned upload with its file entry; null when somebody went on with it meanwhile. As
+   * SYSTEM, whose policies allow this for unfinished files only.
+   */
+  async deleteAbandoned(db: TxClient, uploadId: string, now: Date): Promise<{ totalChunks: number } | null> {
+    const [upload] = await db.$queryRaw<{ mediaId: string; totalChunks: number }[]>`
+      DELETE FROM media_upload u USING media m
+       WHERE u.id = ${uploadId}::uuid AND u.expires_at < ${now} AND m.id = u.media_id AND m.status = 'UPLOADING'
+      RETURNING u.media_id::text AS "mediaId", u.total_chunks AS "totalChunks"`;
+    if (!upload) return null;
+    await db.media.delete({ where: { id: upload.mediaId }, select: { id: true } });
+    return { totalChunks: upload.totalChunks };
   }
 
   /** Adds a chunk in one statement, so that chunks sent side by side do not overwrite each other. */

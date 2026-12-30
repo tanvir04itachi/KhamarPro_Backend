@@ -158,6 +158,17 @@ const purchaseRow = async (ctx: RlsFactoryContext): Promise<Record<string, unkno
 });
 
 export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
+  job_outbox: () => {
+    const now = new Date();
+    return Promise.resolve({
+      id: uuid7(),
+      queue: 'kpi-refresh',
+      job_id: 'kpi:test',
+      payload: {},
+      run_at: now,
+      created_at: now,
+    });
+  },
   membership: async (ctx) => ({ id: uuid7(), user_id: await newUser(ctx), role: 'WORKER' }),
   farm_access: async (ctx) => ({
     id: uuid7(),

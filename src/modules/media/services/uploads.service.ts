@@ -31,7 +31,7 @@ import { MediaDirectoryService } from './media-directory.service';
 const KEEP_MS = 24 * 60 * 60 * 1000;
 
 const chunkKey = (uploadId: string, index: number): string => `uploads/${uploadId}/${index}`;
-const allChunks = (u: UploadRow): string[] =>
+export const allChunks = (u: Pick<UploadRow, 'id' | 'totalChunks'>): string[] =>
   Array.from({ length: u.totalChunks }, (_, i) => chunkKey(u.id, i));
 
 const uploadView = (u: UploadRow): UploadResponse => ({
@@ -84,8 +84,8 @@ export class UploadsService {
           if (!sameContent(stored, wanted)) {
             throw new DomainError('DUPLICATE_CLIENT_ID', [{ field: 'id', issue: 'taken' }]);
           }
-          await this.media.keepUntil(tx, existing.id, this.expiry());
-          return uploadView(existing);
+          // Else the cleanup deleted it just now, and it starts anew.
+          if (await this.media.keepUntil(tx, existing.id, this.expiry())) return uploadView(existing);
         }
         const upload = {
           id: uuid7(this.clock.now().getTime()),
@@ -212,13 +212,16 @@ export class UploadsService {
     await this.db.run(toDbContext(ctx), (tx) => this.media.setReceived(tx, uploadId, received));
   }
 
-  /** Only who started an upload may go on with it. */
+  /** Only who started an upload may go on with it. Doing so keeps the cleanup away from it. */
   private async own(ctx: RequestContext, tenantId: string, uploadId: string): Promise<UploadRow> {
-    const upload = await this.db.run(toDbContext(ctx), (tx) =>
-      this.media.upload(tx, tenantId, { id: uploadId }),
-    );
-    if (!upload || upload.media.uploadedBy !== ctx.userId) throw new DomainError('NOT_FOUND');
-    return upload;
+    return this.db.run(toDbContext(ctx), async (tx) => {
+      const upload = await this.media.upload(tx, tenantId, { id: uploadId });
+      if (!upload || upload.media.uploadedBy !== ctx.userId) throw new DomainError('NOT_FOUND');
+      if (upload.media.status === 'UPLOADING' && !(await this.media.keepUntil(tx, uploadId, this.expiry()))) {
+        throw new DomainError('NOT_FOUND');
+      }
+      return upload;
+    });
   }
 
   private expiry(): Date {

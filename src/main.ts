@@ -38,8 +38,8 @@ async function bootstrap(): Promise<void> {
     app.enableShutdownHooks();
   }
 
-  if (roles.has('worker')) await startWorker(app);
-  if (roles.has('scheduler')) await startScheduler(app);
+  if (roles.has('worker')) startWorker(app);
+  if (roles.has('scheduler')) startScheduler(app, config);
 
   app.get(Logger).log(
     {

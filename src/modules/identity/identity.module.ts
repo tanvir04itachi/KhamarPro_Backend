@@ -12,6 +12,7 @@ import { JWT_KEYS, type JwtKeys, loadJwtKeys } from './security/jwt-keys';
 import { AccessService } from './services/access.service';
 import { AccountsService } from './services/accounts.service';
 import { AuthService } from './services/auth.service';
+import { LoginCleanup } from './services/login.cleanup';
 import { OtpService } from './services/otp.service';
 import { RecoveryService } from './services/recovery.service';
 import { SessionService } from './services/session.service';
@@ -41,6 +42,7 @@ import { TokenService } from './services/token.service';
     RecoveryRepository,
     RecoveryService,
     AccountsService,
+    LoginCleanup,
     { provide: AUTH_PORT, useExisting: AccessService },
   ],
   exports: [TokenService, AUTH_PORT, AuthService, AccountsService, RecoveryService],

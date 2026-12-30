@@ -100,6 +100,7 @@ model Tenant {
   stockBalances        StockBalance[]
   mediaUploads         MediaUpload[]
   syncOps              SyncOpLog[]
+  jobs                 JobOutbox[]
   conflicts            ConflictLog[]
   revokedFrom          RevocationMarker[]    @relation("RevocationGrantee")
   revoked              RevocationMarker[]    @relation("RevocationGrantor")
@@ -317,6 +318,7 @@ model OtpRequest {
 
   @@index([mobile, createdAt])
   @@index([ip, createdAt])
+  @@index([createdAt])
   @@map("otp_request")
 }
 
@@ -372,6 +374,7 @@ model LoginAttempt {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   @@index([kind, ip, createdAt])
+  @@index([createdAt])
   @@map("login_attempt")
 }
 
@@ -1686,4 +1689,49 @@ model RevocationMarker {
 
   @@index([granteeTenantId, syncSeq])
   @@map("revocation_marker")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Background jobs (B22; BackgroundJobsAndIntegrations §1–2, DatabaseSchema §19)
+// ---------------------------------------------------------------------------------------------------
+
+/// A job, written in the transaction that needs it. The row is deleted when the job has finished, so
+/// whatever is here is still to be done or has failed for good. Redis may lose everything.
+model JobOutbox {
+  /// Also the id of the job in BullMQ.
+  id        String    @id @db.Uuid
+  /// Null for jobs of the platform.
+  tenantId  String?   @map("tenant_id") @db.Uuid
+  queue     String
+  /// Names the work, e.g. kpi:<batchId>. Unique among the unsent jobs of a queue (index in the migration).
+  jobId     String    @map("job_id")
+  /// Ids only.
+  payload   Json
+  runAt     DateTime  @map("run_at") @db.Timestamptz
+  sentAt    DateTime? @map("sent_at") @db.Timestamptz
+  failedAt  DateTime? @map("failed_at") @db.Timestamptz
+  /// Name or code of the error; its text may hold data and stays in the log.
+  error     String?
+  cronJob   String?   @map("cron_job")
+  cronSlot  DateTime? @map("cron_slot") @db.Timestamptz
+  createdAt DateTime  @map("created_at") @db.Timestamptz
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@index([tenantId])
+  @@map("job_outbox")
+}
+
+/// One due time of a scheduled job. The key makes every slot run once, whoever ticks.
+model CronRun {
+  job        String
+  slot       DateTime  @db.Timestamptz
+  /// ENQUEUED, DONE, FAILED or SKIPPED (CHECK in the migration).
+  status     String
+  startedAt  DateTime  @map("started_at") @db.Timestamptz
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz
+  error      String?
+
+  @@id([job, slot])
+  @@map("cron_run")
 }

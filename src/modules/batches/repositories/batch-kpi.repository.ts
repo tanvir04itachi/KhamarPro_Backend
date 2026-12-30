@@ -22,6 +22,22 @@ export interface AdjustmentRow {
   readonly createdAt: Date;
 }
 
+/** The columns of batch_kpi. The feed cost is not one of them: it is read from the stock movements. */
+function toColumns({ feedCost: _, ...figures }: BatchKpis) {
+  const column = (date: string): Date => new Date(`${date}T00:00:00Z`);
+  return {
+    ...figures,
+    asOf: column(figures.asOf),
+    latestSampleDate: figures.latestSampleDate && column(figures.latestSampleDate),
+  };
+}
+
+function sameValue(stored: unknown, wanted: string | number | Date | null): boolean {
+  if (stored instanceof Date && wanted instanceof Date) return stored.getTime() === wanted.getTime();
+  if (Prisma.Decimal.isDecimal(stored)) return wanted !== null && stored.equals(String(wanted));
+  return stored === wanted;
+}
+
 type AdjustmentRecord = Prisma.BatchAdjustmentGetPayload<object>;
 
 const toAdjustment = (a: AdjustmentRecord): AdjustmentRow => ({
@@ -190,16 +206,17 @@ export class BatchKpiRepository {
     );
   }
 
+  /** Whether the stored figures are missing or other than these. */
+  async differs(db: TxClient, tenantId: string, batchId: string, kpis: BatchKpis): Promise<boolean> {
+    const stored = await db.batchKpi.findFirst({ where: { tenantId, batchId } });
+    if (!stored) return true;
+    const wanted = Object.entries(toColumns(kpis)) as [keyof typeof stored, string | number | Date | null][];
+    return wanted.some(([key, value]) => !sameValue(stored[key], value));
+  }
+
   /** Stores the figures as of the last write, for sync and reports. */
   async save(db: TxClient, tenantId: string, batchId: string, kpis: BatchKpis): Promise<void> {
-    const column = (date: string): Date => new Date(`${date}T00:00:00Z`);
-    // The feed cost is read from the stock movements.
-    const { feedCost: _, ...figures } = kpis;
-    const row = {
-      ...figures,
-      asOf: column(kpis.asOf),
-      latestSampleDate: kpis.latestSampleDate && column(kpis.latestSampleDate),
-    };
+    const row = toColumns(kpis);
     await db.batchKpi.upsert({
       where: { batchId },
       create: { tenantId, batchId, ...row },

@@ -1,5 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 
+import { type Type } from '@nestjs/common';
 import { type NestExpressApplication } from '@nestjs/platform-express';
 import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
@@ -62,7 +63,7 @@ export class SyncWorld {
   private db!: TestDatabase;
   private seq = 0;
 
-  static async start(): Promise<SyncWorld> {
+  static async start(env: Readonly<Record<string, string>> = {}): Promise<SyncWorld> {
     const world = new SyncWorld();
     world.db = await startTestDatabase();
     world.admin = new PrismaClient({ datasourceUrl: world.db.adminUrl });
@@ -76,10 +77,21 @@ export class SyncWorld {
         JWT_PUBLIC_KEY: pem(keys.publicKey.export({ type: 'spki', format: 'pem' })),
         JWT_KID: 'test',
         TRUST_PROXY: 'true',
+        ...env,
       },
       overrides: [{ provide: CLOCK, useValue: world.clock }],
     }));
     return world;
+  }
+
+  /** A request without a login. */
+  post(path: string): request.Test {
+    return request(this.app.getHttpServer()).post(`/api/v1${path}`);
+  }
+
+  /** A provider of the app, for work that no request starts. */
+  service<T>(token: Type<T>): T {
+    return this.app.get(token, { strict: false });
   }
 
   async stop(): Promise<void> {
@@ -88,7 +100,12 @@ export class SyncWorld {
     await this.db?.stop();
   }
 
-  call(who: Phone, method: 'get' | 'post' | 'patch' | 'delete', path: string, tenant?: string): request.Test {
+  call(
+    who: Phone,
+    method: 'get' | 'post' | 'put' | 'patch' | 'delete',
+    path: string,
+    tenant?: string,
+  ): request.Test {
     const req = request(this.app.getHttpServer())
       [method](`/api/v1${path}`)
       .set('Authorization', `Bearer ${who.token}`);

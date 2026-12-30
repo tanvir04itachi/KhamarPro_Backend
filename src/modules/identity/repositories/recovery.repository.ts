@@ -53,6 +53,10 @@ export class RecoveryRepository {
     return { n: row?.n ?? 0, oldest: row?.oldest ?? null };
   }
 
+  async deleteAttemptsBefore(db: TxClient, before: Date): Promise<number> {
+    return (await db.loginAttempt.deleteMany({ where: { createdAt: { lt: before } } })).count;
+  }
+
   async recordAttempt(db: TxClient, attempt: { id: string; ip: string | null; at: Date }): Promise<void> {
     await db.loginAttempt.create({
       data: { id: attempt.id, kind: 'RECOVERY', ip: attempt.ip, createdAt: attempt.at },

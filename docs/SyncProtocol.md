@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | Sync protocol v1 / Doc 1.5 (30 Dec 2026) — §3 and §14.1 stock adjustments, and feed that a daily entry takes from the stock (B21). The protocol version stays 1 (Sync protocol v1 / Doc 1.4 (30 Dec 2026) — §3 and §14.1 suppliers, items, purchases and stock (B20). The protocol version stays 1 (Sync protocol v1 / Doc 1.3 (30 Dec 2026) — §14.1 weight samples sync (B19). The protocol version stays 1 (Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026)))))) |
+| Version | Sync protocol v1 / Doc 1.6 (30 Dec 2026) — §14 processed op ids are deleted after 30 days (B22). The protocol version stays 1 (Sync protocol v1 / Doc 1.5 (30 Dec 2026) — §3 and §14.1 stock adjustments, and feed that a daily entry takes from the stock (B21). The protocol version stays 1 (Sync protocol v1 / Doc 1.4 (30 Dec 2026) — §3 and §14.1 suppliers, items, purchases and stock (B20). The protocol version stays 1 (Sync protocol v1 / Doc 1.3 (30 Dec 2026) — §14.1 weight samples sync (B19). The protocol version stays 1 (Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026))))))) |
 | Source | SRS FR-SYN-01–08, §10.3, NFR-PRF-03, NFR-PRF-07, NFR-PRF-09, NFR-SEC-10 |
 | Implemented by | Backend `sync` module; Mobile `core/sync` |
 
@@ -397,4 +397,4 @@ The other entities of §3 and §13 join with the step that builds them. Payload 
 
 ### 14.6 Not built yet
 
-The rate limits (30 pushes and 60 pulls per device and minute), deleting `sync_op_log` rows after 30 days (cleanup, B22), and the entities of later steps. Until the cleanup runs, processed op ids are kept without an end.
+The rate limits (30 pushes and 60 pulls per device and minute) and the entities of later steps. Since B22 the nightly cleanup deletes processed op ids after 30 days.
