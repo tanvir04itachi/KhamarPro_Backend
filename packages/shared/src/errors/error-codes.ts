@@ -207,6 +207,10 @@ export const WARNING_CATALOGUE = Object.freeze({
     bn: 'মজুদের চেয়ে বেশি খরচ দেখানো হয়েছে (কারণসহ)।',
     en: 'More was used than is in stock (override with a reason).',
   },
+  NOTIFIABLE_SUSPECTED: {
+    bn: 'এই লক্ষণ সরকারি দপ্তরে জানানোর মতো রোগের হতে পারে। এটি রোগ নির্ণয় নয়। উপজেলা দপ্তরে যোগাযোগ করুন।',
+    en: 'These signs may point to a disease that must be reported. This is not a diagnosis. Contact the upazila office.',
+  },
   CONFLICT_FLAGGED: {
     bn: 'অন্য ডিভাইসের তথ্যের সাথে মিলিয়ে দেখা দরকার।',
     en: 'This needs checking against an entry from another device.',

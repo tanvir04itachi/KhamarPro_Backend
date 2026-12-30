@@ -51,6 +51,8 @@ export {
   CostingMethod,
   HealthEventType,
   HealthRoute,
+  OfficeKind,
+  SymptomSeverity,
   TaskStatus,
   ProductType,
   PricingUnit,
