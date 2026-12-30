@@ -90,6 +90,13 @@ model Tenant {
   powerOutages         PowerOutage[]
   samples              Sample[]
   media                Media[]
+  suppliers            Supplier[]
+  inventoryItems       InventoryItem[]
+  purchases            Purchase[]
+  purchaseLines        PurchaseLine[]
+  stockLots            StockLot[]
+  stockMovements       StockMovement[]
+  stockBalances        StockBalance[]
   mediaUploads         MediaUpload[]
   syncOps              SyncOpLog[]
   conflicts            ConflictLog[]
@@ -135,6 +142,10 @@ model AppUser {
   verifiedProducts        Product[]
   batchesCreated          Batch[]
   powerOutagesRecorded    PowerOutage[]
+  suppliers               Supplier[]
+  inventoryItems          InventoryItem[]
+  purchases               Purchase[]
+  stockMovements          StockMovement[]
   samples                 Sample[]
   mediaUploaded           Media[]
   stockingLinesCreated    StockingLine[]
@@ -434,11 +445,15 @@ model Farm {
   updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
   deletedAt     DateTime? @map("deleted_at") @db.Timestamptz
 
-  tenant     Tenant        @relation(fields: [tenantId], references: [id])
-  creator    AppUser?      @relation(fields: [createdBy], references: [id])
+  tenant     Tenant          @relation(fields: [tenantId], references: [id])
+  creator    AppUser?        @relation(fields: [createdBy], references: [id])
   units      Unit[]
   farmAccess FarmAccess[]
   outages    PowerOutage[]
+  purchases  Purchase[]
+  stockLots  StockLot[]
+  movements  StockMovement[]
+  balances   StockBalance[]
 
   /// Target of the composite FKs of unit and farm_access, so neither can point into another tenant.
   @@unique([tenantId, id])
@@ -719,6 +734,8 @@ model Product {
 
   verifier AppUser? @relation(fields: [verifiedBy], references: [id], onDelete: Restrict)
 
+  items InventoryItem[]
+
   @@unique([type, name])
   @@map("product")
 }
@@ -811,6 +828,8 @@ model Batch {
   unitCost           Decimal     @map("unit_cost") @db.Decimal(15, 2)
   /// [{ category, amount }]: transport and other placement costs (FR-BAT-02).
   extraCosts         Json        @default("[]") @map("extra_costs")
+  /// Hatchery or fingerling supplier (FR-BAT-01).
+  sourceSupplierId   String?     @map("source_supplier_id") @db.Uuid
   supplierBatchRef   String?     @map("supplier_batch_ref")
   notes              String?
   closedAt           DateTime?   @map("closed_at") @db.Timestamptz
@@ -831,7 +850,9 @@ model Batch {
   breed            Breed?                @relation(fields: [speciesId, breedId], references: [speciesId, id], onDelete: Restrict)
   templateVersion  BatchTemplateVersion? @relation(fields: [templateVersionId], references: [id], onDelete: Restrict)
   creator          AppUser?              @relation(fields: [createdBy], references: [id])
+  sourceSupplier   Supplier?             @relation(fields: [tenantId, sourceSupplierId], references: [tenantId, id], onDelete: Restrict)
   stockingLines    StockingLine[]
+  stockMovements   StockMovement[]
   adjustments      BatchAdjustment[]
   dailyEntries     DailyRecordEntry[]
   dailyRecords     DailyRecord[]
@@ -1176,6 +1197,307 @@ model PowerOutage {
   @@index([tenantId, farmId, startAt, id])
   @@index([tenantId, syncSeq])
   @@map("power_outage")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Suppliers and inventory (DatabaseSchema §9, B20).
+// ---------------------------------------------------------------------------------------------------
+
+enum SupplierType {
+  FEED
+  CHICK
+  FINGERLING
+  MEDICINE
+  OTHER
+
+  @@map("supplier_type")
+}
+
+/// The unit an item is kept in.
+enum StockUnit {
+  KG
+  L
+  PIECE
+  DOSE
+
+  @@map("stock_unit")
+}
+
+enum QtyUnit {
+  KG
+  G
+  BAG
+  SCOOP
+  LITRE
+  ML
+  PIECE
+  DOZEN
+  HALI
+  TRAY
+  MAUND
+  SEER
+  VIAL
+  DOSE
+
+  @@map("qty_unit")
+}
+
+enum MovementType {
+  PURCHASE
+  CONSUME
+  TRANSFER_OUT
+  TRANSFER_IN
+  ADJUST
+  MIX_PRODUCE
+  MIX_CONSUME
+  OPENING
+
+  @@map("movement_type")
+}
+
+enum PaymentStatus {
+  PAID
+  PARTIAL
+  CREDIT
+
+  @@map("payment_status")
+}
+
+enum PaymentMethod {
+  CASH
+  BKASH
+  NAGAD
+  BANK
+  CARD
+  DEALER_OFFSET
+
+  @@map("payment_method")
+}
+
+/// Who sells chicks, feed or medicine to the farms of the tenant (FR-FIN-04).
+model Supplier {
+  id             String       @id @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  type           SupplierType
+  name           String
+  /// E.164 (CHECK in the migration).
+  mobile         String?      @db.VarChar(16)
+  address        String?
+  /// Owed to the supplier before the first purchase recorded here.
+  openingBalance Decimal      @default(0) @map("opening_balance") @db.Decimal(15, 2)
+  version        Int          @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq        BigInt       @default(0) @map("sync_seq")
+  /// { column: version of its last change }, set by the track_fields trigger (SyncProtocol §6.1).
+  fieldVersions  Json         @default("{}") @map("field_versions")
+  createdBy      String       @map("created_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant    Tenant     @relation(fields: [tenantId], references: [id])
+  creator   AppUser    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  batches   Batch[]
+  purchases Purchase[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, syncSeq])
+  @@index([tenantId, createdAt, id])
+  @@map("supplier")
+}
+
+/// Feed, medicine and everything else that is kept in stock (FR-INV-01).
+model InventoryItem {
+  id             String       @id @db.Uuid
+  tenantId       String       @map("tenant_id") @db.Uuid
+  name           String
+  category       ItemCategory
+  unit           StockUnit    @map("base_unit")
+  /// One bag; only for items kept in kg.
+  packSizeKg     Decimal?     @map("pack_size_kg") @db.Decimal(12, 3)
+  /// One vial; only for items kept in doses.
+  dosesPerVial   Int?         @map("doses_per_vial")
+  /// Names the approved product: withdrawal data and the restricted flag come from there.
+  productId      String?      @map("product_id") @db.Uuid
+  /// As the farmer read it on the label; not approved data (FR-HLT-18).
+  withdrawalDays Int?         @map("withdrawal_days")
+  shelfLifeDays  Int?         @map("shelf_life_days")
+  version        Int          @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq        BigInt       @default(0) @map("sync_seq")
+  /// { column: version of its last change }, set by the track_fields trigger (SyncProtocol §6.1).
+  fieldVersions  Json         @default("{}") @map("field_versions")
+  createdBy      String       @map("created_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant    Tenant          @relation(fields: [tenantId], references: [id])
+  product   Product?        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  creator   AppUser         @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  lines     PurchaseLine[]
+  lots      StockLot[]
+  movements StockMovement[]
+  balances  StockBalance[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, syncSeq])
+  @@index([tenantId, createdAt, id])
+  @@map("inventory_item")
+}
+
+/// A bill of a supplier (FR-INV-02). Append-only; total = lines − discount + transport = paid + due.
+model Purchase {
+  id            String         @id @db.Uuid
+  tenantId      String         @map("tenant_id") @db.Uuid
+  farmId        String         @map("farm_id") @db.Uuid
+  supplierId    String         @map("supplier_id") @db.Uuid
+  purchaseDate  DateTime       @map("purchase_date") @db.Date
+  discount      Decimal        @db.Decimal(15, 2)
+  transportCost Decimal        @map("transport_cost") @db.Decimal(15, 2)
+  total         Decimal        @db.Decimal(15, 2)
+  paid          Decimal        @db.Decimal(15, 2)
+  due           Decimal        @db.Decimal(15, 2)
+  dueDate       DateTime?      @map("due_date") @db.Date
+  paymentStatus PaymentStatus  @map("payment_status")
+  paymentMethod PaymentMethod? @map("payment_method")
+  notes         String?
+  version       Int            @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq       BigInt         @default(0) @map("sync_seq")
+  createdBy     String         @map("created_by") @db.Uuid
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant   Tenant         @relation(fields: [tenantId], references: [id])
+  farm     Farm           @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+  supplier Supplier       @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict)
+  creator  AppUser        @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  lines    PurchaseLine[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, syncSeq])
+  @@index([tenantId, purchaseDate, id])
+  @@index([tenantId, supplierId, purchaseDate])
+  @@map("purchase")
+}
+
+model PurchaseLine {
+  id            String    @id @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  purchaseId    String    @map("purchase_id") @db.Uuid
+  lineNo        Int       @map("line_no")
+  itemId        String    @map("item_id") @db.Uuid
+  /// As it was bought…
+  qty           Decimal   @db.Decimal(14, 3)
+  qtyUnit       QtyUnit   @map("qty_unit")
+  /// …and in the unit of the item, with its pack size at that time.
+  qtyBase       Decimal   @map("qty_base") @db.Decimal(14, 3)
+  unitPrice     Decimal   @map("unit_price") @db.Decimal(15, 2)
+  /// What it costs without credit (FR-INV-13).
+  cashUnitPrice Decimal?  @map("cash_unit_price") @db.Decimal(15, 2)
+  lineTotal     Decimal   @map("line_total") @db.Decimal(15, 2)
+  batchNo       String?   @map("batch_no")
+  expiryDate    DateTime? @map("expiry_date") @db.Date
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id])
+  purchase Purchase      @relation(fields: [tenantId, purchaseId], references: [tenantId, id], onDelete: Restrict)
+  item     InventoryItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict)
+  lot      StockLot?
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, purchaseId, lineNo])
+  @@map("purchase_line")
+}
+
+/// Goods that came in together, at one cost.
+model StockLot {
+  id             String    @id @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  itemId         String    @map("item_id") @db.Uuid
+  farmId         String    @map("farm_id") @db.Uuid
+  purchaseLineId String?   @map("purchase_line_id") @db.Uuid
+  qtyIn          Decimal   @map("qty_in") @db.Decimal(14, 3)
+  qtyRemaining   Decimal   @map("qty_remaining") @db.Decimal(14, 3)
+  /// Landed: with its share of transport and discount (DomainModel §5.8).
+  unitCost       Decimal   @map("unit_cost") @db.Decimal(15, 6)
+  expiryDate     DateTime? @map("expiry_date") @db.Date
+  receivedOn     DateTime  @map("received_on") @db.Date
+  version        Int       @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq        BigInt    @default(0) @map("sync_seq")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant       Tenant          @relation(fields: [tenantId], references: [id])
+  item         InventoryItem   @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict)
+  farm         Farm            @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+  purchaseLine PurchaseLine?   @relation(fields: [tenantId, purchaseLineId], references: [tenantId, id], onDelete: Restrict)
+  movements    StockMovement[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, purchaseLineId])
+  @@index([tenantId, syncSeq])
+  @@map("stock_lot")
+}
+
+/// Everything that came in or went out (INV-04). Append-only.
+model StockMovement {
+  id        String       @id @db.Uuid
+  tenantId  String       @map("tenant_id") @db.Uuid
+  lotId     String?      @map("lot_id") @db.Uuid
+  itemId    String       @map("item_id") @db.Uuid
+  farmId    String       @map("farm_id") @db.Uuid
+  type      MovementType
+  /// In the unit of the item; negative when it went out.
+  qty       Decimal      @db.Decimal(14, 3)
+  unitCost  Decimal      @map("unit_cost") @db.Decimal(15, 6)
+  value     Decimal      @db.Decimal(15, 2)
+  refType   String       @map("ref_type")
+  refId     String       @map("ref_id") @db.Uuid
+  batchId   String?      @map("batch_id") @db.Uuid
+  movedOn   DateTime     @map("moved_on") @db.Date
+  reason    String?
+  version   Int          @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq   BigInt       @default(0) @map("sync_seq")
+  createdBy String       @map("created_by") @db.Uuid
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant  Tenant        @relation(fields: [tenantId], references: [id])
+  lot     StockLot?     @relation(fields: [tenantId, lotId], references: [tenantId, id], onDelete: Restrict)
+  item    InventoryItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict)
+  farm    Farm          @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+  batch   Batch?        @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  creator AppUser       @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, syncSeq])
+  @@index([tenantId, itemId, farmId, movedOn, id])
+  @@index([tenantId, farmId, movedOn, id])
+  @@map("stock_movement")
+}
+
+/// Stock of an item on a farm, for fast reads and the weighted average.
+model StockBalance {
+  itemId    String   @map("item_id") @db.Uuid
+  farmId    String   @map("farm_id") @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  qtyOnHand Decimal  @default(0) @map("qty_on_hand") @db.Decimal(14, 3)
+  avgCost   Decimal  @default(0) @map("avg_cost") @db.Decimal(15, 6)
+  value     Decimal  @default(0) @db.Decimal(15, 2)
+  version   Int      @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq   BigInt   @default(0) @map("sync_seq")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id])
+  item   InventoryItem @relation(fields: [tenantId, itemId], references: [tenantId, id], onDelete: Restrict)
+  farm   Farm          @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+
+  @@id([itemId, farmId])
+  @@index([tenantId, farmId])
+  @@index([tenantId, syncSeq])
+  @@map("stock_balance")
 }
 
 // ---------------------------------------------------------------------------------------------------

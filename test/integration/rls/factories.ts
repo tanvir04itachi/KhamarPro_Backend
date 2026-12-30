@@ -122,6 +122,41 @@ const mediaRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>
 });
 
 /** Table name → factory. */
+const supplierRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => ({
+  id: uuid7(),
+  type: 'FEED',
+  name: 'Dealer',
+  created_by: await newUser(ctx),
+});
+
+const itemRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => ({
+  id: uuid7(),
+  name: 'Grower feed',
+  category: 'FEED',
+  base_unit: 'KG',
+  pack_size_kg: '25',
+  created_by: await newUser(ctx),
+});
+
+const newItem = async (ctx: RlsFactoryContext): Promise<string> =>
+  ctx.insert('inventory_item', { tenant_id: ctx.tenantId, ...(await itemRow(ctx)) });
+
+const purchaseRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => ({
+  id: uuid7(),
+  farm_id: await newFarm(ctx),
+  supplier_id: await ctx.insert('supplier', { tenant_id: ctx.tenantId, ...(await supplierRow(ctx)) }),
+  purchase_date: '2026-12-02',
+  discount: '0',
+  transport_cost: '500',
+  total: '150500',
+  paid: '500',
+  due: '150000',
+  due_date: '2026-12-30',
+  payment_status: 'PARTIAL',
+  payment_method: 'CASH',
+  created_by: await newUser(ctx),
+});
+
 export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
   membership: async (ctx) => ({ id: uuid7(), user_id: await newUser(ctx), role: 'WORKER' }),
   farm_access: async (ctx) => ({
@@ -225,6 +260,49 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
     fuel_litres: '4',
     fuel_cost: '440',
     created_by: await newUser(ctx),
+  }),
+  supplier: supplierRow,
+  inventory_item: itemRow,
+  purchase: purchaseRow,
+  purchase_line: async (ctx) => ({
+    id: uuid7(),
+    purchase_id: await ctx.insert('purchase', { tenant_id: ctx.tenantId, ...(await purchaseRow(ctx)) }),
+    line_no: 1,
+    item_id: await newItem(ctx),
+    qty: '50',
+    qty_unit: 'BAG',
+    qty_base: '1250',
+    unit_price: '3000',
+    line_total: '150000',
+  }),
+  stock_lot: async (ctx) => ({
+    id: uuid7(),
+    item_id: await newItem(ctx),
+    farm_id: await newFarm(ctx),
+    qty_in: '1250',
+    qty_remaining: '1250',
+    unit_cost: '120.4',
+    received_on: '2026-12-02',
+  }),
+  stock_movement: async (ctx) => ({
+    id: uuid7(),
+    item_id: await newItem(ctx),
+    farm_id: await newFarm(ctx),
+    type: 'PURCHASE',
+    qty: '1250',
+    unit_cost: '120.4',
+    value: '150500',
+    ref_type: 'PURCHASE',
+    ref_id: uuid7(),
+    moved_on: '2026-12-02',
+    created_by: await newUser(ctx),
+  }),
+  stock_balance: async (ctx) => ({
+    item_id: await newItem(ctx),
+    farm_id: await newFarm(ctx),
+    qty_on_hand: '1250',
+    avg_cost: '120.4',
+    value: '150500',
   }),
   sample: async (ctx) => ({
     id: uuid7(),
