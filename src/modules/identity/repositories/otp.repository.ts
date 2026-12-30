@@ -107,6 +107,10 @@ export class OtpRepository {
       : null;
   }
 
+  async deleteBefore(db: TxClient, before: Date): Promise<number> {
+    return (await db.otpRequest.deleteMany({ where: { createdAt: { lt: before } } })).count;
+  }
+
   async recordWrongCode(db: TxClient, id: string): Promise<void> {
     await db.otpRequest.update({ where: { id }, data: { attempts: { increment: 1 } } });
   }

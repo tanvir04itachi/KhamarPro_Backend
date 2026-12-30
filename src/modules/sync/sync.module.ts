@@ -5,6 +5,7 @@ import { IdentityModule } from '../identity';
 import { SyncController } from './controllers/sync.controller';
 import { SyncRepository } from './repositories/sync.repository';
 import { ChangeFeedService } from './services/change-feed.service';
+import { OpLogCleanup } from './services/op-log.cleanup';
 import { PushService } from './services/push.service';
 import { SyncRegistryService } from './services/sync-registry.service';
 
@@ -15,7 +16,7 @@ import { SyncRegistryService } from './services/sync-registry.service';
 @Module({
   imports: [CatalogModule, IdentityModule],
   controllers: [SyncController],
-  providers: [SyncRepository, SyncRegistryService, PushService, ChangeFeedService],
+  providers: [SyncRepository, SyncRegistryService, PushService, ChangeFeedService, OpLogCleanup],
   exports: [SyncRegistryService],
 })
 export class SyncModule {}

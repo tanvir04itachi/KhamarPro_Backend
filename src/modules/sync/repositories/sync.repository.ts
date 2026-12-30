@@ -66,6 +66,13 @@ export class SyncRepository {
     return count === 1;
   }
 
+  /** As SYSTEM, across tenants. */
+  async deleteOpsBefore(db: TxClient, before: Date, limit: number): Promise<number> {
+    return db.$executeRaw`
+      DELETE FROM sync_op_log WHERE op_id IN (
+        SELECT op_id FROM sync_op_log WHERE created_at < ${before} LIMIT ${limit})`;
+  }
+
   /** The versions of a record that ops of this device made. */
   async ownVersions(
     db: TxClient,
