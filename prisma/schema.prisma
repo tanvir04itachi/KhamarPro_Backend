@@ -88,6 +88,7 @@ model Tenant {
   dailyRecordRevisions DailyRecordRevision[]
   lateEntryApprovals   LateEntryApproval[]
   powerOutages         PowerOutage[]
+  samples              Sample[]
   media                Media[]
   mediaUploads         MediaUpload[]
   syncOps              SyncOpLog[]
@@ -134,6 +135,7 @@ model AppUser {
   verifiedProducts        Product[]
   batchesCreated          Batch[]
   powerOutagesRecorded    PowerOutage[]
+  samples                 Sample[]
   mediaUploaded           Media[]
   stockingLinesCreated    StockingLine[]
   batchAdjustmentsCreated BatchAdjustment[]
@@ -835,6 +837,7 @@ model Batch {
   dailyRecords     DailyRecord[]
   mortalityDetails MortalityDetail[]
   lateApprovals    LateEntryApproval[]
+  samples          Sample[]
   kpi              BatchKpi?
 
   @@unique([tenantId, id])
@@ -896,6 +899,9 @@ model BatchKpi {
   fcrTarget              Decimal?  @map("fcr_target") @db.Decimal(7, 3)
   epef                   Decimal?  @db.Decimal(14, 3)
   sgr                    Decimal?  @db.Decimal(7, 3)
+  /// From the weight at placement to the latest sample.
+  dailyGainG             Decimal?  @map("daily_gain_g") @db.Decimal(14, 3)
+  latestSampleDate       DateTime? @map("latest_sample_date") @db.Date
   biomassKg              Decimal?  @map("biomass_kg") @db.Decimal(20, 3)
   feedDaysRemaining      Decimal?  @map("feed_days_remaining") @db.Decimal(7, 1)
   costToDate             Decimal   @map("cost_to_date") @db.Decimal(15, 2)
@@ -1110,6 +1116,36 @@ model LateEntryApproval {
   @@index([tenantId, status, createdAt, id])
   @@index([tenantId, syncSeq])
   @@map("late_entry_approval")
+}
+
+/// One weighing of some animals of a batch (FR-SMP-01). Append-only.
+model Sample {
+  id                  String    @id @db.Uuid
+  tenantId            String    @map("tenant_id") @db.Uuid
+  batchId             String    @map("batch_id") @db.Uuid
+  sampleDate          DateTime  @map("sample_date") @db.Date
+  sampleCount         Int       @map("sample_count")
+  totalWeightKg       Decimal   @map("total_weight_kg") @db.Decimal(12, 3)
+  /// Empty when only the total was weighed.
+  individualWeightsKg Decimal[] @map("individual_weights_kg") @db.Decimal(12, 3)
+  avgWeightKg         Decimal   @map("avg_weight_kg") @db.Decimal(12, 6)
+  cvPct               Decimal?  @map("cv_pct") @db.Decimal(9, 3)
+  notes               String?
+  clientCreatedAt     DateTime? @map("client_created_at") @db.Timestamptz
+  version             Int       @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq             BigInt    @default(0) @map("sync_seq")
+  createdBy           String    @map("created_by") @db.Uuid
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  batch   Batch   @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  creator AppUser @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, batchId, sampleDate, syncSeq])
+  @@index([tenantId, syncSeq])
+  @@map("sample")
 }
 
 /// A power cut on a farm, with generator time and fuel (FR-DLY-13). The batches that carry the fuel
