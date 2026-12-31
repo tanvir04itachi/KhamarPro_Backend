@@ -580,6 +580,16 @@ describe('Alerts (B26) over HTTP, jobs and sync', () => {
     });
   });
 
+  it('without SMS alerts (the default) the screens can tell', async () => {
+    expect((await get('/notification-preferences').expect(200)).body.data).toMatchObject({
+      smsEnabled: false,
+    });
+    expect((await get('/sms-usage').expect(200)).body.data).toMatchObject({
+      enabled: false,
+      segmentsSent: 0,
+    });
+  });
+
   it('a job for a batch of another tenant finds nothing', async () => {
     const id = await newBatch();
     await record(id, { mortality: 12 });
