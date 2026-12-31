@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
 
 import { sameContent, type TxClient } from '../../../infrastructure/prisma';
+import { OutboxService } from '../../../infrastructure/queue';
 import { uuid7 } from '../../../shared/ids/uuid7';
 import { type Threshold } from '../../alert-thresholds';
 import { isNews, statusAt } from '../domain/alert.rules';
 import { type Signal } from '../domain/evaluators';
 import { type AlertRow, AlertsRepository } from '../repositories/alerts.repository';
+import { AlertEscalationService } from './alert-escalation.service';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -30,7 +32,11 @@ export interface RaiseOptions {
  */
 @Injectable()
 export class AlertRaiserService {
-  constructor(private readonly alerts: AlertsRepository) {}
+  constructor(
+    private readonly alerts: AlertsRepository,
+    private readonly outbox: OutboxService,
+    private readonly escalation: AlertEscalationService,
+  ) {}
 
   async settle(
     tx: TxClient,
@@ -69,10 +75,11 @@ export class AlertRaiserService {
     } else {
       await this.alerts.end(tx, open.id, 'SUPERSEDED', now);
     }
+    const id = uuid7(now.getTime());
     await this.alerts.create(tx, {
       ...subject,
       ...figures,
-      id: uuid7(now.getTime()),
+      id,
       type,
       dedupeKey,
       occasion: signal.occasion,
@@ -80,6 +87,11 @@ export class AlertRaiserService {
       suggestions: threshold.suggestions,
       now,
     });
+    const { tenantId } = subject;
+    const reason = 'RAISED';
+    const jobId = `alert:notify:${id}:${reason}`;
+    await this.outbox.enqueue(tx, 'notify-alert', { tenantId, alertId: id, reason }, { jobId });
+    if (severity === 'CRITICAL') await this.escalation.watch(tx, tenantId, id, now);
   }
 
   /** Whether a person has already closed exactly this; a state without an occasion comes back later. */

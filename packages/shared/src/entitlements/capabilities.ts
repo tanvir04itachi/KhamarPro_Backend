@@ -61,6 +61,7 @@ const names = [
   'alert.resolve',
   'alert_threshold.view',
   'alert_threshold.manage',
+  'sms_usage.view',
 ] as const;
 
 export type Capability = (typeof names)[number];

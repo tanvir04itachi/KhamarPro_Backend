@@ -9,7 +9,9 @@ export {
   type JoinSignupInput,
   type LoginResult,
 } from './services/auth.service';
-export { AccountsService, type DeviceRow } from './services/accounts.service';
+export { displayPrefs, type QuietHours } from './domain/display-prefs';
+export { MemberDirectoryService, type DirectoryEntry } from './services/member-directory.service';
+export { AccountsService, type DeviceRow, type PushDevice } from './services/accounts.service';
 export { RecoveryService, type IssuedRecoveryCode } from './services/recovery.service';
 export { type TenantSummary } from './repositories/users.repository';
 export { randomToken, hashToken } from './security/codes';

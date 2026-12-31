@@ -378,6 +378,19 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
       first_seen_at: '2026-12-11T10:00:00Z',
     };
   },
+  notification: async (ctx) => ({
+    id: uuid7(),
+    user_id: await newUser(ctx),
+    alert_id: await ctx.insert('alert', {
+      tenant_id: ctx.tenantId,
+      ...(await RLS_FACTORIES['alert']?.(ctx)),
+    }),
+    reason: 'RAISED',
+    channel: 'PUSH',
+    params: { farm: 'Farm', unit: null, batch: null, figures: {} },
+  }),
+  notification_pref: async (ctx) => ({ id: uuid7(), user_id: await newUser(ctx), sms: false }),
+  sms_usage: () => Promise.resolve({ id: uuid7(), month: '2026-12', segments_sent: 3 }),
   alert_threshold_override: async (ctx) => ({
     id: uuid7(),
     scope: 'FARM',

@@ -6,6 +6,7 @@ import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
 
 import { seedCatalog } from '../../prisma/seed/catalog';
+import { type FakePushAdapter, PUSH_PORT } from '../../src/integrations/push';
 import { type FakeSmsAdapter, SMS_PORT } from '../../src/integrations/sms';
 import { DATA_OWNERSHIP_VERSION } from '../../src/modules/identity';
 import { CLOCK, FixedClock, uuid7 } from '../../src/shared';
@@ -213,8 +214,17 @@ export class SyncWorld {
     return (await this.call(who, 'get', `/sync/pull?${query.toString()}`).expect(200)).body.data as Page;
   }
 
+  /** The outside world: nothing really leaves. */
+  get sms(): FakeSmsAdapter {
+    return this.app.get(SMS_PORT);
+  }
+
+  get pushes(): FakePushAdapter {
+    return this.app.get(PUSH_PORT);
+  }
+
   private smsTo(mobile: string): string {
-    return this.app.get<FakeSmsAdapter>(SMS_PORT).lastTo(mobile)?.text ?? '';
+    return this.sms.lastTo(mobile)?.text ?? '';
   }
 }
 

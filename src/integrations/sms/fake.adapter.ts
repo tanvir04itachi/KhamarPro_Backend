@@ -11,8 +11,11 @@ import { type SmsMessage, type SmsPort, type SmsResult } from './sms.port';
 export class FakeSmsAdapter implements SmsPort {
   private readonly logger = new Logger('FakeSms');
   private readonly sent: SmsMessage[] = [];
+  private readonly failures: Error[] = [];
 
   send(message: SmsMessage): Promise<SmsResult> {
+    const failure = this.failures.shift();
+    if (failure) return Promise.reject(failure);
     this.sent.push(message);
     this.logger.log(`Dev SMS (not sent) to ${maskMobile(message.to)}: ${message.text}`);
     return Promise.resolve({ providerId: `fake-${this.sent.length}` });
@@ -21,6 +24,11 @@ export class FakeSmsAdapter implements SmsPort {
   /** Messages sent so far, oldest first (tests). */
   messages(): readonly SmsMessage[] {
     return this.sent;
+  }
+
+  /** The next message fails (tests). */
+  failNext(error: Error): void {
+    this.failures.push(error);
   }
 
   /** The newest message to a number, if any (tests). */

@@ -75,6 +75,7 @@ export const envSchema = z
     SMS_PROVIDER: z.enum(['fake', 'log', 'sslwireless', 'alphasms']).default('fake'),
     SMS_ALERTS_ENABLED: bool(false),
     EMAIL_PROVIDER: z.enum(['log']).default('log'),
+    PUSH_PROVIDER: z.enum(['fake', 'log', 'fcm']).default('fake'),
     FCM_PROJECT_ID: optionalString,
     FCM_SERVICE_ACCOUNT_JSON: optionalString,
     PAYMENTS_MODE: z.enum(['fake', 'sandbox', 'live']).default('fake'),
@@ -95,11 +96,17 @@ export const envSchema = z
     if (env.OTP_DEV_FIXED && env.APP_ENV !== 'local') {
       problem('OTP_DEV_FIXED', 'is only allowed when APP_ENV=local');
     }
+    if (env.PUSH_PROVIDER === 'fcm') {
+      if (!env.FCM_PROJECT_ID) problem('FCM_PROJECT_ID', 'is required with PUSH_PROVIDER=fcm');
+      if (!env.FCM_SERVICE_ACCOUNT_JSON)
+        problem('FCM_SERVICE_ACCOUNT_JSON', 'is required with PUSH_PROVIDER=fcm');
+    }
     if (env.TZ !== undefined && env.TZ !== 'UTC') {
       problem('TZ', 'must be UTC on servers; business dates use Asia/Dhaka helpers');
     }
     if (env.APP_ENV === 'production') {
       if (env.SMS_PROVIDER === 'fake') problem('SMS_PROVIDER', 'fake is for local and test only');
+      if (env.PUSH_PROVIDER === 'fake') problem('PUSH_PROVIDER', 'fake is for local and test only');
       if (env.STORAGE_DRIVER === 'local')
         problem('STORAGE_DRIVER', 'local disk is not durable on production servers');
       if (!env.CRON_SECRET || env.CRON_SECRET.length < 16)

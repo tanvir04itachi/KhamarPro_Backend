@@ -43,6 +43,12 @@ export interface RefreshTokenRow {
   readonly deviceRevokedAt: Date | null;
 }
 
+export interface PushDevice {
+  readonly userId: string;
+  readonly token: string;
+  readonly lastSeenAt: Date;
+}
+
 /** device and refresh_token access, in the auth service context. */
 @Injectable()
 export class SessionsRepository {
@@ -102,6 +108,52 @@ export class SessionsRepository {
     if (!device.revokedAt) await db.device.update({ where: { id: deviceId }, data: { revokedAt: at } });
     await db.refreshToken.updateMany({ where: { deviceId, revokedAt: null }, data: { revokedAt: at } });
     return true;
+  }
+
+  /** One token names one install: it leaves the device it was on before, such as after a reinstall. */
+  async setPushToken(
+    db: TxClient,
+    d: {
+      readonly userId: string;
+      readonly deviceId: string;
+      readonly token: string;
+      readonly platform: string;
+    },
+  ): Promise<void> {
+    await db.device.updateMany({
+      where: { pushToken: d.token, id: { not: d.deviceId } },
+      data: { pushToken: null },
+    });
+    await db.device.updateMany({
+      where: { id: d.deviceId, userId: d.userId, revokedAt: null },
+      data: { pushToken: d.token, platform: d.platform },
+    });
+  }
+
+  async forgetPushToken(db: TxClient, token: string): Promise<void> {
+    await db.device.updateMany({ where: { pushToken: token }, data: { pushToken: null } });
+  }
+
+  /** Only devices with a login that still works: nobody gets news of a farm after signing out. */
+  async pushDevices(db: TxClient, userIds: readonly string[], now: Date): Promise<PushDevice[]> {
+    const rows = await db.device.findMany({
+      where: { userId: { in: [...userIds] }, revokedAt: null, pushToken: { not: null } },
+      select: {
+        userId: true,
+        pushToken: true,
+        lastSeenAt: true,
+        refreshTokens: {
+          where: { revokedAt: null, expiresAt: { gt: now } },
+          select: { userId: true },
+        },
+      },
+      orderBy: [{ lastSeenAt: 'desc' }, { id: 'asc' }],
+    });
+    return rows.flatMap(({ userId, pushToken, lastSeenAt, refreshTokens }) =>
+      pushToken !== null && refreshTokens.some((t) => t.userId === userId)
+        ? [{ userId, token: pushToken, lastSeenAt }]
+        : [],
+    );
   }
 
   async touchDevice(db: TxClient, id: string, at: Date): Promise<void> {

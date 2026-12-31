@@ -5,7 +5,7 @@ import { isUUID } from 'class-validator';
 import { type TxClient } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
-import { type BatchScope } from '../../batches';
+import { type BatchScope, NOTHING } from '../../batches';
 import { type AdviceItem } from '../../catalog';
 import { type FeedRange, inFeedRange } from '../../sync';
 
@@ -18,7 +18,7 @@ export interface ChecklistItem extends AdviceItem {
 
 const WITH_PLACE = {
   farm: { select: { name: true } },
-  batch: { select: { unitId: true, code: true, name: true } },
+  batch: { select: { unitId: true, code: true, name: true, unit: { select: { name: true } } } },
 } satisfies Prisma.AlertInclude;
 
 // The JSON columns are written by this module only.
@@ -64,7 +64,8 @@ const CLOSED_LOOKBACK = 20;
 const TENANT_OPEN = ['ACTIVE', 'DELETION_PENDING'];
 
 /** What a member may see: alerts of their units, and those of a farm as a whole. */
-function visible(scope: BatchScope, types: readonly AlertType[]): Prisma.AlertWhereInput {
+export function visible(scope: BatchScope, types: readonly AlertType[]): Prisma.AlertWhereInput {
+  if (scope?.length === 0) return NOTHING;
   return {
     AND: [
       { type: { in: [...types] }, farm: { deletedAt: null } },
@@ -190,6 +191,20 @@ export class AlertsRepository {
   ): Promise<AlertRow | null> {
     const row = await db.alert.findFirst({
       where: { tenantId, id, ...visible(who.scope, who.types) },
+      include: WITH_PLACE,
+    });
+    return row && toRow(row);
+  }
+
+  /** For work that no member starts. */
+  async byId(db: TxClient, tenantId: string, id: string): Promise<AlertRow | null> {
+    const row = await db.alert.findFirst({
+      where: {
+        tenantId,
+        id,
+        farm: { deletedAt: null },
+        OR: [{ batchId: null }, { batch: { deletedAt: null } }],
+      },
       include: WITH_PLACE,
     });
     return row && toRow(row);

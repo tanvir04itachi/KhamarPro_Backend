@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { type Prisma } from '@prisma/client';
 import { type Role, type TenantType } from '@khamarpro/shared';
 
 import { type TxClient } from '../../../infrastructure/prisma';
@@ -23,6 +24,20 @@ export interface FarmAccessRow {
   readonly farmId: string;
   readonly unitId: string | null;
 }
+
+const REACHABLE_USER = {
+  select: { id: true, mobile: true, language: true, prefs: true },
+} as const;
+const MEMBER = {
+  role: true,
+  canViewFinance: true,
+  farmAccess: { select: { farmId: true, unitId: true } },
+  user: REACHABLE_USER,
+} satisfies Prisma.MembershipSelect;
+const GRANTEE = { role: true, farmIds: true, grantee: REACHABLE_USER } satisfies Prisma.AccessGrantSelect;
+
+export type MemberRow = Prisma.MembershipGetPayload<{ select: typeof MEMBER }>;
+type GranteeRow = Prisma.AccessGrantGetPayload<{ select: typeof GRANTEE }>;
 
 /** Tenants a member can work in. SUSPENDED and DELETED tenants are closed (FR-TEN-06). */
 const OPEN_TENANT_STATUSES = ['ACTIVE', 'DELETION_PENDING'];
@@ -93,6 +108,37 @@ export class AccessRepository {
       role: g.role,
       farmIds: g.farmIds,
     };
+  }
+
+  /** The tenant when members can work in it. Needs app.tenant_id, like the two after it. */
+  async openTenant(db: TxClient, tenantId: string): Promise<{ readonly type: TenantType } | null> {
+    return db.tenant.findFirst({
+      where: { id: tenantId, status: { in: OPEN_TENANT_STATUSES } },
+      select: { type: true },
+    });
+  }
+
+  async members(db: TxClient, tenantId: string, userId?: string): Promise<MemberRow[]> {
+    return db.membership.findMany({
+      where: { tenantId, status: 'ACTIVE', user: { status: 'ACTIVE' }, ...(userId ? { userId } : {}) },
+      select: MEMBER,
+      orderBy: { userId: 'asc' },
+    });
+  }
+
+  /** Consultants with a live grant, the newest first. */
+  async grantees(db: TxClient, tenantId: string, now: Date, userId?: string): Promise<GranteeRow[]> {
+    return db.accessGrant.findMany({
+      where: {
+        tenantId,
+        revokedAt: null,
+        expiresAt: { gt: now },
+        grantee: { status: 'ACTIVE' },
+        ...(userId ? { granteeUserId: userId } : {}),
+      },
+      select: GRANTEE,
+      orderBy: { createdAt: 'desc' },
+    });
   }
 
   /** Tenants the user ever had a membership in or a grant from, in id order. */

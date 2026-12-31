@@ -4,6 +4,20 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed — members without any farm (31 Dec 2026)
+
+- A member who was invited without a farm, or lost the last one, saw the batches and alerts of every farm of the tenant, also in the sync of a worker's phone. They now see none.
+
+### Added — B27 notifications (31 Dec 2026)
+
+- People are told about alerts by push, SMS and a list in the app, in their language (FR-NOT-01, FR-ALT-03). SMS alerts are off unless `SMS_ALERTS_ENABLED=true`.
+- `POST /me/push-tokens`, `GET /notifications`, `POST /notifications/read`, `GET`/`PUT /notification-preferences`, `GET /sms-usage`.
+- Preferences by channel and type, quiet hours, a monthly SMS quota (FR-NOT-02, FR-NOT-03).
+- A critical alert nobody reacts to for 2 hours goes to the owner and the managers again (FR-ALT-05); `escalatedAt` in the alert.
+- `PUSH_PROVIDER` (`fake`, `log`, `fcm`); Firebase over its HTTP v1 API.
+- `@khamarpro/shared` 0.17.0: `smsSize`, `NotificationChannel`, `NotificationStatus`, capability `sms_usage.view`.
+- Migration `20261231220000_notifications`.
+
 ### Added — B26 alert engine (31 Dec 2026)
 
 - Alerts for too many deaths, feed off target, FCR drift, low weight, a missing daily entry, vaccinations due and overdue, a weighing due, a possible notifiable disease, low feed stock and lots that expire soon (FR-ALT-01). They come about 2 s after a change or from the morning and hourly checks, and end by themselves.
