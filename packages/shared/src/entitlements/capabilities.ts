@@ -55,6 +55,12 @@ const names = [
   'consent.manage',
   'dealer_account.view',
   'dealer_ledger.dispute',
+  'alert.view',
+  // Acknowledge, snooze and tick the checklist.
+  'alert.handle',
+  'alert.resolve',
+  'alert_threshold.view',
+  'alert_threshold.manage',
 ] as const;
 
 export type Capability = (typeof names)[number];
@@ -71,7 +77,7 @@ export const FINANCE_CAPABILITY: Capability = 'finance.view';
 
 type Matrix = Readonly<Partial<Record<Role, readonly Capability[]>>>;
 
-const READ_ONLY_FARM: readonly Capability[] = ['farm.view', 'batch.view', 'daily.view'];
+const READ_ONLY_FARM: readonly Capability[] = ['farm.view', 'batch.view', 'daily.view', 'alert.view'];
 
 /** Rows of SRS §3.2 per role. MANAGER gets finance.view only with can_view_finance (see below). */
 const FARM_MATRIX: Matrix = {
@@ -108,6 +114,10 @@ const FARM_MATRIX: Matrix = {
     'supplier.manage',
     'user.view',
     'audit.view',
+    'alert.view',
+    'alert.handle',
+    'alert.resolve',
+    'alert_threshold.view',
   ],
   // Workers see their assigned farms and batches to record against them; never money (AC-12).
   WORKER: [
@@ -126,9 +136,13 @@ const FARM_MATRIX: Matrix = {
     'water.record',
     'sample.view',
     'sample.record',
+    'alert.view',
+    'alert.handle',
   ],
+  // Only who works with the animals may silence an alert.
   VET: [
     ...READ_ONLY_FARM,
+    'alert.handle',
     'stock.view',
     'health.view',
     'health.prescribe',

@@ -80,4 +80,5 @@ export {
   type FifoResult,
   type PurchaseLine,
 } from './costing';
+export { mortalitySpike, type MortalitySpike, type MortalitySpikeRule } from './alerts';
 export { mergeDailyMortality, type AdditiveEntry, type AdditiveMerge } from './merge';

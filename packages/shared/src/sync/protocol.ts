@@ -40,6 +40,8 @@ export const SYNC_ENTITIES = Object.freeze({
   health_event: 'APPEND',
   /** Made by the server; a device completes, moves or skips it with an ACTION. */
   schedule_task: 'STATE',
+  /** Made by the server; a device acknowledges, snoozes, ticks or resolves it with an ACTION. */
+  alert: 'STATE',
   supplier: 'LWW_FIELD',
   inventory_item: 'LWW_FIELD',
   purchase: 'APPEND',
