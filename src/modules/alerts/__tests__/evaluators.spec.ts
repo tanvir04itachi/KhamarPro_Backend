@@ -33,9 +33,11 @@ const facts = (over: Partial<BatchFacts> = {}): BatchFacts => ({
     { day: 21, weightG: '950', feedGPerDay: '120', cumFcr: '1.25' },
   ],
   days: [],
+  sold: [],
   sample: null,
   tasks: [],
   suspicion: null,
+  withdrawalBlockedUntil: null,
   ...over,
 });
 const day = (date: string, mortality = 0, feedKg = '0', culls = 0): BatchFacts['days'][number] => ({
@@ -65,6 +67,13 @@ describe('alert evaluators (DomainModel §6)', () => {
   describe('MORTALITY_SPIKE', () => {
     const spike = (days: BatchFacts['days'], open?: string, over: Partial<BatchFacts> = {}) =>
       check('MORTALITY_SPIKE', facts({ days, ...over }), open);
+
+    it('counts only the birds that were not sold', () => {
+      const sold = [{ date: on('2026-12-26'), count: 900, weightKg: '1800' }];
+      const days = [day('2026-12-27', 2)];
+      expect(spike(days)).toBeNull();
+      expect(spike(days, undefined, { sold })).toMatchObject({ params: { mortality: 2, pct: '2.00' } });
+    });
 
     it('names the latest day with too many deaths', () => {
       const days = [day('2026-12-26', 8), day('2026-12-27', 7), day('2026-12-28', 1)];
@@ -147,6 +156,16 @@ describe('alert evaluators (DomainModel §6)', () => {
         occasion: '2026-12-24',
         params: { date: '2026-12-24', sampleId: 's1', fcr: '1.15', targetFcr: '1.05' },
       });
+    });
+
+    it('count what was sold before the weighing as grown', () => {
+      const sold = [
+        { date: on('2026-12-22'), count: 100, weightKg: '45' },
+        { date: on('2026-12-25'), count: 100, weightKg: '50' },
+      ];
+      // 553 / (900 × 0.48 + 45).
+      const f = facts({ days: [day('2026-12-20', 0, '553')], sample, sold });
+      expect(check('FCR_DRIFT', f)).toMatchObject({ params: { fcr: '1.16' } });
     });
 
     it('count only the weight that fish gained, and need their weight at placement', () => {

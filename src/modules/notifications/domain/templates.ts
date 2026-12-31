@@ -44,6 +44,7 @@ const TITLES: Readonly<Partial<Record<AlertType, Readonly<Record<Language, strin
   LOW_STOCK: { bn: 'ফিড স্টক কম', en: 'Low feed stock' },
   EXPIRY: { bn: 'মেয়াদ শেষের পথে', en: 'Stock expiring' },
   NOTIFIABLE_DISEASE: { bn: 'গুরুতর রোগের সন্দেহ', en: 'Notifiable disease suspected' },
+  WITHDRAWAL_CONFLICT: { bn: 'ওষুধ বিরতি চলছে', en: 'Sale within a withdrawal period' },
 };
 const OTHER = { bn: 'নতুন সতর্কতা', en: 'New alert' };
 const NOBODY_REACTED = { bn: 'কেউ সাড়া দেয়নি', en: 'Nobody has reacted' };
@@ -86,6 +87,10 @@ class Words {
     return near ?? this.digits(`${at.day} ${MONTHS[language][at.month - 1]}`);
   }
 
+  until(): string {
+    return this.day(this.notice.figures['blockedUntil']);
+  }
+
   /** The first task, and how many more there are. */
   tasks(): { readonly name: string; readonly day: string } {
     const { tasks } = this.notice.figures;
@@ -114,6 +119,8 @@ function bodyBn(type: AlertType, w: Words): string {
       return `${w.unit}: ${w.day()} ${w.number('mortality')}টি মারা গেছে (${w.number('pct', 2)}%)। ডাক্তার ডাকুন।`;
     case 'NOTIFIABLE_DISEASE':
       return `${w.unit}: গুরুতর রোগের সন্দেহ। এখনই ডাক্তার ডাকুন।`;
+    case 'WITHDRAWAL_CONFLICT':
+      return `${w.unit}: ওষুধ বিরতি ${w.until()} পর্যন্ত। এর আগে বিক্রি করবেন না।`;
     case 'FEED_DEVIATION':
       return `${w.unit}: ${w.day()} খাবার ${w.number('feedKg')} কেজি, লক্ষ্য ${w.number('targetKg')} কেজি। দেখুন।`;
     case 'FCR_DRIFT':
@@ -146,6 +153,8 @@ function bodyEn(type: AlertType, w: Words, place: string): string {
       return `${place}: ${w.number('mortality')} deaths ${w.day()} (${w.number('pct', 2)}%). Check the batch and call your vet.`;
     case 'NOTIFIABLE_DISEASE':
       return `${place}: a notifiable disease is suspected. Call your vet now.`;
+    case 'WITHDRAWAL_CONFLICT':
+      return `${place}: medicine withdrawal period until ${w.until()}. Do not sell before it is over.`;
     case 'FEED_DEVIATION':
       return `${place}: feed ${w.day()} ${w.number('feedKg')} kg, target ${w.number('targetKg')} kg. Please check.`;
     case 'FCR_DRIFT':

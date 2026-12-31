@@ -35,7 +35,10 @@ const WATCHED_DAYS = 3;
 /** A disease that was reported longer ago needs no alert on its first check. */
 const SUSPICION_DAYS = 14;
 
-const removals = (f: BatchFacts) => f.days.map((d) => ({ date: d.date, count: d.mortality + d.culls }));
+const removals = (f: BatchFacts) => [
+  ...f.sold,
+  ...f.days.map((d) => ({ date: d.date, count: d.mortality + d.culls })),
+];
 
 const targetAt = (
   f: BatchFacts,
@@ -53,7 +56,7 @@ const mortalitySpike: Evaluate = (f, threshold, openOccasion) => {
   const since = f.today.addDays(-WATCHED_DAYS);
   const watched = f.days.filter((d) => !d.date.isBefore(since) || d.date.toString() === openOccasion);
   for (const { date } of [...watched].reverse()) {
-    const spike = spikeOn(f.initialQty, f.days, date, rule);
+    const spike = spikeOn(f.initialQty, f.days, date, rule, f.sold);
     if (spike) return { occasion: spike.date, params: { ...spike } };
   }
   return null;
@@ -85,7 +88,10 @@ const feedDeviation: Evaluate = (f, threshold) => {
   };
 };
 
-/** Feed and weight as of the last weighing: feed eaten since then would make the FCR look worse. */
+/**
+ * Feed and weight as of the last weighing: feed eaten since then would make the FCR look worse. What was
+ * sold until then counts as grown.
+ */
 const fcrDrift: Evaluate = (f, threshold) => {
   const { sample } = f;
   if (!sample) return null;
@@ -94,15 +100,16 @@ const fcrDrift: Evaluate = (f, threshold) => {
   const alive = populationOn(f.initialQty, removals(f), sample.date);
   if (!target || alive <= 0 || feedKg.isZero()) return null;
   const standing = toDecimal(sample.avgWeightKg).times(alive);
+  const harvested = sum(f.sold.filter((s) => !s.date.isAfter(sample.date)).map((s) => s.weightKg));
   const start = f.initialAvgWeightKg;
   const ratio =
     f.group !== 'FISH'
-      ? fcr(feedKg, standing)
+      ? fcr(feedKg, standing.plus(harvested))
       : start === null
         ? null
         : pondFcr({
             totalFeedKg: feedKg,
-            harvestedKg: 0,
+            harvestedKg: harvested,
             currentBiomassKg: standing,
             initialBiomassKg: toDecimal(start).times(f.initialQty),
             restockedBiomassKg: 0,

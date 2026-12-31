@@ -66,6 +66,7 @@ const PARAMS: Readonly<Partial<Record<AlertType, Readonly<Record<string, Check>>
   LOW_STOCK: { feedDaysBelow: decimal(60) },
   EXPIRY: { daysBefore: whole(1, 365) },
   NOTIFIABLE_DISEASE: {},
+  WITHDRAWAL_CONFLICT: {},
 };
 
 export const isWatched = (type: AlertType): boolean => PARAMS[type] !== undefined;

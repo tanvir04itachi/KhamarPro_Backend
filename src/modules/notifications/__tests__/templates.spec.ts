@@ -44,6 +44,11 @@ describe('the texts (LocalizationGuide §8, SRS Appendix E)', () => {
       'মদিনা পোল্ট্রি শেড ১: a notifiable disease is suspected. Call your vet now.',
     ],
     [
+      notice('WITHDRAWAL_CONFLICT', 'CRITICAL', { date: TODAY, blockedUntil: '2026-12-31', products: [] }),
+      'শেড ১: ওষুধ বিরতি ৩১ ডিসে পর্যন্ত। এর আগে বিক্রি করবেন না।',
+      'মদিনা পোল্ট্রি শেড ১: medicine withdrawal period until 31 Dec. Do not sell before it is over.',
+    ],
+    [
       notice('FEED_DEVIATION', 'WARNING', { date: '2026-12-27', feedKg: '60.000', targetKg: '94.286' }),
       'শেড ১: গতকাল খাবার ৬০ কেজি, লক্ষ্য ৯৪ কেজি। দেখুন।',
       'মদিনা পোল্ট্রি শেড ১: feed yesterday 60 kg, target 94 kg. Please check.',
@@ -137,6 +142,7 @@ describe('as an SMS', () => {
 
   it.each([
     notice('NOTIFIABLE_DISEASE', 'CRITICAL', {}),
+    notice('WITHDRAWAL_CONFLICT', 'CRITICAL', { blockedUntil: '2026-12-31' }),
     notice('MISSING_ENTRY', 'WARNING', { date: TODAY }),
     notice('LOW_STOCK', 'WARNING', { daysRemaining: '2' }, { unit: null, batch: null }),
     notice('FEED_DEVIATION', 'WARNING', { date: '2026-12-27', feedKg: '60', targetKg: '94' }),
