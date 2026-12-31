@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.5 (31 Dec 2026) — §1.1, §2 and §3 the alert checks as built in B26 (1.4 (30 Dec 2026) — §1.1 and §2 queues, outbox, worker, scheduler and `cleanup` as built in B22 (1.3 (29 Dec 2026) — `media-process` is done inside `complete` since B17; `cleanup` also removes the chunks of abandoned uploads (1.2 (26 Dec 2026) — no Docker: Redis is the local Memurai (1.1, 26 Dec 2026: local build, no hosting: the free-tier settings apply to the local process; the external cron tick is deferred; 1.0, 12 Dec 2026)))) |
+| Version | 1.6 (31 Dec 2026) — §4.1 notifications and escalation as built in B27 (1.5 (31 Dec 2026) — §1.1, §2 and §3 the alert checks as built in B26 (1.4 (30 Dec 2026) — §1.1 and §2 queues, outbox, worker, scheduler and `cleanup` as built in B22 (1.3 (29 Dec 2026) — `media-process` is done inside `complete` since B17; `cleanup` also removes the chunks of abandoned uploads (1.2 (26 Dec 2026) — no Docker: Redis is the local Memurai (1.1, 26 Dec 2026: local build, no hosting: the free-tier settings apply to the local process; the external cron tick is deferred; 1.0, 12 Dec 2026))))) |
 | Source | SRS §4.14, 4.18, 4.19, 4.25, FR-ADV-04/06, §10.1, §10.4, §10.6, NFR-AVL-05 |
 | Related | `KhamarProBackendArchitecture.md` §6, §10, §11 |
 
@@ -43,7 +43,7 @@ All queues use BullMQ on Redis. Defaults: `attempts: 5`, exponential backoff sta
 \* OTP SMS are sent **synchronously** from the auth request with a 5 s timeout and queued only on retry, so users aren't waiting on queue latency.
 
 ### 1.1 As built (B22)
-- **Three queues exist:** `kpi-refresh`, `cleanup` and `alert-eval` (B26, §3). Every other queue is added to `src/jobs/queue-names.ts` by the step that needs it.
+- **Six queues exist:** `kpi-refresh`, `cleanup`, `alert-eval` (B26, §3), `notify-alert`, `notify-push` and `notify-sms` (B27, §4.1). Every other queue is added to `src/jobs/queue-names.ts` by the step that needs it.
 - **`OutboxService.enqueue(tx, queue, payload, { jobId, delayMs })` is the only way to start a job.** It writes a `job_outbox` row in the transaction of the caller and never touches Redis, so the API works without Redis.
 - **`jobId` names the work** (table above) and is unique among the *unsent* jobs of a queue: a second request adds nothing until the first is sent. The time stays that of the first request (debounce). The id of the job in BullMQ is the id of the row, because BullMQ drops a repeated id for as long as it remembers the finished job.
 - **The relay** (`WorkerRunner`, worker role) looks for due jobs every second (instead of LISTEN/NOTIFY, which Prisma does not have) and marks a row as sent only once Redis has the job. Several workers do not get in each other's way (`SKIP LOCKED`).
@@ -64,7 +64,7 @@ All queues use BullMQ on Redis. Defaults: `attempts: 5`, exponential backoff sta
 
 | Cron (Dhaka) | Job | Purpose | SRS |
 |---|---|---|---|
-| `*/15 * * * *` | `alert-eval: ESCALATION` | Critical unacknowledged > 2 h → escalate | FR-ALT-05 |
+| none: a delayed job per critical alert (B27) | `alert-eval: ESCALATE` | Critical unacknowledged > 2 h → escalate | FR-ALT-05 |
 | `0 */3 * * *` | `weather-fetch` | 72 h forecasts per grid cell with active farms | FR-ADV-04 |
 | `30 */3 * * *` | `heat-risk` | Compute forecast THI per farm → alerts | FR-RSK-01 |
 | `0 7 * * *` | `alert-eval: VACCINATION_DUE / OVERDUE / SAMPLING_DUE` | Due within 2 days / today / overdue | FR-HLT-03, FR-SMP-07 |
@@ -83,7 +83,7 @@ All queues use BullMQ on Redis. Defaults: `attempts: 5`, exponential backoff sta
 | `0 4 * * *` | Expense allocation recompute for active batches | | FR-FIN-02 |
 | `0 5 1 * *` | SMS usage rollover | | FR-NOT-03 |
 
-**As built (B22).** Definitions are in `src/jobs/crons.ts`; each step adds its own. `cleanup` (B22) and the three alert checks (B26, §3) exist so far. The slot and the outbox row are written in one transaction. `cron_run.status` is `ENQUEUED`, then `DONE` or `FAILED`; a slot that came too late is `SKIPPED`. `cleanup` runs the tasks the modules registered with `CleanupService`; one failing task does not stop the others, and the job is then tried again. It deletes ops > 30 d, unfinished uploads 24 h after their last request, OTPs and recovery attempts > 1 d, failed jobs > 30 d and `cron_run` > 30 d, but never the latest slot of a job (a monthly job would run again). Idempotency keys, events, notifications and exports join with their tables. The relay is a loop of the worker, not a cron job.
+**As built (B22).** Definitions are in `src/jobs/crons.ts`; each step adds its own. `cleanup` (B22) and the three alert checks (B26, §3) exist so far. The slot and the outbox row are written in one transaction. `cron_run.status` is `ENQUEUED`, then `DONE` or `FAILED`; a slot that came too late is `SKIPPED`. `cleanup` runs the tasks the modules registered with `CleanupService`; one failing task does not stop the others, and the job is then tried again. It deletes ops > 30 d, unfinished uploads 24 h after their last request, OTPs and recovery attempts > 1 d, failed jobs > 30 d and `cron_run` > 30 d, but never the latest slot of a job (a monthly job would run again). Notifications > 90 d since B27. Idempotency keys, events and exports join with their tables. The relay is a loop of the worker, not a cron job.
 
 At launch the scheduler runs as a single replica; the `cron_run` unique key (not a Redis lock) prevents double-firing, so it survives Redis restarts. Jobs are idempotent anyway.
 
@@ -118,7 +118,7 @@ notify-push / notify-sms jobs (one per recipient-channel, idempotency_key = aler
 | WARNING | ✔ | Only if user has no push token in 7 days or is SMS-only | ✔ |
 | INFO | ✔ (respect quiet hours) | ✖ (digest only) | ✔ |
 
-**As built (B26), up to the alert itself; notifications follow with B27.**
+**As built (B26), up to the alert itself; notifications: §4.1.**
 - **After a change:** a job per batch (`alert:batch:{batchId}`) or per farm stock (`alert:stock:{farmId}:{itemId}`), 2 s later at most once. It checks all types of the batch or farm, from what is saved then. The row of a waiting job is a lock until the transaction ends, so a job is named only by something the transaction has locked already.
 - **Scheduled:** `alerts-batches` 07:00, `alerts-stock` 08:00, `alerts-missing-entry` every full hour (the cutoff differs per tenant, farm and batch; at most 3 h late). A scheduled job first makes one job per tenant.
 - **Reminders** (due, overdue, weighing, expiry) are raised only by the morning checks; a change can end them at once.
@@ -132,13 +132,26 @@ notify-push / notify-sms jobs (one per recipient-channel, idempotency_key = aler
 
 | Channel | Implementation | Notes |
 |---|---|---|
-| Push | Firebase Admin SDK, data + notification payload, `android.priority=high` for critical, collapse key per alert | Invalid tokens removed on `registration-token-not-registered` |
+| Push | Firebase, data + notification payload, `android.priority=high` for critical, collapse key per alert | Invalid tokens removed on `registration-token-not-registered` |
 | SMS | `SmsPort` adapter; masked sender `KhamarPro`; UCS-2 for Bangla | Track segments for quota; DLR webhook updates status. **Prototype: `SMS_PROVIDER=log`** — messages are written to the log, nothing is sent |
-| In-app | `notification` rows; pulled by apps; also via sync for mobile | |
+| In-app | `notification` rows; `GET /notifications` (B27: not in the sync; the alerts are) | |
 | WhatsApp (R1.0) | Approved BSP provider adapter, template messages only | FR-NOT-05 |
 | Email | Reports/invoices for accountants | Prototype: `EMAIL_PROVIDER=log` |
 
 Templates: `S-01` admin-managed SMS templates (`sms_template` table: key, lang, body, segment_count, version). Rendered with ICU messageformat; numerals per recipient preference.
+
+### 4.1 As built (B27)
+- **Flow:** a new alert puts a `notify-alert` job into its own transaction. That job finds out who is told and writes one `notification` per person and channel, each with a `notify-push` or `notify-sms` job. Doing it twice changes nothing.
+- **Who:** members and consultants with a live grant who may work on alerts (`alert.handle`), see the place and may read that type. So accountants and contract officers are not told, only find it in the list of alerts. A vet hears of critical alerts only.
+- **Push:** when the person wants it and is signed in on a device with a token.
+- **SMS:** only with `SMS_ALERTS_ENABLED=true` and when the person wants it. For critical alerts always; for warnings and a vaccination that is due only when no device with push was used in the last 7 days. Vaccinations are an exception to the table above, because FR-HLT-03 asks for reminders by SMS.
+- **In the app:** always, at once.
+- **Quiet hours** hold back everything but critical alerts until they are over. Before sending, the job looks again: `SKIPPED` with `ALERT_OVER` (resolved, or acknowledged when not critical), `NO_ACCESS`, `NOT_WANTED`, `NO_DEVICE`, `SMS_OFF` or `QUOTA`.
+- **Quota:** the parts of an SMS are taken from the month before sending and given back when it never goes out. Over the quota only the SMS is left out.
+- **Failures:** 5 tries, then `FAILED` with a code. A push counts as sent when one device got it. A token Firebase no longer knows is forgotten. If the process dies between sending and saving, a message goes out twice.
+- **Escalation:** each critical alert, and each snooze of one, puts a job 2 hours ahead. It tells OWNER and MANAGER once, unless somebody has acknowledged or resolved the alert.
+- **Firebase** is called over its HTTP v1 API without the Admin SDK (`PUSH_PROVIDER=fcm`). It was tested against a stand-in only; a real project and key are still needed.
+- **Texts** are in the code (`LocalizationGuide.md` §8) until admins can edit them (B44).
 
 **Inbound SMS (R1.0, S-02, S-06, S-08; disabled in the prototype — feature flag `inbound_sms`):**
 

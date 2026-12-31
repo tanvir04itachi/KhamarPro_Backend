@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.0 (12 Dec 2026) |
+| Version | 1.1 (31 Dec 2026) — §8 where the texts are, and the texts B27 added (1.0 (12 Dec 2026)) |
 | Source | SRS UI-01, FR-TEN-07, NFR-USB-02, NFR-USB-07, §6.8, Appendix D/E/F; Wireframe X-03, X-04, X-08 |
 | Applies to | Mobile, Web, Backend (SMS, PDFs, error messages) |
 
@@ -166,8 +166,18 @@ Minimum body size: 16 sp mobile; large-font mode scales by 1.3 (X-09).
 | Mortality alert | `সতর্ক! {unit}: আজ {count}টি মারা গেছে ({pct}%)। ডাক্তার ডাকুন।` |
 | Missing entry | `{batch}: আজকের হিসাব দেওয়া হয়নি। দয়া করে লিখুন।` |
 | Low stock | `{farm}: ফিড আর প্রায় {days} দিন চলবে। অর্ডার দিন।` |
+| Vaccination overdue (B27) | `{farm}: {batch} এ {vaccine} বাকি ({date})। অ্যাপে চিহ্ন দিন।` |
+| Feed off target (B27) | `{unit}: {date} খাবার {kg} কেজি, লক্ষ্য {target} কেজি। দেখুন।` |
+| FCR drift (B27) | `{unit}: এফসিআর {fcr}, লক্ষ্য {target}। অ্যাপে দেখুন।` |
+| Low weight (B27) | `{unit}: গড় ওজন লক্ষ্যের চেয়ে {pct}% কম। অ্যাপে দেখুন।` |
+| Weighing due (B27) | `{batch}: ওজন মাপার দিন {date}। মেপে অ্যাপে লিখুন।` |
+| Notifiable disease (B27) | `সতর্ক! {unit}: গুরুতর রোগের সন্দেহ। এখনই ডাক্তার ডাকুন।` |
+| Stock expiring (B27) | `{farm}: {count}টি পণ্যের মেয়াদ শেষের পথে। মজুদ দেখুন।` |
+| Nobody reacted (B27) | `সতর্ক! {farm} {unit}: {title}। কেউ সাড়া দেয়নি। এখনই অ্যাপ দেখুন।` |
 | Heat alert | `গরম সতর্কতা {date}: ঝুঁকি {band}। পানি, ফ্যান, জেনারেটর প্রস্তুত রাখুন।` |
 | Price reply (DAM) | `{district} আজ: ব্রয়লার ৳{p1}/কেজি, সোনালি ৳{p2}, ডিম ৳{p3}/১০০` |
+
+**As built (B27).** The backend writes the texts of push, SMS and the list in the app (`modules/notifications/domain/templates.ts`). `{vaccine}` already holds the word টিকা, as the schedule names it. Dates are আজ, আগামীকাল, গতকাল or day and month. In an SMS a farm name is cut after 15 and a shed or batch name after 12 characters. The texts of B27 still need the review of a native speaker.
 
 ---
 

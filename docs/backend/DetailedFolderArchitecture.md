@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.21 (31 Dec 2026) — §7 `alerts/` and `alert-thresholds/` as built in B26 (1.20 (30 Dec 2026) — §7 diseases in `health/` (B25) (1.19 (30 Dec 2026) — §7 withdrawal in `health/` (B24) (1.18 (30 Dec 2026) — §7 `health/` as built in B23 (1.17 (30 Dec 2026) — §5 `queue/` and `cron/`, §8 `src/jobs/` as built in B22 (1.16 (30 Dec 2026) — costing and adjustments in `modules/inventory/` as built in B21 (1.15 (30 Dec 2026) — `modules/inventory/` as built in B20; suppliers are a module of their own (1.14 (30 Dec 2026) — `modules/sampling/` as built in B19; `record-date.ts` in the batches module (1.13 (29 Dec 2026) — `modules/sync/` and the `sync/` folders of farms, batches and daily records as built in B18; `validate-dto.ts` (1.12 (29 Dec 2026) — `infrastructure/storage/` and `modules/media/` as built in B17 (1.11 (28 Dec 2026) — power outages in `modules/daily-records/`; `batch-presence.ts` in the batches module (B16) (1.10 (28 Dec 2026) — `modules/daily-records/` and the batches public API as built in B15; `common/auth/assert-place.ts` (1.9 (28 Dec 2026) — batches module as built in B14 (1.8 (28 Dec 2026) — `prisma/seed/` and `modules/catalog/` as built in B13 (1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`))))))))))))))))))) |
+| Version | 1.22 (31 Dec 2026) — §6 `push/` and §7 `notifications/` as built in B27 (1.21 (31 Dec 2026) — §7 `alerts/` and `alert-thresholds/` as built in B26 (1.20 (30 Dec 2026) — §7 diseases in `health/` (B25) (1.19 (30 Dec 2026) — §7 withdrawal in `health/` (B24) (1.18 (30 Dec 2026) — §7 `health/` as built in B23 (1.17 (30 Dec 2026) — §5 `queue/` and `cron/`, §8 `src/jobs/` as built in B22 (1.16 (30 Dec 2026) — costing and adjustments in `modules/inventory/` as built in B21 (1.15 (30 Dec 2026) — `modules/inventory/` as built in B20; suppliers are a module of their own (1.14 (30 Dec 2026) — `modules/sampling/` as built in B19; `record-date.ts` in the batches module (1.13 (29 Dec 2026) — `modules/sync/` and the `sync/` folders of farms, batches and daily records as built in B18; `validate-dto.ts` (1.12 (29 Dec 2026) — `infrastructure/storage/` and `modules/media/` as built in B17 (1.11 (28 Dec 2026) — power outages in `modules/daily-records/`; `batch-presence.ts` in the batches module (B16) (1.10 (28 Dec 2026) — `modules/daily-records/` and the batches public API as built in B15; `common/auth/assert-place.ts` (1.9 (28 Dec 2026) — batches module as built in B14 (1.8 (28 Dec 2026) — `prisma/seed/` and `modules/catalog/` as built in B13 (1.7 (28 Dec 2026) — as built in B12: `modules/farms/`, `common/auth/farm-scope.port.ts`, `common/http/`, `common/validation/` (1.6 (27 Dec 2026) — as built in B11: `modules/tenancy/`, `integrations/voice-otp/` (port + fake), `common/pipes/id-param.pipe.ts` (1.5 (27 Dec 2026) — §3 `src/common/` as built in B10: `auth/`, `context/`, `finance/`, `tenant.decorator.ts`, `tenant-context.guard.ts` (1.4 (26 Dec 2026) — no Docker: `docker/`, `docker-compose*.yml` and `scripts/backup.sh` removed; `scripts/db-setup.ts` and `test/helpers/test-database.ts` added; prototype tester codes deferred with hosting; the docs mirrored to GitHub name no local tool files and no coding assistants (1.3, 26 Dec 2026: local build, no hosting: the full source is on GitHub; only secrets, build output and machine-local tool files stay local; hosting files marked deferred (`GitWorkflow.md` A0) (1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: includes `packages/shared`)))))))))))))))))))) |
 | Repo | `khamarpro-backend` |
 | Related | `KhamarProBackendArchitecture.md`, `CodingStandards.md` |
 
@@ -288,8 +288,10 @@ integrations/
 │   └── fake.adapter.ts                # records calls; the provider adapter arrives at launch
 ├── push/
 │   ├── push.port.ts
-│   ├── fcm.adapter.ts
-│   └── fake.adapter.ts
+│   ├── fcm.adapter.ts                 # HTTP v1 API, without the Admin SDK (B27)
+│   ├── log.adapter.ts
+│   ├── fake.adapter.ts
+│   └── push.module.ts                 # picks adapter from PUSH_PROVIDER env
 ├── payments/
 │   ├── payment.port.ts                # createCheckout, verify, refund, parseWebhook
 │   ├── bkash/
@@ -388,8 +390,8 @@ modules/
 ├── prices/            # price reports, aggregation, moderation
 ├── weather-risk/      # weather snapshots, heat risk, loss events, readiness
 ├── alert-thresholds/  # B26: what applies per tenant, farm and batch; apart from alerts because inventory and daily-records use it too
-├── alerts/            # B26: domain/evaluators.ts (one per type), engine, raiser, inbox, sync handler, processor `alert-eval`; later escalation (B27)
-├── notifications/     # dispatch, preferences, quiet hours, SMS quota, push tokens, inbound SMS parser
+├── alerts/            # B26: domain/evaluators.ts (one per type), engine, raiser, inbox, sync handler, processor `alert-eval`, escalation (B27)
+├── notifications/     # B27: domain/ (policy, quiet hours, templates), dispatch, delivery, list, preferences, SMS usage; push tokens are in identity/; later inbound SMS parser
 ├── reports/           # report registry, runners/, jobs, exports, printables
 │   └── runners/       # one file per report code
 ├── traceability/      # R1.0 trace codes, public trace, compliance register (R1.0)

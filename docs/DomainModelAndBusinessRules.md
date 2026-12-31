@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.5 (31 Dec 2026) — §6 how the alerts of B26 are judged; `NOTIFIABLE_DISEASE`, `SAMPLING_DUE` (1.4 (30 Dec 2026) — `SymptomSeverity` and `OfficeKind` as built in B25 (1.3 (30 Dec 2026) — `TaskStatus` and `HealthRoute` as built in B23 (1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026)))))) |
+| Version | 1.6 (31 Dec 2026) — §6 escalation as built in B27 (1.5 (31 Dec 2026) — §6 how the alerts of B26 are judged; `NOTIFIABLE_DISEASE`, `SAMPLING_DUE` (1.4 (30 Dec 2026) — `SymptomSeverity` and `OfficeKind` as built in B25 (1.3 (30 Dec 2026) — `TaskStatus` and `HealthRoute` as built in B23 (1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026))))))) |
 | Source | SRS v1.0 §1.4, §7, §8 and the consolidated domain requirements |
 | Used by | Backend (source of truth for computed values), Mobile (local recomputation for instant feedback), Web (display only) |
 
@@ -290,7 +290,7 @@ Threshold resolution order: **batch override → farm override → tenant overri
 - **`NOTIFIABLE_DISEASE`:** not for a record that is older than 14 days when it is first seen. It stays when the batch is closed.
 - **One alert at a time** of a type for a batch or farm. News within the window joins an alert nobody has seen; else the old one is replaced. It ends by itself when it is no longer so, and with the batch. What a person has resolved is not raised again for the same day or task; low stock comes again after the window.
 
-Critical alerts ignore quiet hours and escalate to OWNER/MANAGER if unacknowledged after 2 h (FR-ALT-05).
+Critical alerts ignore quiet hours and escalate to OWNER/MANAGER if unacknowledged after 2 h (FR-ALT-05). As built (B27): once per alert; a snooze starts the 2 hours again when it is over, because putting it off is not taking care of it.
 
 ---
 
