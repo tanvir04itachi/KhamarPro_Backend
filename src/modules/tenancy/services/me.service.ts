@@ -5,13 +5,14 @@ import { type RequestContext } from '../../../common/auth';
 import { TenantPrismaService } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
-import { AccountsService, grantFarmAccess, toFarmAccess } from '../../identity';
+import { AccountsService, displayPrefs, grantFarmAccess, toFarmAccess } from '../../identity';
 import { farmScopeView } from '../domain/farm-access.view';
 import {
   type DeviceResponse,
   type MeResponse,
   type MyTenantResponse,
   type PermissionsResponse,
+  type PushTokenDto,
   type UpdateMeDto,
 } from '../dto/me.dto';
 import { GrantsRepository } from '../repositories/grants.repository';
@@ -23,24 +24,12 @@ const asPrefs = (value: Prisma.JsonValue): Prefs =>
   value !== null && typeof value === 'object' && !Array.isArray(value) ? ({ ...value } as Prefs) : {};
 
 function toMe(row: ProfileRow): MeResponse {
-  const prefs = asPrefs(row.prefs);
-  const quiet = prefs['quietHours'];
-  const quietHours =
-    quiet !== null &&
-    typeof quiet === 'object' &&
-    !Array.isArray(quiet) &&
-    typeof quiet['start'] === 'string' &&
-    typeof quiet['end'] === 'string'
-      ? { start: quiet['start'], end: quiet['end'] }
-      : null;
   return {
     id: row.id,
     mobile: row.mobile,
     name: row.name,
     language: row.language,
-    numerals: prefs['numerals'] === 'LATN' ? 'LATN' : 'BN',
-    highContrast: prefs['highContrast'] === true,
-    quietHours,
+    ...displayPrefs(row.prefs),
   };
 }
 
@@ -146,6 +135,11 @@ export class MeService {
   /** Signs a device out for good (lost phone). Revoking the current device ends this session too. */
   async revokeDevice(ctx: RequestContext, deviceId: string): Promise<void> {
     if (!(await this.accounts.revokeDevice(ctx.userId, deviceId))) throw new DomainError('NOT_FOUND');
+  }
+
+  /** This install gets push messages from now on; signing it out ends that. */
+  async setPushToken(ctx: RequestContext, dto: PushTokenDto): Promise<void> {
+    await this.accounts.setPushToken(ctx.userId, ctx.deviceId, dto.token, dto.platform);
   }
 
   /** Own rows only: no tenant, so tenant-isolated rows stay closed. */

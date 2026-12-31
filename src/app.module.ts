@@ -19,6 +19,7 @@ import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { QueueModule } from './infrastructure/queue';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { StorageModule } from './infrastructure/storage';
+import { PushModule } from './integrations/push';
 import { SmsModule } from './integrations/sms/sms.module';
 import { AlertThresholdsModule } from './modules/alert-thresholds';
 import { AlertsModule } from './modules/alerts';
@@ -30,6 +31,7 @@ import { IdentityModule } from './modules/identity/identity.module';
 import { HealthRecordsModule } from './modules/health';
 import { InventoryModule } from './modules/inventory';
 import { MediaModule } from './modules/media';
+import { NotificationsModule } from './modules/notifications';
 import { SamplingModule } from './modules/sampling';
 import { SuppliersModule } from './modules/suppliers';
 import { SyncModule } from './modules/sync';
@@ -53,6 +55,7 @@ export class AppModule {
         QueueModule,
         HealthModule,
         StorageModule,
+        PushModule,
         SmsModule,
         IdentityModule,
         AlertThresholdsModule,
@@ -64,6 +67,7 @@ export class AppModule {
         HealthRecordsModule,
         InventoryModule,
         MediaModule,
+        NotificationsModule,
         SamplingModule,
         SuppliersModule,
         SyncModule,

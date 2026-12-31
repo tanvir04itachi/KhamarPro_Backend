@@ -10,11 +10,24 @@ export type AlertJob =
   | { readonly kind: 'ALL_TENANTS'; readonly check: AlertCheck; readonly slot: string }
   | { readonly kind: 'TENANT'; readonly tenantId: string; readonly check: AlertCheck; readonly slot: string }
   | { readonly kind: 'BATCH'; readonly tenantId: string; readonly batchId: string }
-  | { readonly kind: 'STOCK'; readonly tenantId: string; readonly farmId: string };
+  | { readonly kind: 'STOCK'; readonly tenantId: string; readonly farmId: string }
+  | { readonly kind: 'ESCALATE'; readonly tenantId: string; readonly alertId: string };
+
+/** Why people are told about an alert: it is new, or nobody has reacted to it. */
+export type NoticeReason = 'RAISED' | 'ESCALATED';
+
+interface NotificationJob {
+  readonly tenantId: string;
+  readonly notificationId: string;
+}
 
 export interface JobPayloads {
   'alert-eval': AlertJob;
   'kpi-refresh': { readonly tenantId: string; readonly batchId: string };
+  /** Finds out who is told about an alert, and how. */
+  'notify-alert': { readonly tenantId: string; readonly alertId: string; readonly reason: NoticeReason };
+  'notify-push': NotificationJob;
+  'notify-sms': NotificationJob;
   cleanup: Record<string, never>;
 }
 
@@ -24,5 +37,8 @@ export type QueueName = keyof JobPayloads;
 export const QUEUE_CONCURRENCY: Readonly<Record<QueueName, number>> = {
   'alert-eval': 2,
   'kpi-refresh': 2,
+  'notify-alert': 2,
+  'notify-push': 2,
+  'notify-sms': 2,
   cleanup: 1,
 };

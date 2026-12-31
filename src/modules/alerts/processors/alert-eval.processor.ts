@@ -7,12 +7,13 @@ import { BatchLedgerService } from '../../batches';
 import { StockService } from '../../inventory';
 import { AlertsRepository } from '../repositories/alerts.repository';
 import { AlertEngineService } from '../services/alert-engine.service';
+import { AlertEscalationService } from '../services/alert-escalation.service';
 
 const TENANTS_PER_TRANSACTION = 200;
 const FIRST_ID = '00000000-0000-0000-0000-000000000000';
 
 /**
- * `alert-eval`: a check after a change, and the scheduled checks. A scheduled one first makes a job per
+ * `alert-eval`: a check after a change, the wait for a reaction, and the scheduled checks. A scheduled one first makes a job per
  * tenant, so that every job works inside one tenant and one that fails is tried again alone.
  */
 @Injectable()
@@ -25,6 +26,7 @@ export class AlertEvalProcessor implements OnModuleInit {
     private readonly batches: BatchLedgerService,
     private readonly stock: StockService,
     private readonly engine: AlertEngineService,
+    private readonly escalation: AlertEscalationService,
   ) {}
 
   onModuleInit(): void {
@@ -37,6 +39,8 @@ export class AlertEvalProcessor implements OnModuleInit {
         return this.engine.checkBatch(job.tenantId, job.batchId, 'RECORD');
       case 'STOCK':
         return this.engine.checkStock(job.tenantId, job.farmId, 'RECORD');
+      case 'ESCALATE':
+        return this.escalation.escalate(job.tenantId, job.alertId);
       case 'TENANT':
         return this.checkTenant(job.tenantId, job.check, new Date(job.slot));
       case 'ALL_TENANTS':

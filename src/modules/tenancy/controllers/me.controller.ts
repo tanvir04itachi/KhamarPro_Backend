@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
 import { Ctx, type RequestContext, RequireTenant } from '../../../common/auth';
@@ -8,6 +8,7 @@ import {
   MeResponse,
   MyTenantResponse,
   PermissionsResponse,
+  PushTokenDto,
   UpdateMeDto,
 } from '../dto/me.dto';
 import { MeService } from '../services/me.service';
@@ -50,6 +51,17 @@ export class MeController {
   @ApiResponse({ status: 200, type: PermissionsResponse })
   permissions(@Ctx() ctx: RequestContext): PermissionsResponse {
     return this.me.permissions(ctx);
+  }
+
+  @Post('push-tokens')
+  @HttpCode(204)
+  @ApiOperation({
+    summary: 'Get push messages on this device',
+    description: 'Send it after every login and whenever Firebase gives a new token. Safe to repeat.',
+  })
+  @ApiResponse({ status: 204 })
+  async setPushToken(@Ctx() ctx: RequestContext, @Body() dto: PushTokenDto): Promise<void> {
+    await this.me.setPushToken(ctx, dto);
   }
 
   @Get('devices')

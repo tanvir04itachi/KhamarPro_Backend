@@ -17,6 +17,7 @@ const PRODUCTION = {
   JWT_PRIVATE_KEY: 'private-pem-placeholder',
   JWT_PUBLIC_KEY: 'public-pem-placeholder',
   SMS_PROVIDER: 'sslwireless',
+  PUSH_PROVIDER: 'log',
   STORAGE_DRIVER: 's3',
   PAYMENTS_MODE: 'live',
   EXPOSE_OPENAPI: 'false',
@@ -74,12 +75,21 @@ describe('validateEnv', () => {
     expect(problemsOf({ ...PRODUCTION, OTP_DEV_FIXED: 'true' }).join()).toContain('OTP_DEV_FIXED');
   });
 
+  it('PUSH_PROVIDER=fcm needs the project and the key', () => {
+    const problems = problemsOf({ ...LOCAL, PUSH_PROVIDER: 'fcm' }).join();
+    expect(problems).toContain('FCM_PROJECT_ID');
+    expect(problems).toContain('FCM_SERVICE_ACCOUNT_JSON');
+    const key = { FCM_PROJECT_ID: 'x', FCM_SERVICE_ACCOUNT_JSON: '{}' };
+    expect(problemsOf({ ...LOCAL, PUSH_PROVIDER: 'fcm', ...key })).toEqual([]);
+  });
+
   it('refuses a non-UTC server time zone', () => {
     expect(problemsOf({ ...LOCAL, TZ: 'Asia/Dhaka' }).join()).toContain('TZ');
   });
 
   it.each([
     ['SMS_PROVIDER', 'fake'],
+    ['PUSH_PROVIDER', 'fake'],
     ['STORAGE_DRIVER', 'local'],
     ['CRON_SECRET', 'short'],
     ['OTP_PEPPER', ''],

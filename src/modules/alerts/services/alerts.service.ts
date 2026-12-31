@@ -8,6 +8,7 @@ import { DomainError } from '../../../shared/errors/domain-error';
 import { decodeCursor, type Page, pageLimit, toPage } from '../../../shared/pagination/cursor';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { type BatchScope, batchScopeOf, writtenAt } from '../../batches';
+import { isUnattended } from '../domain/escalation';
 import { isAdvisory, statusAt, visibleTypes } from '../domain/alert.rules';
 import {
   type AcknowledgeAlertDto,
@@ -19,6 +20,7 @@ import {
   type TickChecklistDto,
 } from '../dto/alert.dto';
 import { type AlertRow, AlertsRepository } from '../repositories/alerts.repository';
+import { AlertEscalationService } from './alert-escalation.service';
 
 const MAX_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -42,6 +44,7 @@ export class AlertsService {
   constructor(
     private readonly db: TenantPrismaService,
     private readonly alerts: AlertsRepository,
+    private readonly escalation: AlertEscalationService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -89,7 +92,7 @@ export class AlertsService {
   snooze(ctx: RequestContext, id: string, dto: SnoozeAlertDto): Promise<AlertDetailResponse> {
     this.assertMay(ctx, 'alert.handle');
     const until = new Date(dto.until);
-    return this.change(ctx, id, dto, (alert, at) => {
+    const act = (alert: AlertRow, at: Date): Prisma.AlertUncheckedUpdateInput | null => {
       if (alert.status === 'SNOOZED' && alert.snoozedUntil?.getTime() === until.getTime()) return null;
       if (until <= at) throw invalid('until', 'inPast');
       if (until.getTime() - at.getTime() > MAX_SNOOZE_MS) throw invalid('until', 'tooLate');
@@ -100,6 +103,9 @@ export class AlertsService {
         snoozedUntil: until,
         snoozedDeviceId: ctx.deviceId,
       };
+    };
+    return this.change(ctx, id, dto, act, async (tx, alert) => {
+      if (isUnattended(alert)) await this.escalation.watch(tx, alert.tenantId, id, until);
     });
   }
 
@@ -142,6 +148,7 @@ export class AlertsService {
     id: string,
     dto: AcknowledgeAlertDto,
     act: (alert: AlertRow, at: Date) => Prisma.AlertUncheckedUpdateInput | null,
+    after?: (tx: TxClient, alert: AlertRow) => Promise<void>,
   ): Promise<AlertDetailResponse> {
     const tenantId = this.tenant(ctx);
     const now = this.clock.now();
@@ -151,7 +158,10 @@ export class AlertsService {
       await this.alerts.lock(tx, tenantId, id);
       const alert = await this.visible(tx, ctx, tenantId, id);
       const data = alert.status === 'RESOLVED' ? null : act(alert, at);
-      return detailView(data ? await this.alerts.update(tx, id, data) : alert, now);
+      if (!data) return detailView(alert, now);
+      const changed = await this.alerts.update(tx, id, data);
+      await after?.(tx, changed);
+      return detailView(changed, now);
     });
   }
 
@@ -194,6 +204,7 @@ export function alertView(a: AlertRow): AlertResponse {
     acknowledgedAt: a.acknowledgedAt?.toISOString() ?? null,
     snoozedBy: a.snoozedBy,
     snoozedUntil: a.snoozedUntil?.toISOString() ?? null,
+    escalatedAt: a.escalatedAt?.toISOString() ?? null,
     resolution: a.resolution,
     resolvedBy: a.resolvedBy,
     resolvedAt: a.resolvedAt?.toISOString() ?? null,

@@ -116,6 +116,8 @@ export class AlertResponse {
   @ApiProperty(text()) readonly acknowledgedAt!: string | null;
   @ApiProperty(text()) readonly snoozedBy!: string | null;
   @ApiProperty(text()) readonly snoozedUntil!: string | null;
+  @ApiProperty(text(undefined, 'When owners and managers were told that nobody had reacted'))
+  readonly escalatedAt!: string | null;
   @ApiProperty({ enum: AlertResolution, nullable: true }) readonly resolution!: AlertResolution | null;
   @ApiProperty(text()) readonly resolvedBy!: string | null;
   @ApiProperty(text()) readonly resolvedAt!: string | null;

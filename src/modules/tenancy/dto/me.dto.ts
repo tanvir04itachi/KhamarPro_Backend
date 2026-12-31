@@ -44,6 +44,18 @@ export class UpdateMeDto {
   readonly quietHours?: QuietHoursDto | null;
 }
 
+export class PushTokenDto {
+  @ApiProperty({ description: 'The Firebase token of this install' })
+  @IsString()
+  @Length(1, 4096)
+  @Matches(/^\S+$/)
+  readonly token!: string;
+
+  @ApiProperty({ enum: ['ANDROID', 'WEB'] })
+  @IsIn(['ANDROID', 'WEB'])
+  readonly platform!: 'ANDROID' | 'WEB';
+}
+
 export class MeResponse {
   @ApiProperty({ format: 'uuid' }) readonly id!: string;
   @ApiProperty({ example: '+8801712345678' }) readonly mobile!: string;

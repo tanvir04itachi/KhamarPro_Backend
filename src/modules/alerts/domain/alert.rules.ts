@@ -1,6 +1,8 @@
 import { type AlertStatus, type AlertType } from '@prisma/client';
 import { type Capability } from '@khamarpro/shared';
 
+import { canSeeFarm, canSeeUnit, type FarmAccess } from '../../../common/auth';
+
 /** Who may read what an alert is about may read the alert. */
 const VIEW: Readonly<Partial<Record<AlertType, Capability>>> = {
   MORTALITY_SPIKE: 'daily.view',
@@ -20,6 +22,15 @@ export const visibleTypes = (capabilities: ReadonlySet<Capability>): AlertType[]
   (Object.entries(VIEW) as [AlertType, Capability][])
     .filter(([, capability]) => capabilities.has(capability))
     .map(([type]) => type);
+
+/** The same rule as `visible` of the repository, for one alert and any member. `unitId` null: a whole farm. */
+export const maySee = (
+  who: { readonly farmAccess: FarmAccess; readonly capabilities: ReadonlySet<Capability> },
+  alert: { readonly type: AlertType; readonly farmId: string; readonly unitId: string | null },
+): boolean =>
+  visibleTypes(who.capabilities).includes(alert.type) &&
+  canSeeFarm(who.farmAccess, alert.farmId) &&
+  (alert.unitId === null || canSeeUnit(who.farmAccess, alert.farmId, alert.unitId));
 
 /** Shown with the advice "this is no diagnosis; ask a professional" (BR-07). */
 export const isAdvisory = (type: AlertType): boolean =>
