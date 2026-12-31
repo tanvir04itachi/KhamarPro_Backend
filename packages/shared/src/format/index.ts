@@ -12,3 +12,4 @@ export {
   type NumberFormatOptions,
   type MoneyFormatOptions,
 } from './format';
+export { smsSize, type SmsSize } from './sms';

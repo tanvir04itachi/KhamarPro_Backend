@@ -257,6 +257,14 @@ export type AlertSeverity = EnumValue<typeof AlertSeverity>;
 export const AlertStatus = values('OPEN', 'ACKNOWLEDGED', 'SNOOZED', 'RESOLVED');
 export type AlertStatus = EnumValue<typeof AlertStatus>;
 
+/** How a person is told. IN_APP is the list in the app itself. */
+export const NotificationChannel = values('PUSH', 'SMS', 'IN_APP');
+export type NotificationChannel = EnumValue<typeof NotificationChannel>;
+
+/** SKIPPED: not sent on purpose, such as when the alert was over by then. */
+export const NotificationStatus = values('QUEUED', 'SENT', 'DELIVERED', 'FAILED', 'SKIPPED');
+export type NotificationStatus = EnumValue<typeof NotificationStatus>;
+
 export const HeatBand = values('NORMAL', 'ALERT', 'DANGER', 'EMERGENCY');
 export type HeatBand = EnumValue<typeof HeatBand>;
 
