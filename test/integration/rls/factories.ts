@@ -141,6 +141,48 @@ const itemRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>>
 const newItem = async (ctx: RlsFactoryContext): Promise<string> =>
   ctx.insert('inventory_item', { tenant_id: ctx.tenantId, ...(await itemRow(ctx)) });
 
+const buyerRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => ({
+  id: uuid7(),
+  type: 'PAIKAR',
+  name: 'রহিম পাইকার',
+  created_by: await newUser(ctx),
+});
+const saleRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => {
+  const batch = await batchRow(ctx);
+  return {
+    id: uuid7(),
+    farm_id: batch['farm_id'],
+    batch_id: await ctx.insert('batch', { tenant_id: ctx.tenantId, ...batch }),
+    buyer_id: await ctx.insert('buyer', { tenant_id: ctx.tenantId, ...(await buyerRow(ctx)) }),
+    sale_date: '2026-12-28',
+    product_type: 'LIVE_BIRD',
+    is_final: false,
+    qty_units: 480,
+    settlement_weight_kg: '960',
+    pricing_unit: 'PER_KG',
+    unit_price: '135',
+    gross_amount: '129600',
+    deduction_total: '1700',
+    net_amount: '127900',
+    paid: '0',
+    due: '127900',
+    channel: 'DIRECT',
+    withdrawal_unverified_confirmed: false,
+    created_by: await newUser(ctx),
+  };
+};
+const paymentRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => ({
+  id: uuid7(),
+  farm_id: await newFarm(ctx),
+  party_type: 'BUYER',
+  buyer_id: await ctx.insert('buyer', { tenant_id: ctx.tenantId, ...(await buyerRow(ctx)) }),
+  direction: 'IN',
+  amount: '50000',
+  unallocated: '50000',
+  method: 'CASH',
+  paid_on: '2026-12-28',
+  created_by: await newUser(ctx),
+});
 const purchaseRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => ({
   id: uuid7(),
   farm_id: await newFarm(ctx),
@@ -271,6 +313,23 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
     fuel_litres: '4',
     fuel_cost: '440',
     created_by: await newUser(ctx),
+  }),
+  buyer: buyerRow,
+  sale: saleRow,
+  sale_deduction: async (ctx) => ({
+    id: uuid7(),
+    sale_id: await ctx.insert('sale', { tenant_id: ctx.tenantId, ...(await saleRow(ctx)) }),
+    line_no: 1,
+    type: 'COMMISSION',
+    amount: '1200',
+  }),
+  payment: paymentRow,
+  payment_allocation: async (ctx) => ({
+    id: uuid7(),
+    payment_id: await ctx.insert('payment', { tenant_id: ctx.tenantId, ...(await paymentRow(ctx)) }),
+    target_type: 'OPENING',
+    amount: '1000',
+    created_at: new Date(),
   }),
   supplier: supplierRow,
   inventory_item: itemRow,

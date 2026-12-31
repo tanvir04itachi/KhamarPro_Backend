@@ -10,6 +10,13 @@ export type AlertJob =
   | { readonly kind: 'ALL_TENANTS'; readonly check: AlertCheck; readonly slot: string }
   | { readonly kind: 'TENANT'; readonly tenantId: string; readonly check: AlertCheck; readonly slot: string }
   | { readonly kind: 'BATCH'; readonly tenantId: string; readonly batchId: string }
+  /** Somebody wanted to sell from the batch on a day within a withdrawal period. */
+  | {
+      readonly kind: 'SALE_BLOCKED';
+      readonly tenantId: string;
+      readonly batchId: string;
+      readonly saleDate: string;
+    }
   | { readonly kind: 'STOCK'; readonly tenantId: string; readonly farmId: string }
   | { readonly kind: 'ESCALATE'; readonly tenantId: string; readonly alertId: string };
 

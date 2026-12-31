@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { AlertThresholdsModule } from '../alert-thresholds';
 import { BatchesModule } from '../batches';
+import { HealthRecordsModule } from '../health';
 import { InventoryModule } from '../inventory';
 import { SyncModule } from '../sync';
 import { AlertsController } from './controllers/alerts.controller';
@@ -17,7 +18,7 @@ import { AlertSyncHandler } from './sync/alert.sync-handler';
 
 /** The alert engine and the inbox (B26; DetailedFolderArchitecture: alerts/). */
 @Module({
-  imports: [AlertThresholdsModule, BatchesModule, InventoryModule, SyncModule],
+  imports: [AlertThresholdsModule, BatchesModule, HealthRecordsModule, InventoryModule, SyncModule],
   controllers: [AlertsController],
   providers: [
     AlertFactsRepository,

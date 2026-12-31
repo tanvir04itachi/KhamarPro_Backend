@@ -4,9 +4,12 @@ import { type Decimal, type DecimalInput, toDecimal } from '../money/decimal';
 /** Units in which stock is kept (DatabaseSchema §9). */
 export type StockUnit = 'KG' | 'L' | 'PIECE' | 'DOSE';
 
+/** 1 maund in kg (SRS Appendix D). */
+export const KG_PER_MAUND = '37.3242';
+
 /** DomainModel §5.10, SRS Appendix D. A bag and a vial have the size of the item, so they are not here. */
 const FACTORS: Readonly<Record<StockUnit, Partial<Record<QtyUnit, string>>>> = {
-  KG: { KG: '1', G: '0.001', MAUND: '37.3242', SEER: '0.9331' },
+  KG: { KG: '1', G: '0.001', MAUND: KG_PER_MAUND, SEER: '0.9331' },
   L: { LITRE: '1', ML: '0.001' },
   PIECE: { PIECE: '1', DOZEN: '12', HALI: '4', TRAY: '30' },
   DOSE: { DOSE: '1' },

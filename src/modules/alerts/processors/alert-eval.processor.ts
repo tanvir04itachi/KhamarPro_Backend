@@ -3,6 +3,7 @@ import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { SYSTEM_DB, tenantJobDb, TenantPrismaService } from '../../../infrastructure/prisma';
 import { JobRegistry, OutboxService } from '../../../infrastructure/queue';
 import { type AlertCheck, type AlertJob } from '../../../jobs/queue-names';
+import { LocalDate } from '../../../shared/money';
 import { BatchLedgerService } from '../../batches';
 import { StockService } from '../../inventory';
 import { AlertsRepository } from '../repositories/alerts.repository';
@@ -37,6 +38,8 @@ export class AlertEvalProcessor implements OnModuleInit {
     switch (job.kind) {
       case 'BATCH':
         return this.engine.checkBatch(job.tenantId, job.batchId, 'RECORD');
+      case 'SALE_BLOCKED':
+        return this.engine.checkSale(job.tenantId, job.batchId, LocalDate.parse(job.saleDate));
       case 'STOCK':
         return this.engine.checkStock(job.tenantId, job.farmId, 'RECORD');
       case 'ESCALATE':

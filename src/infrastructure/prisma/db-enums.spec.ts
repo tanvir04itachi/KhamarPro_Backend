@@ -26,6 +26,15 @@ import {
   TenantType as DbTenantType,
   UnitStatus as DbUnitStatus,
   UnitType as DbUnitType,
+  AllocationTarget as DbAllocationTarget,
+  BuyerType as DbBuyerType,
+  DeductionType as DbDeductionType,
+  PaymentDirection as DbPaymentDirection,
+  PaymentMethod as DbPaymentMethod,
+  PaymentParty as DbPaymentParty,
+  PricingUnit as DbPricingUnit,
+  ProductType as DbProductType,
+  SaleChannel as DbSaleChannel,
 } from '@prisma/client';
 import {
   AlertSeverity,
@@ -55,6 +64,15 @@ import {
   TenantType,
   UnitStatus,
   UnitType,
+  AllocationTarget,
+  BuyerType,
+  DeductionType,
+  PaymentDirection,
+  PaymentMethod,
+  PaymentParty,
+  PricingUnit,
+  ProductType,
+  SaleChannel,
 } from '@khamarpro/shared';
 
 import { AUTH_DB_ROLE } from './tenant-prisma.service';
@@ -95,7 +113,16 @@ describe('database enums', () => {
     ['OfficeKind', DbOfficeKind, OfficeKind],
     ['ScheduleItemType', DbScheduleItemType, ScheduleItemType],
     ['TaskStatus', DbTaskStatus, TaskStatus],
-  ])('match the enum %s (B13–B27)', (_name, db, shared) => {
+    ['AllocationTarget', DbAllocationTarget, AllocationTarget],
+    ['BuyerType', DbBuyerType, BuyerType],
+    ['DeductionType', DbDeductionType, DeductionType],
+    ['PaymentDirection', DbPaymentDirection, PaymentDirection],
+    ['PaymentMethod', DbPaymentMethod, PaymentMethod],
+    ['PaymentParty', DbPaymentParty, PaymentParty],
+    ['PricingUnit', DbPricingUnit, PricingUnit],
+    ['ProductType', DbProductType, ProductType],
+    ['SaleChannel', DbSaleChannel, SaleChannel],
+  ])('match the enum %s (B13–B28)', (_name, db, shared) => {
     expect(Object.values(db).sort()).toEqual(Object.values(shared).sort());
   });
 

@@ -23,6 +23,8 @@ describe('alert rules', () => {
     expect(accountant).toEqual(expect.arrayContaining(['MORTALITY_SPIKE', 'LOW_STOCK']));
     expect(accountant).not.toContain('NOTIFIABLE_DISEASE');
     expect(accountant).not.toContain('FCR_DRIFT');
+    expect(accountant).toContain('WITHDRAWAL_CONFLICT');
+    expect(visibleTypes(capabilitiesFor('OWNER', { canViewFinance: true }))).toHaveLength(12);
     expect(visibleTypes(capabilitiesFor('WORKER', { canViewFinance: false }))).toHaveLength(11);
   });
 });

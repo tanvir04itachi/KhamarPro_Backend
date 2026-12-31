@@ -30,6 +30,7 @@ describe('capability matrix (SRS §3.2, SecurityAndAccessControl §3.2)', () => 
       'finance.view_settlement',
       'sale.view',
       'sale.create',
+      'payment.manage',
       'expense.view',
       'supplier.view',
       'user.view',
@@ -72,6 +73,12 @@ describe('capability matrix (SRS §3.2, SecurityAndAccessControl §3.2)', () => 
     expect(caps('CONTRACT_OFFICER').has('finance.view_settlement')).toBe(true);
     expect(caps('OWNER').has('sale.override_withdrawal')).toBe(true);
     expect(caps('MANAGER').has('sale.override_withdrawal')).toBe(false);
+    expect(caps('MANAGER').has('sale.cancel')).toBe(false);
+    expect(caps('ACCOUNTANT').has('sale.cancel')).toBe(true);
+    expect(caps('MANAGER').has('payment.manage')).toBe(false);
+    expect(caps('MANAGER', true).has('payment.manage')).toBe(true);
+    expect(caps('MANAGER', true).has('payment.cancel')).toBe(false);
+    expect(caps('ACCOUNTANT').has('payment.cancel')).toBe(true);
     expect(caps('ACCOUNTANT').has('alert.view')).toBe(true);
     expect(caps('ACCOUNTANT').has('alert.handle')).toBe(false);
     expect(caps('WORKER').has('alert.handle')).toBe(true);

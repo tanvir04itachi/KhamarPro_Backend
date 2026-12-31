@@ -39,6 +39,10 @@ const names = [
   'sale.view',
   'sale.create',
   'sale.override_withdrawal',
+  'sale.cancel',
+  // Reading payments and ledgers needs finance.view.
+  'payment.manage',
+  'payment.cancel',
   'expense.view',
   'expense.manage',
   'expense.delete',
@@ -80,7 +84,7 @@ type Matrix = Readonly<Partial<Record<Role, readonly Capability[]>>>;
 
 const READ_ONLY_FARM: readonly Capability[] = ['farm.view', 'batch.view', 'daily.view', 'alert.view'];
 
-/** Rows of SRS §3.2 per role. MANAGER gets finance.view only with can_view_finance (see below). */
+/** Rows of SRS §3.2 per role. MANAGER gets finance.view and payment.manage only with can_view_finance (see below). */
 const FARM_MATRIX: Matrix = {
   OWNER: names.filter((n) => n !== 'finance.view_settlement'),
   MANAGER: [
@@ -158,6 +162,9 @@ const FARM_MATRIX: Matrix = {
     'health.view',
     'sale.view',
     'sale.create',
+    'sale.cancel',
+    'payment.manage',
+    'payment.cancel',
     'expense.view',
     'expense.manage',
     'expense.delete',
@@ -184,7 +191,7 @@ const FARM_MATRIX: Matrix = {
 };
 
 export interface CapabilityOptions {
-  /** membership.can_view_finance: gives a MANAGER finance.view (SRS §3.2 "if allowed"). */
+  /** membership.can_view_finance: gives a MANAGER finance.view and payment.manage (SRS §3.2 "if allowed"). */
   readonly canViewFinance: boolean;
 }
 
@@ -194,7 +201,7 @@ export interface CapabilityOptions {
  */
 export function capabilitiesFor(role: Role, options: CapabilityOptions): ReadonlySet<Capability> {
   const caps = new Set<Capability>(FARM_MATRIX[role] ?? []);
-  if (role === 'MANAGER' && options.canViewFinance) caps.add('finance.view');
+  if (role === 'MANAGER' && options.canViewFinance) caps.add('finance.view').add('payment.manage');
   return caps;
 }
 

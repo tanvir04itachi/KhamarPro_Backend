@@ -5,6 +5,7 @@ import { dhakaDate, type LocalDate } from '../../../shared/money';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { AlertThresholdsService, countOf, textOf, type Thresholds } from '../../alert-thresholds';
 import { BatchLedgerService, type BatchRow } from '../../batches';
+import { WithdrawalService } from '../../health';
 import { StockService } from '../../inventory';
 import { BATCH_EVALUATORS, type Evaluator, type Signal } from '../domain/evaluators';
 import { dayToCheck } from '../domain/missing-entry';
@@ -26,6 +27,7 @@ export class AlertEngineService {
     private readonly thresholds: AlertThresholdsService,
     private readonly batches: BatchLedgerService,
     private readonly stock: StockService,
+    private readonly withdrawals: WithdrawalService,
     private readonly facts: AlertFactsRepository,
     private readonly alerts: AlertsRepository,
     private readonly raiser: AlertRaiserService,
@@ -57,6 +59,26 @@ export class AlertEngineService {
       const missing = openOf.get('MISSING_ENTRY');
       const day = facts.days.find((d) => d.date.toString() === missing?.occasion);
       if (missing && day) await this.alerts.end(tx, missing.id, 'CLEARED', now);
+      const conflict = openOf.get('WITHDRAWAL_CONFLICT');
+      const blocked = facts.withdrawalBlockedUntil?.isBefore(facts.today) === false;
+      if (conflict && !blocked) await this.alerts.end(tx, conflict.id, 'CLEARED', now);
+    });
+  }
+
+  /** A sale was tried within a withdrawal period (FR-SAL-07). News only when the period became longer. */
+  async checkSale(tenantId: string, batchId: string, saleDate: LocalDate): Promise<void> {
+    await this.withBatch(tenantId, batchId, async (tx, batch, open, thresholds, now) => {
+      const threshold = thresholds.get('WITHDRAWAL_CONFLICT');
+      if (batch.status !== 'ACTIVE' || !threshold) return;
+      const { blockedUntil, products } = await this.withdrawals.on(tx, tenantId, batchId, saleDate);
+      // The treatment may have been cancelled since.
+      if (blockedUntil === null) return;
+      const names = products.filter((p) => p.withdrawalVerified === true).map((p) => p.productName);
+      const own = open.find((a) => a.type === 'WITHDRAWAL_CONFLICT');
+      const subject = { tenantId, farmId: batch.farmId, batchId };
+      const params = { date: saleDate.toString(), blockedUntil, products: [...new Set(names)] };
+      const signal = { occasion: blockedUntil, params };
+      await this.raiser.settle(tx, subject, threshold, signal, own, { now, mayRaise: true, grouped: true });
     });
   }
 

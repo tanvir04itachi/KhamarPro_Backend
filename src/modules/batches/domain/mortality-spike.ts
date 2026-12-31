@@ -1,6 +1,6 @@
 import { mortalitySpike } from '../../../shared/calculations';
 import { type LocalDate, toFixedString } from '../../../shared/money';
-import { populationOn } from './batch-presence';
+import { populationOn, type Removal } from './batch-presence';
 
 /** What died and was culled on a recorded day; days without a record are missing. */
 export interface DayDeaths {
@@ -32,9 +32,10 @@ export function spikeOn(
   days: readonly DayDeaths[],
   day: LocalDate,
   rule: SpikeParams,
+  sold: readonly Removal[] = [],
 ): Spike | null {
   const deathsOn = new Map(days.map((d) => [d.date.toString(), d.mortality]));
-  const removals = days.map((d) => ({ date: d.date, count: d.mortality + d.culls }));
+  const removals = [...sold, ...days.map((d) => ({ date: d.date, count: d.mortality + d.culls }))];
   const alive = populationOn(initialQty, removals, day.addDays(-1));
   const mortality = deathsOn.get(day.toString()) ?? 0;
   const before = Array.from({ length: rule.averageDays ?? 0 }, (_, i) =>

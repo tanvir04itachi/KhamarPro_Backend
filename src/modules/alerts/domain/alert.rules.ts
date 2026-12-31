@@ -16,6 +16,7 @@ const VIEW: Readonly<Partial<Record<AlertType, Capability>>> = {
   LOW_STOCK: 'stock.view',
   EXPIRY: 'stock.view',
   NOTIFIABLE_DISEASE: 'disease.view',
+  WITHDRAWAL_CONFLICT: 'sale.view',
 };
 
 export const visibleTypes = (capabilities: ReadonlySet<Capability>): AlertType[] =>

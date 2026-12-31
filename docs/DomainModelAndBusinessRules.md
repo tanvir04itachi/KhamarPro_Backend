@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.6 (31 Dec 2026) — §6 escalation as built in B27 (1.5 (31 Dec 2026) — §6 how the alerts of B26 are judged; `NOTIFIABLE_DISEASE`, `SAMPLING_DUE` (1.4 (30 Dec 2026) — `SymptomSeverity` and `OfficeKind` as built in B25 (1.3 (30 Dec 2026) — `TaskStatus` and `HealthRoute` as built in B23 (1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026))))))) |
+| Version | 1.7 (31 Dec 2026) — §6 `WITHDRAWAL_CONFLICT` and sold animals in the alerts (B28) (1.6 (31 Dec 2026) — §6 escalation as built in B27 (1.5 (31 Dec 2026) — §6 how the alerts of B26 are judged; `NOTIFIABLE_DISEASE`, `SAMPLING_DUE` (1.4 (30 Dec 2026) — `SymptomSeverity` and `OfficeKind` as built in B25 (1.3 (30 Dec 2026) — `TaskStatus` and `HealthRoute` as built in B23 (1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026)))))))) |
 | Source | SRS v1.0 §1.4, §7, §8 and the consolidated domain requirements |
 | Used by | Backend (source of truth for computed values), Mobile (local recomputation for instant feedback), Web (display only) |
 
@@ -271,7 +271,7 @@ Rules are data: `{ type, speciesCategory, parameter, comparator, value, window, 
 | `NOTIFIABLE_DISEASE` | a disease record that may have to be reported (FR-HLT-17) | CRITICAL |
 | `LOW_STOCK` | feed < 3 days remaining | WARNING |
 | `EXPIRY` | medicine/vaccine expires within 30 days | INFO |
-| `WITHDRAWAL_CONFLICT` | sale attempted within withdrawal | CRITICAL |
+| `WITHDRAWAL_CONFLICT` | sale attempted within withdrawal: refused, or a preflight that finds one (B28). Ends when no approved period runs any more | CRITICAL |
 | `HEAT_STRESS` | forecast/recorded THI ≥ ALERT band; DANGER/EMERGENCY = critical | WARNING / CRITICAL |
 | `POWER_OUTAGE` | outage > 2 h in hot season (poultry) or at night for ponds with aerators | CRITICAL |
 | `EXTREME_WEATHER` | official cyclone/heavy-rain/flood warning for district | CRITICAL |
@@ -282,6 +282,7 @@ Rules are data: `{ type, speciesCategory, parameter, comparator, value, window, 
 Threshold resolution order: **batch override → farm override → tenant override → template default → platform default**. Duplicate open alerts of the same `(type, batchId)` are suppressed within `dedupeWindowHours` (default 24).
 
 **How B26 judges them** (the owner may change these choices):
+- **Sold animals (B28)** no longer count as alive, and what was sold up to the weighing counts as weight produced in `FCR_DRIFT`.
 - **`MORTALITY_SPIKE`:** percentage of the animals alive that morning; the last three days are looked at. The comparison with the average counts only when all three days before were recorded and the average is at least one death a day: otherwise a single death would be an alert. Culled animals do not count. The mark "mass mortality" for fish does not exist in the entries yet, so only the percentage is used.
 - **`FEED_DEVIATION`:** the last day that is over, not today; a day without any feed is not judged.
 - **`FCR_DRIFT`, `WEIGHT_LAG`:** as of the last weighing, with the feed eaten until then.

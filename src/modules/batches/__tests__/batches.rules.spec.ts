@@ -23,6 +23,10 @@ const NONE = {
   feedCost: '0.00',
   healthCost: '0.00',
 };
+const sold = (units: number, weightKg: string) => ({
+  sold: units,
+  sales: { weightKg, revenue: '1000.00', due: '250.00' },
+});
 const START = LocalDate.parse('2026-12-01');
 const input = (over: Partial<KpiInput> = {}): KpiInput => ({
   group: 'POULTRY',
@@ -31,7 +35,6 @@ const input = (over: Partial<KpiInput> = {}): KpiInput => ({
   closed: false,
   initialQty: 1000,
   totals: NONE,
-  soldWeightKg: '0',
   initialAvgWeightKg: null,
   latestAvgWeightKg: null,
   latestSampleDate: null,
@@ -68,12 +71,11 @@ describe('batch KPIs (FR-BAT-08)', () => {
           mortality: 38,
           culls: 2,
           lost: 0,
-          sold: 960,
+          ...sold(960, '1920.000'),
           feedKg: '2880.000',
           feedCost: '0.00',
           healthCost: '0.00',
         },
-        soldWeightKg: '1920.000',
       }),
     );
     expect(kpis).toMatchObject({
@@ -120,6 +122,8 @@ describe('batch KPIs (FR-BAT-08)', () => {
       withdrawalBlockedUntil: null,
       feedCost: '50000.00',
       healthCost: '450.00',
+      revenue: '0.00',
+      salesDue: '0.00',
       costToDate: '91250.00',
     });
   });
@@ -129,7 +133,7 @@ describe('batch KPIs (FR-BAT-08)', () => {
     const unknown = { latestAvgWeightKg: null, fcr: null, epef: null, biomassKg: null };
     expect(computeKpis(input({ totals }))).toMatchObject(unknown);
     // Part sold, the rest never weighed: the sold weight alone would overstate the FCR.
-    expect(computeKpis(input({ totals: { ...totals, sold: 100 }, soldWeightKg: '200' }))).toMatchObject({
+    expect(computeKpis(input({ totals: { ...totals, ...sold(100, '200') } }))).toMatchObject({
       fcr: null,
     });
     expect(computeKpis(input({ template: null }))).toMatchObject({
@@ -145,8 +149,7 @@ describe('batch KPIs (FR-BAT-08)', () => {
       closed: true,
       initialQty: 8000,
       initialAvgWeightKg: '0.005',
-      totals: { ...NONE, mortality: 1200, sold: 6800, feedKg: '4760' },
-      soldWeightKg: '3400',
+      totals: { ...NONE, mortality: 1200, ...sold(6800, '3400'), feedKg: '4760' },
     });
     expect(computeKpis(pond)).toMatchObject({ population: 0, fcr: '1.42', epef: null });
   });
@@ -182,8 +185,7 @@ describe('batch KPIs (FR-BAT-08)', () => {
     const fish = input({
       group: 'FISH',
       closed: true,
-      totals: { ...NONE, sold: 1000, feedKg: '900' },
-      soldWeightKg: '500',
+      totals: { ...NONE, ...sold(1000, '500'), feedKg: '900' },
     });
     expect(computeKpis(fish)).toMatchObject({ fcr: null, epef: null });
   });

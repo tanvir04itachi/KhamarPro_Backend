@@ -7,7 +7,7 @@ import { FEED_DAYS_WINDOW, lateEntry } from '../../../shared/calculations';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { dhakaDate, LocalDate } from '../../../shared/money';
 import { type BatchKpis } from '../domain/batch-kpis';
-import { type BatchPresence, type Removal } from '../domain/batch-presence';
+import { type BatchPresence, type Removal, type SoldAnimals } from '../domain/batch-presence';
 import { assertRecordDate, backdateWindowDays, writtenOn } from '../domain/record-date';
 import { BatchKpiRepository } from '../repositories/batch-kpi.repository';
 import { type BatchRow, BatchesRepository } from '../repositories/batches.repository';
@@ -105,9 +105,14 @@ export class BatchLedgerService {
     }
   }
 
-  /** What the daily records took out of a batch. */
+  /** What the daily records and the sales took out of a batch. */
   removals(tx: TxClient, tenantId: string, batchId: string): Promise<Removal[]> {
     return this.repository.removals(tx, tenantId, batchId);
+  }
+
+  /** The animals sold from a batch, sale by sale. */
+  sold(tx: TxClient, tenantId: string, batchId: string): Promise<SoldAnimals[]> {
+    return this.repository.sold(tx, tenantId, batchId);
   }
 
   /** The batches that stood on a farm on some day between `from` and `to`. */

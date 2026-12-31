@@ -4,6 +4,17 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B28 sales and buyers (31 Dec 2026)
+
+- Record sales with farm, buyer and settlement weight, deductions and money received (FR-SAL-01, -03, -04, -12); sold animals leave the batch, and a closed batch gets its FCR and EPEF from them (AC-01).
+- A sale within an approved withdrawal period is refused unless the owner gives a reason; medicines without approved data need a confirmation (AC-06, AC-24). `POST /batches/{id}/sales/preflight` tells before.
+- Buyers, payments that settle the oldest debts or chosen sales, advances, ledger and aging (FR-SAL-02, FR-SAL-06).
+- Wrong sales and payments are cancelled with a reason and stay visible.
+- Alert `WITHDRAWAL_CONFLICT` (FR-SAL-07). Alerts and power outages no longer count sold animals as alive.
+- Buyers, sales and payments in the offline sync.
+- `@khamarpro/shared` 0.18.0: `saleGross`, `dueAging`, payment enums, capabilities `sale.cancel`, `payment.manage`, `payment.cancel`. The text of `POPULATION_EXCEEDED` fits sales too.
+- Migration `20261231230000_sales`.
+
 ### Fixed — members without any farm (31 Dec 2026)
 
 - A member who was invited without a farm, or lost the last one, saw the batches and alerts of every farm of the tenant, also in the sync of a worker's phone. They now see none.

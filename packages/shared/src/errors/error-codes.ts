@@ -99,8 +99,8 @@ export const ERROR_CATALOGUE = define({
   },
   POPULATION_EXCEEDED: {
     httpStatus: 422,
-    bn: 'মৃত্যুর সংখ্যা বর্তমান জীবিত সংখ্যার চেয়ে বেশি হতে পারে না।',
-    en: 'Mortality cannot exceed the current population.',
+    bn: 'সংখ্যাটি বর্তমান জীবিত সংখ্যার চেয়ে বেশি হতে পারে না।',
+    en: 'The number cannot exceed the current population.',
   },
   UNIT_OCCUPIED: {
     httpStatus: 409,

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { type TxClient } from '../../../infrastructure/prisma';
 import { LocalDate } from '../../../shared/money';
-import { type BatchRow } from '../../batches';
+import { BatchLedgerService, type BatchRow } from '../../batches';
 import { type BatchFacts } from '../domain/batch-facts';
 
 const toColumn = (date: LocalDate): Date => new Date(`${date.toString()}T00:00:00Z`);
@@ -12,6 +12,8 @@ const TASKS_AHEAD_DAYS = 31;
 /** What the evaluators need, read from the tables of the other modules. Only reads. */
 @Injectable()
 export class AlertFactsRepository {
+  constructor(private readonly ledger: BatchLedgerService) {}
+
   async ofBatch(db: TxClient, tenantId: string, batch: BatchRow, today: LocalDate): Promise<BatchFacts> {
     const where = { tenantId, batchId: batch.id };
     const days = await db.dailyRecord.findMany({
@@ -35,6 +37,11 @@ export class AlertFactsRepository {
       orderBy: [{ eventDate: 'desc' }, { id: 'desc' }],
       select: { id: true, eventDate: true },
     });
+    const blocked = await db.healthEvent.aggregate({
+      where: { ...where, cancelledAt: null, withdrawalVerified: true },
+      _max: { withdrawalUntil: true },
+    });
+    const { withdrawalUntil } = blocked._max;
     return {
       today,
       startDate: LocalDate.parse(batch.data.startDate),
@@ -47,6 +54,7 @@ export class AlertFactsRepository {
         date: fromColumn(recordDate),
         feedKg: feedKg.toFixed(3),
       })),
+      sold: await this.ledger.sold(db, tenantId, batch.id),
       sample: sample && {
         id: sample.id,
         date: fromColumn(sample.sampleDate),
@@ -54,6 +62,7 @@ export class AlertFactsRepository {
       },
       tasks: tasks.map((t) => ({ ...t, dueDate: fromColumn(t.dueDate) })),
       suspicion: suspicion && { eventId: suspicion.id, date: fromColumn(suspicion.eventDate) },
+      withdrawalBlockedUntil: withdrawalUntil && fromColumn(withdrawalUntil),
     };
   }
 

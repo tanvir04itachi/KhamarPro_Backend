@@ -26,8 +26,6 @@ export interface KpiInput {
   readonly closed: boolean;
   readonly initialQty: number;
   readonly totals: BatchTotals;
-  /** Settlement weight of all sales. */
-  readonly soldWeightKg: string;
   /** At placement; null when it was not weighed. */
   readonly initialAvgWeightKg: string | null;
   /** From the latest weight sample; null before the first. */
@@ -77,6 +75,9 @@ export interface BatchKpis {
   readonly withdrawalBlockedUntil: string | null;
   readonly feedCost: string;
   readonly healthCost: string;
+  /** Of the sales, after deductions; and what the buyers still owe of it. */
+  readonly revenue: string;
+  readonly salesDue: string;
   /** Placement, feed and medicine; expenses add theirs later. */
   readonly costToDate: string;
 }
@@ -88,6 +89,7 @@ export interface BatchKpis {
  */
 export function computeKpis(input: KpiInput): BatchKpis {
   const { totals, closed, initialQty } = input;
+  const soldWeightKg = totals.sales?.weightKg ?? '0';
   const age = Math.max(0, input.startDate.daysUntil(input.asOf));
   const left = population({
     initialQty,
@@ -99,7 +101,7 @@ export function computeKpis(input: KpiInput): BatchKpis {
   const isFish = input.group === 'FISH';
   const weight = input.latestAvgWeightKg;
   const produced = liveWeightProducedKg({
-    soldSettlementWeightKg: input.soldWeightKg,
+    soldSettlementWeightKg: soldWeightKg,
     isClosed: closed,
     population: left,
     ...(weight === null ? {} : { latestAvgWeightKg: weight }),
@@ -111,7 +113,7 @@ export function computeKpis(input: KpiInput): BatchKpis {
   const fishRatio = (initial: string) =>
     pondFcr({
       totalFeedKg: totals.feedKg,
-      harvestedKg: input.soldWeightKg,
+      harvestedKg: soldWeightKg,
       currentBiomassKg: standing,
       initialBiomassKg: biomassKg(initialQty, initial),
       restockedBiomassKg: 0,
@@ -123,7 +125,7 @@ export function computeKpis(input: KpiInput): BatchKpis {
   const gain = growing && dailyGainG(growing.start, growing.weight, grown);
   const growthRate = growing && isFish ? sgrPctPerDay(growing.start, growing.weight, grown) : null;
   const livability = livabilityPct(initialQty, totals.mortality, totals.culls);
-  const soldAverage = avgWeightFromSaleKg(input.soldWeightKg, totals.sold);
+  const soldAverage = avgWeightFromSaleKg(soldWeightKg, totals.sold);
   const index =
     closed && !isFish && ratio && livability && soldAverage
       ? epef({ livabilityPct: livability, avgWeightKg: soldAverage, ageDays: age, fcr: ratio })
@@ -161,6 +163,8 @@ export function computeKpis(input: KpiInput): BatchKpis {
     feedCost: toFixedString(totals.feedCost, 2),
     withdrawalBlockedUntil: totals.withdrawalBlockedUntil ?? null,
     healthCost: toFixedString(totals.healthCost, 2),
+    revenue: totals.sales?.revenue ?? '0.00',
+    salesDue: totals.sales?.due ?? '0.00',
     costToDate: toFixedString(sum([input.placementCost, totals.feedCost, totals.healthCost]), 2),
   };
 }

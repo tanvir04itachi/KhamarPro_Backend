@@ -3,7 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { type TxClient } from '../../../infrastructure/prisma';
 import { LocalDate } from '../../../shared/money';
 import { AlertThresholdsService, spikeRuleOf } from '../../alert-thresholds';
-import { type BatchRow, spikeOn } from '../../batches';
+import { BatchLedgerService, type BatchRow, spikeOn } from '../../batches';
 import { type AlertRule } from '../../catalog';
 import { DailyRecordsRepository } from '../repositories/daily-records.repository';
 
@@ -13,6 +13,7 @@ export class MortalityWatchService {
   constructor(
     private readonly thresholds: AlertThresholdsService,
     private readonly records: DailyRecordsRepository,
+    private readonly ledger: BatchLedgerService,
   ) {}
 
   /** Read these before opening the transaction. */
@@ -32,6 +33,7 @@ export class MortalityWatchService {
     if (!threshold) return false;
     const days = await this.records.deaths(tx, tenantId, batch.id);
     const rule = spikeRuleOf(threshold);
-    return spikeOn(batch.data.initialQty, days, LocalDate.parse(recordDate), rule) !== null;
+    const sold = await this.ledger.sold(tx, tenantId, batch.id);
+    return spikeOn(batch.data.initialQty, days, LocalDate.parse(recordDate), rule, sold) !== null;
   }
 }

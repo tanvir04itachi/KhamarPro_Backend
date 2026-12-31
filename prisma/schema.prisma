@@ -111,6 +111,11 @@ model Tenant {
   notifications        Notification[]
   notificationPrefs    NotificationPref[]
   smsUsage             SmsUsage[]
+  buyers               Buyer[]
+  sales                Sale[]
+  saleDeductions       SaleDeduction[]
+  payments             Payment[]
+  paymentAllocations   PaymentAllocation[]
 
   @@map("tenant")
 }
@@ -176,6 +181,12 @@ model AppUser {
   alertsSnoozed           Alert[]                  @relation("AlertSnoozedBy")
   alertsResolved          Alert[]                  @relation("AlertResolvedBy")
   alertThresholdsSet      AlertThresholdOverride[]
+  buyersCreated           Buyer[]
+  salesCreated            Sale[]                   @relation("SaleCreator")
+  salesOverridden         Sale[]                   @relation("SaleWithdrawalOverride")
+  salesCancelled          Sale[]                   @relation("SaleCanceller")
+  paymentsCreated         Payment[]                @relation("PaymentCreator")
+  paymentsCancelled       Payment[]                @relation("PaymentCanceller")
   notifications           Notification[]
   notificationPrefs       NotificationPref[]
 
@@ -481,6 +492,8 @@ model Farm {
   stockAdjustments StockAdjustment[]
   balances         StockBalance[]
   alerts           Alert[]
+  sales            Sale[]
+  payments         Payment[]
 
   /// Target of the composite FKs of unit and farm_access, so neither can point into another tenant.
   @@unique([tenantId, id])
@@ -918,6 +931,7 @@ model Batch {
   healthEvents     HealthEvent[]
   scheduleTasks    ScheduleTask[]
   alerts           Alert[]
+  sales            Sale[]
   kpi              BatchKpi?
 
   @@unique([tenantId, id])
@@ -2167,4 +2181,260 @@ model SmsUsage {
 
   @@unique([tenantId, month])
   @@map("sms_usage")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Sales and payments (DatabaseSchema §11, B28).
+// ---------------------------------------------------------------------------------------------------
+
+enum BuyerType {
+  PAIKAR
+  ARATDAR
+  DEALER
+  COMPANY
+  RETAIL
+  OTHER
+
+  @@map("buyer_type")
+}
+
+enum ProductType {
+  LIVE_BIRD
+  LIVE_FISH
+  EGG
+  SPENT_HEN
+  LITTER
+  FEED_BAG
+  OTHER
+
+  @@map("product_type")
+}
+
+enum PricingUnit {
+  PER_KG
+  PER_PIECE
+  PER_DOZEN
+  PER_HUNDRED
+  PER_MAUND
+
+  @@map("pricing_unit")
+}
+
+enum SaleChannel {
+  DIRECT
+  DEALER_BUYBACK
+  ARATDAR
+  CONTRACT
+
+  @@map("sale_channel")
+}
+
+enum DeductionType {
+  SHRINKAGE
+  COMMISSION
+  TOLL
+  TRANSPORT
+  OTHER
+
+  @@map("deduction_type")
+}
+
+enum PaymentParty {
+  BUYER
+  SUPPLIER
+  DEALER
+  WORKER
+
+  @@map("payment_party")
+}
+
+enum PaymentDirection {
+  IN
+  OUT
+
+  @@map("payment_direction")
+}
+
+enum AllocationTarget {
+  OPENING
+  SALE
+  PURCHASE
+  EXPENSE
+  DEALER_ENTRY
+
+  @@map("allocation_target")
+}
+
+/// Who buys from the farms of the tenant (FR-SAL-02).
+model Buyer {
+  id             String    @id @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  type           BuyerType
+  name           String
+  /// E.164 (CHECK in the migration).
+  mobile         String?   @db.VarChar(16)
+  address        String?
+  /// Owed by the buyer before the first sale recorded here.
+  openingBalance Decimal   @default(0) @map("opening_balance") @db.Decimal(15, 2)
+  version        Int       @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq        BigInt    @default(0) @map("sync_seq")
+  /// { column: version of its last change }, set by the track_fields trigger (SyncProtocol §6.1).
+  fieldVersions  Json      @default("{}") @map("field_versions")
+  createdBy      String    @map("created_by") @db.Uuid
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  creator  AppUser   @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  sales    Sale[]
+  payments Payment[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, syncSeq])
+  @@index([tenantId, createdAt, id])
+  @@map("buyer")
+}
+
+/// What a batch was sold for. Only `paid`, `due` and the cancellation change (trigger); a wrong sale is
+/// cancelled and written again.
+model Sale {
+  id                            String      @id @db.Uuid
+  tenantId                      String      @map("tenant_id") @db.Uuid
+  farmId                        String      @map("farm_id") @db.Uuid
+  batchId                       String      @map("batch_id") @db.Uuid
+  buyerId                       String      @map("buyer_id") @db.Uuid
+  saleDate                      DateTime    @map("sale_date") @db.Date
+  productType                   ProductType @map("product_type")
+  isFinal                       Boolean     @map("is_final")
+  /// Animals or pieces.
+  qtyUnits                      Int?        @map("qty_units")
+  farmWeightKg                  Decimal?    @map("farm_weight_kg") @db.Decimal(12, 3)
+  buyerWeightKg                 Decimal?    @map("buyer_weight_kg") @db.Decimal(12, 3)
+  /// The weight both agreed on (FR-SAL-12).
+  settlementWeightKg            Decimal?    @map("settlement_weight_kg") @db.Decimal(12, 3)
+  pricingUnit                   PricingUnit @map("pricing_unit")
+  unitPrice                     Decimal     @map("unit_price") @db.Decimal(15, 2)
+  grossAmount                   Decimal     @map("gross_amount") @db.Decimal(15, 2)
+  deductionTotal                Decimal     @map("deduction_total") @db.Decimal(15, 2)
+  netAmount                     Decimal     @map("net_amount") @db.Decimal(15, 2)
+  /// The sum of its allocations.
+  paid                          Decimal     @db.Decimal(15, 2)
+  due                           Decimal     @db.Decimal(15, 2)
+  channel                       SaleChannel
+  vehicleNo                     String?     @map("vehicle_no")
+  /// Sold although an approved withdrawal period was running (BR-04): why, by whom, and its last day.
+  withdrawalOverrideReason      String?     @map("withdrawal_override_reason")
+  withdrawalOverrideBy          String?     @map("withdrawal_override_by") @db.Uuid
+  withdrawalBlockedUntil        DateTime?   @map("withdrawal_blocked_until") @db.Date
+  /// The seller confirmed to have asked a vet about medicines without approved data (AC-24).
+  withdrawalUnverifiedConfirmed Boolean     @map("withdrawal_unverified_confirmed")
+  cancelledAt                   DateTime?   @map("cancelled_at") @db.Timestamptz
+  cancelledBy                   String?     @map("cancelled_by") @db.Uuid
+  cancelReason                  String?     @map("cancel_reason")
+  clientCreatedAt               DateTime?   @map("client_created_at") @db.Timestamptz
+  version                       Int         @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq                       BigInt      @default(0) @map("sync_seq")
+  createdBy                     String      @map("created_by") @db.Uuid
+  createdAt                     DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                     DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant      Tenant              @relation(fields: [tenantId], references: [id])
+  farm        Farm                @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+  batch       Batch               @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  buyer       Buyer               @relation(fields: [tenantId, buyerId], references: [tenantId, id], onDelete: Restrict)
+  creator     AppUser             @relation("SaleCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  overrider   AppUser?            @relation("SaleWithdrawalOverride", fields: [withdrawalOverrideBy], references: [id], onDelete: Restrict)
+  canceller   AppUser?            @relation("SaleCanceller", fields: [cancelledBy], references: [id], onDelete: Restrict)
+  deductions  SaleDeduction[]
+  allocations PaymentAllocation[]
+  payments    Payment[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, syncSeq])
+  @@index([tenantId, saleDate, id])
+  @@index([tenantId, batchId, saleDate])
+  @@index([tenantId, buyerId, saleDate])
+  @@map("sale")
+}
+
+/// What the buyer or the market took off (FR-SAL-03). Append-only (trigger).
+model SaleDeduction {
+  id       String        @id @db.Uuid
+  tenantId String        @map("tenant_id") @db.Uuid
+  saleId   String        @map("sale_id") @db.Uuid
+  lineNo   Int           @map("line_no")
+  type     DeductionType
+  amount   Decimal       @db.Decimal(15, 2)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  sale   Sale   @relation(fields: [tenantId, saleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, saleId, lineNo])
+  @@map("sale_deduction")
+}
+
+/// Money that changed hands (FR-SAL-06, FR-FIN-08). Only `unallocated` and the cancellation change (trigger).
+model Payment {
+  id           String           @id @db.Uuid
+  tenantId     String           @map("tenant_id") @db.Uuid
+  /// The farm whose cash it is.
+  farmId       String           @map("farm_id") @db.Uuid
+  partyType    PaymentParty     @map("party_type")
+  buyerId      String?          @map("buyer_id") @db.Uuid
+  direction    PaymentDirection
+  amount       Decimal          @db.Decimal(15, 2)
+  /// The part that settles nothing yet: an advance.
+  unallocated  Decimal          @db.Decimal(15, 2)
+  method       PaymentMethod
+  reference    String?
+  paidOn       DateTime         @map("paid_on") @db.Date
+  /// Received together with this sale.
+  saleId       String?          @map("sale_id") @db.Uuid
+  cancelledAt  DateTime?        @map("cancelled_at") @db.Timestamptz
+  cancelledBy  String?          @map("cancelled_by") @db.Uuid
+  cancelReason String?          @map("cancel_reason")
+  version      Int              @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq      BigInt           @default(0) @map("sync_seq")
+  createdBy    String           @map("created_by") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant      Tenant              @relation(fields: [tenantId], references: [id])
+  farm        Farm                @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+  buyer       Buyer?              @relation(fields: [tenantId, buyerId], references: [tenantId, id], onDelete: Restrict)
+  sale        Sale?               @relation(fields: [tenantId, saleId], references: [tenantId, id], onDelete: Restrict)
+  creator     AppUser             @relation("PaymentCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  canceller   AppUser?            @relation("PaymentCanceller", fields: [cancelledBy], references: [id], onDelete: Restrict)
+  allocations PaymentAllocation[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, saleId])
+  @@index([tenantId, syncSeq])
+  @@index([tenantId, paidOn, id])
+  @@index([tenantId, buyerId, paidOn])
+  @@map("payment")
+}
+
+/// Which debt a payment settles. Append-only (trigger): what is taken back is a row with a minus.
+model PaymentAllocation {
+  id         String           @id @db.Uuid
+  tenantId   String           @map("tenant_id") @db.Uuid
+  paymentId  String           @map("payment_id") @db.Uuid
+  targetType AllocationTarget @map("target_type")
+  saleId     String?          @map("sale_id") @db.Uuid
+  amount     Decimal          @db.Decimal(15, 2)
+  createdAt  DateTime         @map("created_at") @db.Timestamptz
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  payment Payment @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict)
+  sale    Sale?   @relation(fields: [tenantId, saleId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, paymentId])
+  @@index([tenantId, saleId])
+  @@map("payment_allocation")
 }
