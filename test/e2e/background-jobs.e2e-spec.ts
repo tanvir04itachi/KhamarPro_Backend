@@ -116,8 +116,14 @@ describe('Background jobs (B22) over HTTP', () => {
     it('takes the due slots once', async () => {
       const tick = () => world.post('/internal/cron/tick').set('X-Cron-Secret', SECRET).expect(200);
       // NOW is 01:00 in Dhaka on the 28th, so the latest 03:30 was on the 27th.
-      const slot = '2026-12-26T21:30:00.000Z';
-      expect((await tick()).body.data).toEqual({ taken: [{ job: 'cleanup', slot, status: 'ENQUEUED' }] });
+      expect((await tick()).body.data).toEqual({
+        taken: [
+          { job: 'cleanup', slot: '2026-12-26T21:30:00.000Z', status: 'ENQUEUED' },
+          { job: 'alerts-batches', slot: '2026-12-27T01:00:00.000Z', status: 'ENQUEUED' },
+          { job: 'alerts-stock', slot: '2026-12-27T02:00:00.000Z', status: 'ENQUEUED' },
+          { job: 'alerts-missing-entry', slot: NOW.replace('Z', '.000Z'), status: 'ENQUEUED' },
+        ],
+      });
       expect((await tick()).body.data).toEqual({ taken: [] });
       expect(await world.admin.jobOutbox.count({ where: { queue: 'cleanup' } })).toBe(1);
     });

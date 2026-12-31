@@ -376,7 +376,12 @@ describe('Background jobs (B22)', () => {
   });
 
   describe('cron', () => {
-    const CLEANUP: CronDefinition = { job: 'cleanup', cron: '30 3 * * *', queue: 'cleanup' };
+    const CLEANUP: CronDefinition = {
+      job: 'cleanup',
+      cron: '30 3 * * *',
+      queue: 'cleanup',
+      payload: () => ({}),
+    };
     /** 03:31 in Dhaka on the 30th. */
     const NIGHT = '2026-12-29T21:31:00Z';
     const runner = (clock: FixedClock, definitions: CronDefinition[] = [CLEANUP]): CronRunner =>
