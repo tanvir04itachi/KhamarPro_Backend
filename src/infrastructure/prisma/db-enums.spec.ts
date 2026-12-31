@@ -10,6 +10,8 @@ import {
   FundingType as DbFundingType,
   HealthEventType as DbHealthEventType,
   HealthRoute as DbHealthRoute,
+  NotificationChannel as DbNotificationChannel,
+  NotificationStatus as DbNotificationStatus,
   OfficeKind as DbOfficeKind,
   SymptomSeverity as DbSymptomSeverity,
   ItemCategory as DbItemCategory,
@@ -42,6 +44,8 @@ import {
   ItemCategory,
   MediaPurpose,
   MediaStatus,
+  NotificationChannel,
+  NotificationStatus,
   Role,
   ScheduleItemType,
   SpeciesCategory,
@@ -86,10 +90,12 @@ describe('database enums', () => {
     ['HealthEventType', DbHealthEventType, HealthEventType],
     ['HealthRoute', DbHealthRoute, HealthRoute],
     ['SymptomSeverity', DbSymptomSeverity, SymptomSeverity],
+    ['NotificationChannel', DbNotificationChannel, NotificationChannel],
+    ['NotificationStatus', DbNotificationStatus, NotificationStatus],
     ['OfficeKind', DbOfficeKind, OfficeKind],
     ['ScheduleItemType', DbScheduleItemType, ScheduleItemType],
     ['TaskStatus', DbTaskStatus, TaskStatus],
-  ])('match the enum %s (B13–B17)', (_name, db, shared) => {
+  ])('match the enum %s (B13–B27)', (_name, db, shared) => {
     expect(Object.values(db).sort()).toEqual(Object.values(shared).sort());
   });
 

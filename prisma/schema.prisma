@@ -108,6 +108,9 @@ model Tenant {
   revoked              RevocationMarker[]       @relation("RevocationGrantor")
   alerts               Alert[]
   alertThresholds      AlertThresholdOverride[]
+  notifications        Notification[]
+  notificationPrefs    NotificationPref[]
+  smsUsage             SmsUsage[]
 
   @@map("tenant")
 }
@@ -173,6 +176,8 @@ model AppUser {
   alertsSnoozed           Alert[]                  @relation("AlertSnoozedBy")
   alertsResolved          Alert[]                  @relation("AlertResolvedBy")
   alertThresholdsSet      AlertThresholdOverride[]
+  notifications           Notification[]
+  notificationPrefs       NotificationPref[]
 
   @@map("app_user")
 }
@@ -343,7 +348,8 @@ model Device {
   /// ANDROID, WEB (CHECK in the migration).
   platform   String?   @db.VarChar(16)
   appVersion String?   @map("app_version") @db.VarChar(32)
-  pushToken  String?   @map("push_token")
+  /// Of Firebase. It names one install, so no other device keeps it.
+  pushToken  String?   @unique @map("push_token")
   lastSeenAt DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz
   revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
@@ -2025,19 +2031,23 @@ model Alert {
   resolvedAt           DateTime?        @map("resolved_at") @db.Timestamptz
   resolvedDeviceId     String?          @map("resolved_device_id") @db.Uuid
   resolutionNote       String?          @map("resolution_note")
+  /// When owners and managers were told that nobody had reacted (FR-ALT-05).
+  escalatedAt          DateTime?        @map("escalated_at") @db.Timestamptz
   version              Int              @default(1)
   /// Set by the sync_bump trigger.
   syncSeq              BigInt           @default(0) @map("sync_seq")
   createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  tenant       Tenant   @relation(fields: [tenantId], references: [id])
-  farm         Farm     @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
-  batch        Batch?   @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
-  acknowledger AppUser? @relation("AlertAcknowledgedBy", fields: [acknowledgedBy], references: [id], onDelete: Restrict)
-  snoozer      AppUser? @relation("AlertSnoozedBy", fields: [snoozedBy], references: [id], onDelete: Restrict)
-  resolver     AppUser? @relation("AlertResolvedBy", fields: [resolvedBy], references: [id], onDelete: Restrict)
+  tenant        Tenant         @relation(fields: [tenantId], references: [id])
+  farm          Farm           @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+  batch         Batch?         @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  acknowledger  AppUser?       @relation("AlertAcknowledgedBy", fields: [acknowledgedBy], references: [id], onDelete: Restrict)
+  snoozer       AppUser?       @relation("AlertSnoozedBy", fields: [snoozedBy], references: [id], onDelete: Restrict)
+  resolver      AppUser?       @relation("AlertResolvedBy", fields: [resolvedBy], references: [id], onDelete: Restrict)
+  notifications Notification[]
 
+  @@unique([tenantId, id])
   @@index([tenantId, createdAt, id])
   @@index([tenantId, dedupeKey, createdAt])
   @@index([tenantId, batchId])
@@ -2065,4 +2075,96 @@ model AlertThresholdOverride {
 
   @@unique([tenantId, scopeId, type])
   @@map("alert_threshold_override")
+}
+
+enum NotificationChannel {
+  PUSH
+  SMS
+  IN_APP
+
+  @@map("notification_channel")
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+  SKIPPED
+
+  @@map("notification_status")
+}
+
+/// One message to one person over one channel (B27).
+model Notification {
+  id          String              @id @db.Uuid
+  tenantId    String              @map("tenant_id") @db.Uuid
+  userId      String              @map("user_id") @db.Uuid
+  alertId     String              @map("alert_id") @db.Uuid
+  /// RAISED, ESCALATED (CHECK in the migration).
+  reason      String              @db.VarChar(16)
+  channel     NotificationChannel
+  status      NotificationStatus  @default(QUEUED)
+  /// { farm, unit, batch, figures } when it was made; the text is written when it is sent or read.
+  params      Json
+  /// How often sending has failed.
+  attempts    Int                 @default(0)
+  /// SMS: how many parts it takes from the quota.
+  segments    Int?
+  providerId  String?             @map("provider_id")
+  /// A code, never a text of the provider.
+  error       String?             @db.VarChar(64)
+  sentAt      DateTime?           @map("sent_at") @db.Timestamptz
+  deliveredAt DateTime?           @map("delivered_at") @db.Timestamptz
+  /// IN_APP only.
+  readAt      DateTime?           @map("read_at") @db.Timestamptz
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime            @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id])
+  user   AppUser @relation(fields: [userId], references: [id], onDelete: Restrict)
+  alert  Alert   @relation(fields: [tenantId, alertId], references: [tenantId, id], onDelete: Restrict)
+
+  /// Making the notifications of an alert twice changes nothing.
+  @@unique([tenantId, alertId, reason, userId, channel])
+  @@index([tenantId, userId, channel, createdAt, id])
+  @@index([createdAt])
+  @@map("notification")
+}
+
+/// What a person wants to get from a tenant (FR-NOT-02). No row: everything. Quiet hours are in app_user.prefs.
+model NotificationPref {
+  id        String   @id @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  push      Boolean  @default(true)
+  sms       Boolean  @default(true)
+  /// { <alert type>: { push, sms } }, only types that differ.
+  types     Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id])
+  user   AppUser @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, userId])
+  @@map("notification_pref")
+}
+
+/// SMS parts a tenant used in a month (FR-NOT-03).
+model SmsUsage {
+  id           String   @id @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  /// YYYY-MM in Dhaka.
+  month        String   @db.Char(7)
+  segmentsSent Int      @default(0) @map("segments_sent")
+  /// NULL: no limit. Plans set it (B37).
+  quota        Int?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@unique([tenantId, month])
+  @@map("sms_usage")
 }
