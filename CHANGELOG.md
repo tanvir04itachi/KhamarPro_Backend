@@ -4,6 +4,15 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B26 alert engine (31 Dec 2026)
+
+- Alerts for too many deaths, feed off target, FCR drift, low weight, a missing daily entry, vaccinations due and overdue, a weighing due, a possible notifiable disease, low feed stock and lots that expire soon (FR-ALT-01). They come about 2 s after a change or from the morning and hourly checks, and end by themselves.
+- Inbox: acknowledge, snooze, resolve with a note, tick a checklist; online and offline (FR-ALT-04, FR-ALT-12).
+- Thresholds per tenant, farm and batch, over those of the template and the platform (FR-ALT-02, FR-ALT-13). The stock screen follows them.
+- Warning `MORTALITY_HIGH` in the answer to a daily entry.
+- `@khamarpro/shared` 0.16.0: `mortalitySpike`, alert capabilities, sync entity `alert`, alert types `SAMPLING_DUE` and `NOTIFIABLE_DISEASE`.
+- Migration `20261231200000_alerts`: `alert`, `alert_threshold_override`, checklists and advice of the rules.
+
 ### Added — B25 diseases and symptoms (30 Dec 2026)
 
 - Health records of the type `DISEASE`: symptoms from the catalog, severity, photos or short videos and a note (FR-HLT-09); online and offline. Vets can record them too; accountants do not see them.

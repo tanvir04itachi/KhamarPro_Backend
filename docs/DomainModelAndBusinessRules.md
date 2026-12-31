@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.4 (30 Dec 2026) — `SymptomSeverity` and `OfficeKind` as built in B25 (1.3 (30 Dec 2026) — `TaskStatus` and `HealthRoute` as built in B23 (1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026))))) |
+| Version | 1.5 (31 Dec 2026) — §6 how the alerts of B26 are judged; `NOTIFIABLE_DISEASE`, `SAMPLING_DUE` (1.4 (30 Dec 2026) — `SymptomSeverity` and `OfficeKind` as built in B25 (1.3 (30 Dec 2026) — `TaskStatus` and `HealthRoute` as built in B23 (1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026)))))) |
 | Source | SRS v1.0 §1.4, §7, §8 and the consolidated domain requirements |
 | Used by | Backend (source of truth for computed values), Mobile (local recomputation for instant feedback), Web (display only) |
 
@@ -267,6 +267,8 @@ Rules are data: `{ type, speciesCategory, parameter, comparator, value, window, 
 | `MISSING_ENTRY` | no daily record by cutoff (default 20:00 Asia/Dhaka) | WARNING |
 | `VACCINATION_DUE` | due within 2 days and on due date | INFO |
 | `VACCINATION_OVERDUE` | 1 day after due, not done | WARNING → escalate |
+| `SAMPLING_DUE` | the day of a weighing in the schedule, until somebody has weighed | INFO |
+| `NOTIFIABLE_DISEASE` | a disease record that may have to be reported (FR-HLT-17) | CRITICAL |
 | `LOW_STOCK` | feed < 3 days remaining | WARNING |
 | `EXPIRY` | medicine/vaccine expires within 30 days | INFO |
 | `WITHDRAWAL_CONFLICT` | sale attempted within withdrawal | CRITICAL |
@@ -278,6 +280,15 @@ Rules are data: `{ type, speciesCategory, parameter, comparator, value, window, 
 | `LEASE_RENEWAL` / `REGISTRATION_RENEWAL` | within 30 days | INFO |
 
 Threshold resolution order: **batch override → farm override → tenant override → template default → platform default**. Duplicate open alerts of the same `(type, batchId)` are suppressed within `dedupeWindowHours` (default 24).
+
+**How B26 judges them** (the owner may change these choices):
+- **`MORTALITY_SPIKE`:** percentage of the animals alive that morning; the last three days are looked at. The comparison with the average counts only when all three days before were recorded and the average is at least one death a day: otherwise a single death would be an alert. Culled animals do not count. The mark "mass mortality" for fish does not exist in the entries yet, so only the percentage is used.
+- **`FEED_DEVIATION`:** the last day that is over, not today; a day without any feed is not judged.
+- **`FCR_DRIFT`, `WEIGHT_LAG`:** as of the last weighing, with the feed eaten until then.
+- **`MISSING_ENTRY`:** looked at every full hour after the cutoff; not on the day of the placement.
+- **`VACCINATION_DUE`:** new two days before, the day before and on the day.
+- **`NOTIFIABLE_DISEASE`:** not for a record that is older than 14 days when it is first seen. It stays when the batch is closed.
+- **One alert at a time** of a type for a batch or farm. News within the window joins an alert nobody has seen; else the old one is replaced. It ends by itself when it is no longer so, and with the batch. What a person has resolved is not raised again for the same day or task; low stock comes again after the window.
 
 Critical alerts ignore quiet hours and escalate to OWNER/MANAGER if unacknowledged after 2 h (FR-ALT-05).
 
