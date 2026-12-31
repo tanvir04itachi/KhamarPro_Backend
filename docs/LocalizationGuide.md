@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.1 (31 Dec 2026) — §8 where the texts are, and the texts B27 added (1.0 (12 Dec 2026)) |
+| Version | 1.2 (31 Dec 2026) — §8 the text for a sale within a withdrawal period (B28) (1.1 (31 Dec 2026) — §8 where the texts are, and the texts B27 added (1.0 (12 Dec 2026))) |
 | Source | SRS UI-01, FR-TEN-07, NFR-USB-02, NFR-USB-07, §6.8, Appendix D/E/F; Wireframe X-03, X-04, X-08 |
 | Applies to | Mobile, Web, Backend (SMS, PDFs, error messages) |
 
@@ -172,6 +172,7 @@ Minimum body size: 16 sp mobile; large-font mode scales by 1.3 (X-09).
 | Low weight (B27) | `{unit}: গড় ওজন লক্ষ্যের চেয়ে {pct}% কম। অ্যাপে দেখুন।` |
 | Weighing due (B27) | `{batch}: ওজন মাপার দিন {date}। মেপে অ্যাপে লিখুন।` |
 | Notifiable disease (B27) | `সতর্ক! {unit}: গুরুতর রোগের সন্দেহ। এখনই ডাক্তার ডাকুন।` |
+| Sale within a withdrawal period (B28) | `সতর্ক! {unit}: ওষুধ বিরতি {date} পর্যন্ত। এর আগে বিক্রি করবেন না।` |
 | Stock expiring (B27) | `{farm}: {count}টি পণ্যের মেয়াদ শেষের পথে। মজুদ দেখুন।` |
 | Nobody reacted (B27) | `সতর্ক! {farm} {unit}: {title}। কেউ সাড়া দেয়নি। এখনই অ্যাপ দেখুন।` |
 | Heat alert | `গরম সতর্কতা {date}: ঝুঁকি {band}। পানি, ফ্যান, জেনারেটর প্রস্তুত রাখুন।` |
