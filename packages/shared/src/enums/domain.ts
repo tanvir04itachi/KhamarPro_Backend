@@ -305,6 +305,8 @@ export const AlertType = values(
   'DEALER_CREDIT_DUE',
   'LEASE_RENEWAL',
   'REGISTRATION_RENEWAL',
+  'SAMPLING_DUE',
+  'NOTIFIABLE_DISEASE',
 );
 export type AlertType = EnumValue<typeof AlertType>;
 

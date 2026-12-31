@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { AlertThresholdsModule } from '../alert-thresholds';
 import { BatchesModule } from '../batches';
 import { CatalogModule } from '../catalog';
 import { FarmsModule } from '../farms';
@@ -21,7 +22,7 @@ import { InventorySyncHandler } from './sync/inventory.sync-handler';
 
 /** Items, purchases and stock (B20), consumption, costing and adjustments (B21; DetailedFolderArchitecture: inventory/). */
 @Module({
-  imports: [BatchesModule, CatalogModule, FarmsModule, SuppliersModule, SyncModule],
+  imports: [AlertThresholdsModule, BatchesModule, CatalogModule, FarmsModule, SuppliersModule, SyncModule],
   controllers: [InventoryController],
   providers: [
     AdjustmentsRepository,
@@ -37,6 +38,6 @@ import { InventorySyncHandler } from './sync/inventory.sync-handler';
     StockService,
     InventorySyncHandler,
   ],
-  exports: [FeedStockService, MedicineStockService],
+  exports: [FeedStockService, MedicineStockService, StockService],
 })
 export class InventoryModule {}

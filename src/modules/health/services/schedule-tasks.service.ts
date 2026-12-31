@@ -175,7 +175,9 @@ export class ScheduleTasksService {
       const { batchId } = await this.visible(tx, ctx, tenantId, taskId);
       const batch = await this.ledger.lock(tx, tenantId, batchId);
       const task = await this.visible(tx, ctx, tenantId, taskId);
-      return taskDetailView(await act(tx, tenantId, batch, task, now), dhakaDate(now));
+      const changed = await act(tx, tenantId, batch, task, now);
+      await this.ledger.requestAlerts(tx, tenantId, batchId);
+      return taskDetailView(changed, dhakaDate(now));
     });
   }
 

@@ -170,6 +170,9 @@ export {
   DEFAULT_BACKDATE_WINDOW_DAYS,
   feedLineKg,
   lateEntry,
+  mortalitySpike,
+  type MortalitySpike,
+  type MortalitySpikeRule,
   type FeedUnit,
 } from './calculations';
 export {

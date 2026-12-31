@@ -61,6 +61,7 @@ export {
   DEFAULT_BACKDATE_WINDOW_DAYS,
   feedLineKg,
   lateEntry,
+  mortalitySpike,
   type FeedUnit,
   type PopulationInput,
   type CostLine,

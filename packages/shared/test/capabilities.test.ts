@@ -72,6 +72,12 @@ describe('capability matrix (SRS §3.2, SecurityAndAccessControl §3.2)', () => 
     expect(caps('CONTRACT_OFFICER').has('finance.view_settlement')).toBe(true);
     expect(caps('OWNER').has('sale.override_withdrawal')).toBe(true);
     expect(caps('MANAGER').has('sale.override_withdrawal')).toBe(false);
+    expect(caps('ACCOUNTANT').has('alert.view')).toBe(true);
+    expect(caps('ACCOUNTANT').has('alert.handle')).toBe(false);
+    expect(caps('WORKER').has('alert.handle')).toBe(true);
+    expect(caps('WORKER').has('alert.resolve')).toBe(false);
+    expect(caps('MANAGER').has('alert_threshold.view')).toBe(true);
+    expect(caps('MANAGER').has('alert_threshold.manage')).toBe(false);
   });
 
   it('lets every role that may write a resource also read it', () => {
@@ -88,6 +94,8 @@ describe('capability matrix (SRS §3.2, SecurityAndAccessControl §3.2)', () => 
       expense: 'expense.view',
       supplier: 'supplier.view',
       billing: 'billing.view',
+      alert: 'alert.view',
+      alert_threshold: 'alert_threshold.view',
     };
     for (const role of Object.values(Role)) {
       const held = caps(role, true);

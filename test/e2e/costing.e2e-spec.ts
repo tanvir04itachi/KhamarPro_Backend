@@ -203,6 +203,40 @@ describe('Consumption, costing and adjustments (B21) over HTTP and sync', () => 
       expect(await financeOf(batchId)).toMatchObject({ feedCost: '0.00' });
     });
 
+    it('a bill that settles feed of a batch does not deadlock with an entry of that batch', async () => {
+      const farmId = await newFarm();
+      const { id: batchId } = await world.batch(owner, farmId);
+      const [late, other] = [await newItem(), await newItem()];
+      await recorded(eat(batchId, late, '10', { ...OVERRIDE, recordDate: '2026-12-27' }));
+      await buy(farmId, other, '100', '50');
+      const waiting = async (count: number): Promise<void> => {
+        for (let i = 0; i < 200; i += 1) {
+          const [row] = await world.admin.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+          if (row?.n === count) return;
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        throw new Error('not waiting');
+      };
+      // Both wait for the figures of the batch, the bill first.
+      const sent = await world.admin.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT 1 FROM batch_kpi WHERE batch_id = ${batchId}::uuid FOR UPDATE`;
+          const bill = buy(farmId, late, '100', '60');
+          bill.catch(() => undefined);
+          await waiting(1);
+          const entry = recorded(eat(batchId, other, '20'));
+          entry.catch(() => undefined);
+          await waiting(2);
+          return [bill, entry];
+        },
+        { timeout: 20_000 },
+      );
+      await Promise.all(sent);
+      await assertBooksBalance(farmId);
+    });
+
     it('counts everything when purchases, entries and corrections come at the same time', async () => {
       const { farmId, itemId, batchId } = await stocked();
       const batches = [batchId, (await world.batch(owner, farmId)).id, (await world.batch(owner, farmId)).id];

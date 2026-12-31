@@ -1,10 +1,14 @@
 import { Injectable } from '@nestjs/common';
 
 import { type TxClient } from '../../../infrastructure/prisma';
+import { OutboxService } from '../../../infrastructure/queue';
 import { BatchLedgerService } from '../../batches';
 import { costingMethodOf, type StockAccount } from '../domain/costing';
 import { ItemsRepository } from '../repositories/items.repository';
 import { StockRepository } from '../repositories/stock.repository';
+
+/** Changes within this time make one check. */
+const ALERT_DELAY_MS = 2_000;
 
 /**
  * Every change of the stock goes through here: the items keep their units, the balances are locked, and the
@@ -16,6 +20,7 @@ export class StockAccountsService {
     private readonly stock: StockRepository,
     private readonly items: ItemsRepository,
     private readonly batches: BatchLedgerService,
+    private readonly outbox: OutboxService,
   ) {}
 
   async change(
@@ -42,5 +47,15 @@ export class StockAccountsService {
       for (const id of account.settledBatches) settled.add(id);
     }
     await this.batches.costsChanged(tx, tenantId, [...settled]);
+    // Low or enough again: the alerts look at it after the transaction. The row of the job is a lock until
+    // then, so it is named by an item that is locked already: one row for the whole farm would deadlock.
+    const [firstItem] = [...accounts.keys()].sort();
+    if (firstItem === undefined) return;
+    await this.outbox.enqueue(
+      tx,
+      'alert-eval',
+      { kind: 'STOCK', tenantId, farmId },
+      { jobId: `alert:stock:${farmId}:${firstItem}`, delayMs: ALERT_DELAY_MS },
+    );
   }
 }

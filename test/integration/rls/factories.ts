@@ -363,6 +363,29 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
       created_by: userId,
     };
   },
+  alert: async (ctx) => {
+    const batchId = await newBatch(ctx);
+    return {
+      id: uuid7(),
+      farm_id: await newFarm(ctx),
+      batch_id: batchId,
+      type: 'MORTALITY_SPIKE',
+      severity: 'CRITICAL',
+      dedupe_key: `MORTALITY_SPIKE:${batchId}`,
+      occasion: '2026-12-11',
+      params: { pct: '1.26' },
+      threshold: { level: 'PLATFORM', params: { dailyPctAbove: '0.5' } },
+      first_seen_at: '2026-12-11T10:00:00Z',
+    };
+  },
+  alert_threshold_override: async (ctx) => ({
+    id: uuid7(),
+    scope: 'FARM',
+    scope_id: await newFarm(ctx),
+    type: 'LOW_STOCK',
+    params: { feedDaysBelow: '5' },
+    updated_by: await newUser(ctx),
+  }),
   media: mediaRow,
   media_upload: async (ctx) => ({
     id: uuid7(),

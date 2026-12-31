@@ -174,6 +174,7 @@ export class HealthEventsService {
           await this.plan.extend(tx, tenantId, batch, now);
         }
         if (goods || withdrawal.withdrawalVerified) await this.ledger.settle(tx, tenantId, batch);
+        await this.ledger.requestAlerts(tx, tenantId, batchId);
         return this.view(tx, tenantId, id);
       }),
     );
@@ -202,6 +203,7 @@ export class HealthEventsService {
         cancelReason: reason,
       });
       if (itemId || withdrawalVerified) await this.ledger.settle(tx, tenantId, batch);
+      await this.ledger.requestAlerts(tx, tenantId, batchId);
       return this.view(tx, tenantId, eventId);
     });
   }

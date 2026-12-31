@@ -1,0 +1,30 @@
+import { Module } from '@nestjs/common';
+
+import { AlertThresholdsModule } from '../alert-thresholds';
+import { BatchesModule } from '../batches';
+import { InventoryModule } from '../inventory';
+import { SyncModule } from '../sync';
+import { AlertsController } from './controllers/alerts.controller';
+import { AlertEvalProcessor } from './processors/alert-eval.processor';
+import { AlertFactsRepository } from './repositories/alert-facts.repository';
+import { AlertsRepository } from './repositories/alerts.repository';
+import { AlertEngineService } from './services/alert-engine.service';
+import { AlertRaiserService } from './services/alert-raiser.service';
+import { AlertsService } from './services/alerts.service';
+import { AlertSyncHandler } from './sync/alert.sync-handler';
+
+/** The alert engine and the inbox (B26; DetailedFolderArchitecture: alerts/). */
+@Module({
+  imports: [AlertThresholdsModule, BatchesModule, InventoryModule, SyncModule],
+  controllers: [AlertsController],
+  providers: [
+    AlertFactsRepository,
+    AlertsRepository,
+    AlertEngineService,
+    AlertRaiserService,
+    AlertsService,
+    AlertEvalProcessor,
+    AlertSyncHandler,
+  ],
+})
+export class AlertsModule {}

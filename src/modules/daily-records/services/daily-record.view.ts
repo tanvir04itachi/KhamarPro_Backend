@@ -14,10 +14,14 @@ export const person = (id: string, names: Names): PersonResponse => ({ id, name:
 
 /** What the person who saved an entry should hear about. */
 export function savedEntryWarnings(
-  saved: Pick<SavedDailyEntryResponse, 'lateApprovalStatus' | 'conflictFlag' | 'negativeStock'>,
+  saved: Pick<
+    SavedDailyEntryResponse,
+    'lateApprovalStatus' | 'conflictFlag' | 'negativeStock' | 'mortalityHigh'
+  >,
 ): WarningCode[] {
   return [
     ...(saved.lateApprovalStatus === 'PENDING' ? (['LATE_ENTRY'] as const) : []),
+    ...(saved.mortalityHigh ? (['MORTALITY_HIGH'] as const) : []),
     ...(saved.conflictFlag ? (['CONFLICT_FLAGGED'] as const) : []),
     ...(saved.negativeStock ? (['NEGATIVE_STOCK_OVERRIDE'] as const) : []),
   ];

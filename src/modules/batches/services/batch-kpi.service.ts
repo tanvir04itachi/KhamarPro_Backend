@@ -15,6 +15,8 @@ import { type BatchRow, BatchesRepository } from '../repositories/batches.reposi
 
 /** Changes of a batch within this time make one refresh job. */
 const REFRESH_DELAY_MS = 10_000;
+/** The same for the alerts, which have to be there within 30 seconds (AC-08). */
+const ALERT_DELAY_MS = 2_000;
 
 /** The figures of a batch (FR-BAT-08; wireframes M-32, W-16). */
 @Injectable()
@@ -79,6 +81,17 @@ export class BatchKpiService {
   async store(tx: TxClient, tenantId: string, batchId: string, kpis: BatchKpis): Promise<void> {
     await this.repository.save(tx, tenantId, batchId, kpis);
     await this.requestRefresh(tx, tenantId, batchId);
+    await this.requestAlerts(tx, tenantId, batchId);
+  }
+
+  /** Has the alerts of the batch checked after the transaction. */
+  async requestAlerts(tx: TxClient, tenantId: string, batchId: string): Promise<void> {
+    await this.outbox.enqueue(
+      tx,
+      'alert-eval',
+      { kind: 'BATCH', tenantId, batchId },
+      { jobId: `alert:batch:${batchId}`, delayMs: ALERT_DELAY_MS },
+    );
   }
 
   /** Has the figures computed once more after the transaction, together with other changes of these seconds. */

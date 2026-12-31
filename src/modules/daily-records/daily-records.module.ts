@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { AlertThresholdsModule } from '../alert-thresholds';
 import { BatchesModule } from '../batches';
 import { CatalogModule } from '../catalog';
 import { FarmsModule } from '../farms';
@@ -18,6 +19,7 @@ import { DayService } from './services/day.service';
 import { EntryFeedService } from './services/entry-feed.service';
 import { LateApprovalsService } from './services/late-approvals.service';
 import { MortalityPhotosService } from './services/mortality-photos.service';
+import { MortalityWatchService } from './services/mortality-watch.service';
 import { PowerOutagesService } from './services/power-outages.service';
 import { PrefillService } from './services/prefill.service';
 import { DailyRecordSyncHandler } from './sync/daily-record.sync-handler';
@@ -25,7 +27,15 @@ import { PowerOutageSyncHandler } from './sync/power-outage.sync-handler';
 
 /** Daily entry, the merged day, edits and late approvals (B15), power outages (B16; DetailedFolderArchitecture: daily-records/). */
 @Module({
-  imports: [BatchesModule, CatalogModule, FarmsModule, InventoryModule, MediaModule, SyncModule],
+  imports: [
+    AlertThresholdsModule,
+    BatchesModule,
+    CatalogModule,
+    FarmsModule,
+    InventoryModule,
+    MediaModule,
+    SyncModule,
+  ],
   controllers: [
     BatchDailyRecordsController,
     DailyRecordsController,
@@ -42,6 +52,7 @@ import { PowerOutageSyncHandler } from './sync/power-outage.sync-handler';
     EntryFeedService,
     LateApprovalsService,
     MortalityPhotosService,
+    MortalityWatchService,
     PowerOutagesService,
     PrefillService,
     DailyRecordSyncHandler,
