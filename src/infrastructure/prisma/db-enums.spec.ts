@@ -1,5 +1,6 @@
 import {
   AlertSeverity as DbAlertSeverity,
+  AlertStatus as DbAlertStatus,
   AlertType as DbAlertType,
   AreaUnit as DbAreaUnit,
   BatchStatus as DbBatchStatus,
@@ -26,6 +27,7 @@ import {
 } from '@prisma/client';
 import {
   AlertSeverity,
+  AlertStatus,
   AlertType,
   AreaUnit,
   BatchStatus,
@@ -73,6 +75,7 @@ describe('database enums', () => {
     ['TemplateStatus', DbTemplateStatus, TemplateStatus],
     ['ItemCategory', DbItemCategory, ItemCategory],
     ['AlertSeverity', DbAlertSeverity, AlertSeverity],
+    ['AlertStatus', DbAlertStatus, AlertStatus],
     ['AlertType', DbAlertType, AlertType],
     ['BatchStatus', DbBatchStatus, BatchStatus],
     ['CultureMode', DbCultureMode, CultureMode],

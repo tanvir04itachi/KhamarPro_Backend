@@ -212,5 +212,23 @@
     },
     "severity": "INFO",
     "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000016",
+    "type": "SAMPLING_DUE",
+    "species_group": null,
+    "params": {
+      "daysBefore": 0
+    },
+    "severity": "INFO",
+    "dedupe_hours": 24
+  },
+  {
+    "id": "0193d000-0009-7000-8000-000000000017",
+    "type": "NOTIFIABLE_DISEASE",
+    "species_group": null,
+    "params": {},
+    "severity": "CRITICAL",
+    "dedupe_hours": 24
   }
 ]

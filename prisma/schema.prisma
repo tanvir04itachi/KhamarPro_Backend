@@ -58,7 +58,7 @@ model Tenant {
   status               String     @default("ACTIVE")
   /// Current base plan; the FK to plan is added with the billing tables.
   planId               String?    @map("plan_id") @db.Uuid
-  /// { costingMethod, backdateWindowDays, missingEntryCutoff, bighaDecimals, currency: "BDT" }
+  /// { costingMethod, backdateWindowDays, bighaDecimals, currency: "BDT" }
   settings             Json       @default("{}")
   /// Accepted data-ownership statement version (FR-TEN-08).
   dataOwnershipVersion String?    @map("data_ownership_version")
@@ -104,8 +104,10 @@ model Tenant {
   syncOps              SyncOpLog[]
   jobs                 JobOutbox[]
   conflicts            ConflictLog[]
-  revokedFrom          RevocationMarker[]    @relation("RevocationGrantee")
-  revoked              RevocationMarker[]    @relation("RevocationGrantor")
+  revokedFrom          RevocationMarker[]       @relation("RevocationGrantee")
+  revoked              RevocationMarker[]       @relation("RevocationGrantor")
+  alerts               Alert[]
+  alertThresholds      AlertThresholdOverride[]
 
   @@map("tenant")
 }
@@ -130,15 +132,15 @@ model AppUser {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  memberships             Membership[]           @relation("MembershipUser")
-  invitedMemberships      Membership[]           @relation("MembershipInvitedBy")
+  memberships             Membership[]             @relation("MembershipUser")
+  invitedMemberships      Membership[]             @relation("MembershipInvitedBy")
   invitationsCreated      Invitation[]
   devices                 Device[]
   refreshTokens           RefreshToken[]
-  accessGrants            AccessGrant[]          @relation("AccessGrantGrantee")
-  grantsCreated           AccessGrant[]          @relation("AccessGrantCreatedBy")
-  recoveryCodes           RecoveryCode[]         @relation("RecoveryCodeUser")
-  recoveryIssued          RecoveryCode[]         @relation("RecoveryCodeIssuedBy")
+  accessGrants            AccessGrant[]            @relation("AccessGrantGrantee")
+  grantsCreated           AccessGrant[]            @relation("AccessGrantCreatedBy")
+  recoveryCodes           RecoveryCode[]           @relation("RecoveryCodeUser")
+  recoveryIssued          RecoveryCode[]           @relation("RecoveryCodeIssuedBy")
   farmsCreated            Farm[]
   unitsCreated            Unit[]
   unitStatusChanges       UnitStatusLog[]
@@ -150,23 +152,27 @@ model AppUser {
   inventoryItems          InventoryItem[]
   purchases               Purchase[]
   stockMovements          StockMovement[]
-  createdAdjustments      StockAdjustment[]      @relation("AdjustmentCreator")
-  decidedAdjustments      StockAdjustment[]      @relation("AdjustmentDecider")
+  createdAdjustments      StockAdjustment[]        @relation("AdjustmentCreator")
+  decidedAdjustments      StockAdjustment[]        @relation("AdjustmentDecider")
   samples                 Sample[]
-  healthEvents            HealthEvent[]          @relation("HealthEventCreator")
-  healthAdministered      HealthEvent[]          @relation("HealthEventAdministrator")
-  healthCancelled         HealthEvent[]          @relation("HealthEventCanceller")
-  tasksDone               ScheduleTask[]         @relation("TaskDoneBy")
-  tasksRescheduled        ScheduleTask[]         @relation("TaskRescheduledBy")
+  healthEvents            HealthEvent[]            @relation("HealthEventCreator")
+  healthAdministered      HealthEvent[]            @relation("HealthEventAdministrator")
+  healthCancelled         HealthEvent[]            @relation("HealthEventCanceller")
+  tasksDone               ScheduleTask[]           @relation("TaskDoneBy")
+  tasksRescheduled        ScheduleTask[]           @relation("TaskRescheduledBy")
   mediaUploaded           Media[]
   stockingLinesCreated    StockingLine[]
   batchAdjustmentsCreated BatchAdjustment[]
   dailyEntries            DailyRecordEntry[]
   mortalityDetailsCreated MortalityDetail[]
   dailyRevisions          DailyRecordRevision[]
-  lateRequests            LateEntryApproval[]    @relation("LateRequestedBy")
-  lateDecisions           LateEntryApproval[]    @relation("LateDecidedBy")
+  lateRequests            LateEntryApproval[]      @relation("LateRequestedBy")
+  lateDecisions           LateEntryApproval[]      @relation("LateDecidedBy")
   resolvedConflicts       ConflictLog[]
+  alertsAcknowledged      Alert[]                  @relation("AlertAcknowledgedBy")
+  alertsSnoozed           Alert[]                  @relation("AlertSnoozedBy")
+  alertsResolved          Alert[]                  @relation("AlertResolvedBy")
+  alertThresholdsSet      AlertThresholdOverride[]
 
   @@map("app_user")
 }
@@ -468,6 +474,7 @@ model Farm {
   movements        StockMovement[]
   stockAdjustments StockAdjustment[]
   balances         StockBalance[]
+  alerts           Alert[]
 
   /// Target of the composite FKs of unit and farm_access, so neither can point into another tenant.
   @@unique([tenantId, id])
@@ -615,6 +622,8 @@ enum AlertType {
   DEALER_CREDIT_DUE
   LEASE_RENEWAL
   REGISTRATION_RENEWAL
+  SAMPLING_DUE
+  NOTIFIABLE_DISEASE
 
   @@map("alert_type")
 }
@@ -799,6 +808,9 @@ model AlertRuleDefault {
   params      Json
   severity    AlertSeverity
   dedupeHours Int           @default(24) @map("dedupe_hours")
+  /// [{ key, textBn, textEn }]: what to do and what may help. Entered by experts; empty until then.
+  checklist   Json          @default("[]")
+  suggestions Json          @default("[]")
   createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt   DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -899,6 +911,7 @@ model Batch {
   samples          Sample[]
   healthEvents     HealthEvent[]
   scheduleTasks    ScheduleTask[]
+  alerts           Alert[]
   kpi              BatchKpi?
 
   @@unique([tenantId, id])
@@ -1940,4 +1953,116 @@ model HealthEvent {
   @@index([mediaIds], type: Gin)
   @@index([tenantId, syncSeq])
   @@map("health_event")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Alerts (DatabaseSchema §17, B26).
+// ---------------------------------------------------------------------------------------------------
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  SNOOZED
+  RESOLVED
+
+  @@map("alert_status")
+}
+
+/// Why an alert ended.
+enum AlertResolution {
+  /// Somebody closed it.
+  PERSON
+  /// What it warned about is no longer so.
+  CLEARED
+  /// A newer alert of the same type took its place.
+  SUPERSEDED
+  BATCH_CLOSED
+
+  @@map("alert_resolution")
+}
+
+enum ThresholdScope {
+  TENANT
+  FARM
+  BATCH
+
+  @@map("threshold_scope")
+}
+
+/// Written by the alert engine; people acknowledge, snooze, tick and resolve it.
+model Alert {
+  id                   String           @id @db.Uuid
+  tenantId             String           @map("tenant_id") @db.Uuid
+  farmId               String           @map("farm_id") @db.Uuid
+  /// NULL: about the farm as a whole, such as its stock.
+  batchId              String?          @map("batch_id") @db.Uuid
+  type                 AlertType
+  severity             AlertSeverity
+  /// SNOOZED counts as OPEN once snoozed_until has passed.
+  status               AlertStatus      @default(OPEN)
+  /// `<type>:<batchId|farmId>`; at most one alert of a key is not resolved (partial unique index).
+  dedupeKey            String           @map("dedupe_key")
+  /// What exactly it warns about, such as the day of the deaths. The same occasion does not alert again
+  /// once a person has resolved it. NULL: a state without a day, such as low stock.
+  occasion             String?
+  /// The figures behind it, by type (APIEndpoint §18). Never money.
+  params               Json
+  /// { level, params }: the threshold that was used and where it comes from (FR-ALT-13).
+  threshold            Json
+  /// [{ key, textBn, textEn, done, doneBy, doneAt }], copied from the rule.
+  checklist            Json             @default("[]")
+  suggestions          Json             @default("[]")
+  firstSeenAt          DateTime         @map("first_seen_at") @db.Timestamptz
+  acknowledgedBy       String?          @map("acknowledged_by") @db.Uuid
+  acknowledgedAt       DateTime?        @map("acknowledged_at") @db.Timestamptz
+  acknowledgedDeviceId String?          @map("acknowledged_device_id") @db.Uuid
+  snoozedBy            String?          @map("snoozed_by") @db.Uuid
+  snoozedAt            DateTime?        @map("snoozed_at") @db.Timestamptz
+  snoozedUntil         DateTime?        @map("snoozed_until") @db.Timestamptz
+  snoozedDeviceId      String?          @map("snoozed_device_id") @db.Uuid
+  resolution           AlertResolution?
+  resolvedBy           String?          @map("resolved_by") @db.Uuid
+  resolvedAt           DateTime?        @map("resolved_at") @db.Timestamptz
+  resolvedDeviceId     String?          @map("resolved_device_id") @db.Uuid
+  resolutionNote       String?          @map("resolution_note")
+  version              Int              @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq              BigInt           @default(0) @map("sync_seq")
+  createdAt            DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  farm         Farm     @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+  batch        Batch?   @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  acknowledger AppUser? @relation("AlertAcknowledgedBy", fields: [acknowledgedBy], references: [id], onDelete: Restrict)
+  snoozer      AppUser? @relation("AlertSnoozedBy", fields: [snoozedBy], references: [id], onDelete: Restrict)
+  resolver     AppUser? @relation("AlertResolvedBy", fields: [resolvedBy], references: [id], onDelete: Restrict)
+
+  @@index([tenantId, createdAt, id])
+  @@index([tenantId, dedupeKey, createdAt])
+  @@index([tenantId, batchId])
+  @@index([tenantId, farmId])
+  @@index([tenantId, syncSeq])
+  @@map("alert")
+}
+
+/// Thresholds of a tenant, farm or batch that replace those of the template and the platform (FR-ALT-02).
+model AlertThresholdOverride {
+  id        String         @id @db.Uuid
+  tenantId  String         @map("tenant_id") @db.Uuid
+  scope     ThresholdScope
+  /// The id of the tenant, farm or batch.
+  scopeId   String         @map("scope_id") @db.Uuid
+  type      AlertType
+  /// Only the parameters that differ.
+  params    Json
+  updatedBy String         @map("updated_by") @db.Uuid
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id])
+  updater AppUser @relation(fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, scopeId, type])
+  @@map("alert_threshold_override")
 }
