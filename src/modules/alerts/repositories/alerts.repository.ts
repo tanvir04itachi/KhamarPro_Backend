@@ -5,7 +5,7 @@ import { isUUID } from 'class-validator';
 import { type TxClient } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
-import { type BatchScope } from '../../batches';
+import { type BatchScope, NOTHING } from '../../batches';
 import { type AdviceItem } from '../../catalog';
 import { type FeedRange, inFeedRange } from '../../sync';
 
@@ -65,6 +65,7 @@ const TENANT_OPEN = ['ACTIVE', 'DELETION_PENDING'];
 
 /** What a member may see: alerts of their units, and those of a farm as a whole. */
 function visible(scope: BatchScope, types: readonly AlertType[]): Prisma.AlertWhereInput {
+  if (scope?.length === 0) return NOTHING;
   return {
     AND: [
       { type: { in: [...types] }, farm: { deletedAt: null } },

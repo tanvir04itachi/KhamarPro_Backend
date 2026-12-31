@@ -29,8 +29,12 @@ export function onDevicesOf(ctx: RequestContext, now: Date): Prisma.BatchWhereIn
   return { AND: [inScope, { OR: [{ closedAt: null }, { closedAt: { gte: since } }] }] };
 }
 
+/** Prisma leaves an empty OR out of an AND, which would open every farm to a member without any. */
+export const NOTHING = { id: { in: [] as string[] } };
+
 export function inBatchScope(scope: BatchScope): Prisma.BatchWhereInput {
   if (!scope) return {};
+  if (scope.length === 0) return NOTHING;
   return {
     OR: scope.map((s) => ({ farmId: s.farmId, ...(s.units ? { unitId: { in: [...s.units] } } : {}) })),
   };

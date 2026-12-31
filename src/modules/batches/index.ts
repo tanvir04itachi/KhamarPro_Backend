@@ -6,4 +6,4 @@ export { type BatchRow } from './repositories/batches.repository';
 export { type BatchPresence, dailyPopulations, populationOn, type Removal } from './domain/batch-presence';
 export { type DayDeaths, type SpikeParams, spikeOn } from './domain/mortality-spike';
 export { assertRecordDate, backdateWindowDays, writtenAt, writtenOn } from './domain/record-date';
-export { type BatchScope, batchScopeOf, inBatchScope, onDevicesOf } from './domain/batch-scope';
+export { type BatchScope, batchScopeOf, inBatchScope, NOTHING, onDevicesOf } from './domain/batch-scope';
