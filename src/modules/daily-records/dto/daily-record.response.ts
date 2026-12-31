@@ -69,6 +69,8 @@ export class SavedDailyEntryResponse extends DailyEntryResponse {
   readonly conflictFlag!: boolean;
   @ApiProperty({ description: 'Feed of this entry is still missing in the stock' })
   readonly negativeStock!: boolean;
+  @ApiProperty({ description: 'More animals died on this day than the threshold of the alert allows' })
+  readonly mortalityHigh!: boolean;
 }
 
 export class RevisionResponse {

@@ -28,6 +28,11 @@ export class BatchLedgerService {
     return batch;
   }
 
+  /** For a job: the batch may have been deleted since. */
+  findOrNull(tx: TxClient, tenantId: string, batchId: string): Promise<BatchRow | null> {
+    return this.batches.find(tx, tenantId, batchId);
+  }
+
   /** Locks the batch. Take this lock before reading anything that decides a write. */
   async lock(tx: TxClient, tenantId: string, batchId: string): Promise<BatchRow> {
     const batch = await this.batches.getForUpdate(tx, tenantId, batchId);
@@ -119,6 +124,15 @@ export class BatchLedgerService {
   /** Per running batch of a farm: the average of its last 3 recorded days (FR-INV-04). */
   dailyFeedKg(tx: TxClient, tenantId: string, farmId: string): Promise<string[]> {
     return this.batches.dailyFeedKg(tx, tenantId, farmId, FEED_DAYS_WINDOW);
+  }
+
+  /** After something an alert may be about changed, but no figure of the batch (`settle` does it itself). */
+  requestAlerts(tx: TxClient, tenantId: string, batchId: string): Promise<void> {
+    return this.kpis.requestAlerts(tx, tenantId, batchId);
+  }
+
+  runningIds(tx: TxClient, tenantId: string): Promise<string[]> {
+    return this.batches.runningIds(tx, tenantId);
   }
 
   tenantSettings(tx: TxClient, tenantId: string): Promise<unknown> {

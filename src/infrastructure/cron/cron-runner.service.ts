@@ -74,7 +74,7 @@ export class CronRunner implements OnModuleDestroy {
         if (!(await this.runs.take(tx, { job: d.job, slot, now, skip }))) return false;
         if (!skip) {
           const jobId = `cron:${d.job}:${slot.toISOString()}`;
-          await this.outbox.enqueue(tx, d.queue, {}, { jobId, cron: { job: d.job, slot } });
+          await this.outbox.enqueue(tx, d.queue, d.payload(slot), { jobId, cron: { job: d.job, slot } });
         }
         return true;
       });

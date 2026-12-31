@@ -309,6 +309,16 @@ export class StockRepository {
     return new Map(rows.map((r) => [r.itemId, r.perDay]));
   }
 
+  async farmIds(db: TxClient, tenantId: string): Promise<string[]> {
+    const rows = await db.stockBalance.findMany({
+      where: { tenantId, farm: { deletedAt: null } },
+      distinct: ['farmId'],
+      select: { farmId: true },
+      orderBy: { farmId: 'asc' },
+    });
+    return rows.map((r) => r.farmId);
+  }
+
   /** Everything that was ever in stock on the farm, by category and name. */
   async overview(db: TxClient, tenantId: string, farmId: string): Promise<StockItemRow[]> {
     const rows = await db.stockBalance.findMany({

@@ -20,6 +20,8 @@ import { QueueModule } from './infrastructure/queue';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { StorageModule } from './infrastructure/storage';
 import { SmsModule } from './integrations/sms/sms.module';
+import { AlertThresholdsModule } from './modules/alert-thresholds';
+import { AlertsModule } from './modules/alerts';
 import { BatchesModule } from './modules/batches';
 import { CatalogModule } from './modules/catalog';
 import { DailyRecordsModule } from './modules/daily-records';
@@ -53,6 +55,8 @@ export class AppModule {
         StorageModule,
         SmsModule,
         IdentityModule,
+        AlertThresholdsModule,
+        AlertsModule,
         BatchesModule,
         CatalogModule,
         DailyRecordsModule,

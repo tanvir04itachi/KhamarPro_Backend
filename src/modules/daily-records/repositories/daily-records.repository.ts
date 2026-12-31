@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { type EntrySource, type LateApprovalStatus, Prisma } from '@prisma/client';
 
 import { type TxClient } from '../../../infrastructure/prisma';
+import { LocalDate } from '../../../shared/money';
+import { type DayDeaths } from '../../batches';
 import { type FeedRange, inFeedRange } from '../../sync';
 import {
   type CauseCount,
@@ -299,6 +301,18 @@ export class DailyRecordsRepository {
       create: { tenantId, batchId, recordDate, ...day },
       update: day,
     });
+  }
+
+  /** What died and was culled on every recorded day. */
+  async deaths(db: TxClient, tenantId: string, batchId: string): Promise<DayDeaths[]> {
+    const rows = await db.dailyRecord.findMany({
+      where: { tenantId, batchId, entryCount: { gt: 0 } },
+      select: { recordDate: true, mortality: true, culls: true },
+    });
+    return rows.map(({ recordDate, ...d }) => ({
+      ...d,
+      date: LocalDate.parse(recordDate.toISOString().slice(0, 10)),
+    }));
   }
 
   async day(db: TxClient, tenantId: string, batchId: string, date: string): Promise<DayRow | null> {

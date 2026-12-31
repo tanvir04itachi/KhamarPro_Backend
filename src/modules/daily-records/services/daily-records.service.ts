@@ -15,7 +15,7 @@ import {
   type BatchRow,
   writtenOn,
 } from '../../batches';
-import { CatalogService } from '../../catalog';
+import { type AlertRule, CatalogService } from '../../catalog';
 import {
   assertExplained,
   type CauseCount,
@@ -43,6 +43,7 @@ import { entryView, person } from './daily-record.view';
 import { counts, DayService } from './day.service';
 import { EntryFeedService } from './entry-feed.service';
 import { MortalityPhotosService } from './mortality-photos.service';
+import { MortalityWatchService } from './mortality-watch.service';
 
 const EMPTY: EntryData = {
   mortality: 0,
@@ -97,6 +98,7 @@ export class DailyRecordsService {
     private readonly days: DayService,
     private readonly feed: EntryFeedService,
     private readonly photos: MortalityPhotosService,
+    private readonly mortality: MortalityWatchService,
     private readonly ledger: BatchLedgerService,
     private readonly catalog: CatalogService,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -179,6 +181,7 @@ export class DailyRecordsService {
     const photos = photosOf(dto.mortalityDetails);
     assertExplained(details, dto.mortality ?? 0);
     await this.assertCauses(details);
+    const rules = await this.mortality.rules();
 
     return createOnce(() =>
       this.db.run(toDbContext(ctx), async (tx) => {
@@ -195,7 +198,7 @@ export class DailyRecordsService {
               { data: existing.data, details: existing.details, photos: existing.photos },
             );
           if (!same) throw new DomainError('DUPLICATE_CLIENT_ID', [{ field: 'id', issue: 'taken' }]);
-          return this.saved(tx, tenantId, batch, existing);
+          return this.saved(tx, rules, tenantId, batch, existing);
         }
         this.ledger.assertRecordable(batch, now);
         await this.photos.assertAttachable(tx, ctx, tenantId, photos);
@@ -256,7 +259,7 @@ export class DailyRecordsService {
             createdAt: now,
           });
         }
-        return this.rebuilt(tx, ctx, tenantId, batch, id, dto.negativeStockOverride?.reason);
+        return this.rebuilt(tx, rules, ctx, tenantId, batch, id, dto.negativeStockOverride?.reason);
       }),
     );
   }
@@ -273,6 +276,7 @@ export class DailyRecordsService {
     const editedOn = this.dayOf(dto.clientEditedAt, now);
     const wanted = dto.mortalityDetails ? causesOf(dto.mortalityDetails) : undefined;
     if (wanted) await this.assertCauses(wanted);
+    const rules = await this.mortality.rules();
     return this.db.run(toDbContext(ctx), async (tx) => {
       const { batch, entry } = await this.editable(tx, ctx, tenantId, entryId, { now, editedOn });
       if (entry.version !== version) {
@@ -293,7 +297,7 @@ export class DailyRecordsService {
       const changed = (Object.keys(after) as (keyof typeof after)[]).filter(
         (k) => !sameContent({ v: before[k] }, { v: after[k] }),
       );
-      if (changed.length === 0) return this.saved(tx, tenantId, batch, entry);
+      if (changed.length === 0) return this.saved(tx, rules, tenantId, batch, entry);
 
       const override = dto.negativeStockOverride?.reason.trim();
       await this.records.update(tx, entryId, data, override);
@@ -308,7 +312,7 @@ export class DailyRecordsService {
         changedBy: ctx.userId,
         changedAt: now,
       });
-      return this.rebuilt(tx, ctx, tenantId, batch, entryId, override);
+      return this.rebuilt(tx, rules, ctx, tenantId, batch, entryId, override);
     });
   }
 
@@ -326,6 +330,7 @@ export class DailyRecordsService {
     const mediaIds = photos[0]?.mediaIds ?? [];
     if (!added) throw new DomainError('VALIDATION_FAILED', [{ field: 'count', issue: 'min' }]);
     await this.assertCauses([added]);
+    const rules = await this.mortality.rules();
     return createOnce(() =>
       this.db.run(toDbContext(ctx), async (tx) => {
         const editedOn = this.dayOf(dto.clientCreatedAt, now);
@@ -335,7 +340,7 @@ export class DailyRecordsService {
           if (!sameContent(existing, { entryId, ...added, mediaIds })) {
             throw new DomainError('DUPLICATE_CLIENT_ID', [{ field: 'id', issue: 'taken' }]);
           }
-          return this.saved(tx, tenantId, batch, entry);
+          return this.saved(tx, rules, tenantId, batch, entry);
         }
         assertExplained([...entry.details, added], entry.data.mortality);
         await this.photos.assertAttachable(tx, ctx, tenantId, photos);
@@ -345,7 +350,7 @@ export class DailyRecordsService {
           createdAt: now,
         });
         await this.records.update(tx, entryId, entry.data);
-        return this.rebuilt(tx, ctx, tenantId, batch, entryId, undefined);
+        return this.rebuilt(tx, rules, ctx, tenantId, batch, entryId, undefined);
       }),
     );
   }
@@ -397,6 +402,7 @@ export class DailyRecordsService {
   /** After a write: the stock follows the entry, then the day and the figures of the batch. */
   private async rebuilt(
     tx: TxClient,
+    rules: readonly AlertRule[],
     ctx: RequestContext,
     tenantId: string,
     batch: BatchRow,
@@ -407,24 +413,27 @@ export class DailyRecordsService {
     if (!entry) throw new DomainError('NOT_FOUND');
     if (counts(entry)) await this.feed.take(tx, tenantId, ctx.userId, batch, entry, override ?? null);
     const { day, population } = await this.days.rebuild(tx, tenantId, batch, entry.recordDate);
-    return this.savedView(tx, tenantId, entry, population, day.conflictFlag);
+    return this.savedView(tx, rules, tenantId, batch, entry, population, day.conflictFlag);
   }
 
   /** An entry that this request did not change (a repeated request). */
   private async saved(
     tx: TxClient,
+    rules: readonly AlertRule[],
     tenantId: string,
     batch: BatchRow,
     entry: EntryRow,
   ): Promise<SavedDailyEntryResponse> {
     const { population } = await this.ledger.figures(tx, tenantId, batch);
     const day = await this.records.day(tx, tenantId, batch.id, entry.recordDate);
-    return this.savedView(tx, tenantId, entry, population, day?.conflictFlag ?? false);
+    return this.savedView(tx, rules, tenantId, batch, entry, population, day?.conflictFlag ?? false);
   }
 
   private async savedView(
     tx: TxClient,
+    rules: readonly AlertRule[],
     tenantId: string,
+    batch: BatchRow,
     entry: EntryRow,
     populationAfter: number,
     dayFlag: boolean,
@@ -436,6 +445,10 @@ export class DailyRecordsService {
       populationAfter,
       conflictFlag: dayFlag && counts(entry),
       negativeStock: entry.negativeStockReason !== null && (await this.feed.isShort(tx, tenantId, entry.id)),
+      mortalityHigh:
+        counts(entry) &&
+        entry.data.mortality > 0 &&
+        (await this.mortality.isHigh(tx, rules, tenantId, batch, entry.recordDate)),
     };
   }
 

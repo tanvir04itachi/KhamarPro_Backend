@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
+  type AlertSeverity,
+  type AlertType,
   type BatchTemplate,
   type BatchTemplateVersion,
   type ItemCategory,
@@ -27,6 +29,24 @@ import {
   type UnitConversionResponse,
 } from '../dto/catalog.dto';
 import { CatalogRepository } from '../repositories/catalog.repository';
+
+/** Something to do or to try, in the words of the expert who entered it. */
+export interface AdviceItem {
+  readonly key: string;
+  readonly textBn: string;
+  readonly textEn: string;
+}
+
+/** An alert rule of the platform (DomainModel §6). `group` null: every species without a rule of its own. */
+export interface AlertRule {
+  readonly type: AlertType;
+  readonly group: SpeciesGroup | null;
+  readonly severity: AlertSeverity;
+  readonly dedupeHours: number;
+  readonly params: Readonly<Record<string, unknown>>;
+  readonly checklist: readonly AdviceItem[];
+  readonly suggestions: readonly AdviceItem[];
+}
 
 /** FISH is both a group and a category; as a filter it means the group, shrimp included. */
 const isGroup = (filter: SpeciesFilter): filter is SpeciesGroup => Object.hasOwn(SpeciesGroup, filter);
@@ -76,12 +96,18 @@ export class CatalogService {
     return this.catalog.productType(id);
   }
 
-  /** Feed for fewer days than this is low (FR-INV-04; the default of the LOW_STOCK alert). */
-  async lowFeedDays(): Promise<string> {
-    const rule = (await this.catalog.alertDefaults()).find((r) => r.type === 'LOW_STOCK');
-    const days = (rule?.params as Record<string, unknown> | undefined)?.['feedDaysBelow'];
-    if (typeof days !== 'string') throw new Error('The catalog has no LOW_STOCK default');
-    return days;
+  /** The rules of the platform with their texts, for the alert engine. */
+  async alertRules(): Promise<AlertRule[]> {
+    return (await this.catalog.alertDefaults()).map((r) => ({
+      type: r.type,
+      group: r.group,
+      severity: r.severity,
+      dedupeHours: r.dedupeHours,
+      params: r.params as Record<string, unknown>,
+      // The table holds what the platform's experts entered, in this form.
+      checklist: r.checklist as unknown as AdviceItem[],
+      suggestions: r.suggestions as unknown as AdviceItem[],
+    }));
   }
 
   /** What is known about the office of an upazila (FR-HLT-17); null when nobody has entered it. */

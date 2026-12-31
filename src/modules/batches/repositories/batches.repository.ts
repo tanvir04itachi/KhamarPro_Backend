@@ -133,6 +133,15 @@ export class BatchesRepository {
     });
   }
 
+  async runningIds(db: TxClient, tenantId: string): Promise<string[]> {
+    const rows = await db.batch.findMany({
+      where: { tenantId, status: 'ACTIVE', deletedAt: null },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map((b) => b.id);
+  }
+
   /** What each running batch of a farm ate per day, over the last `days` days that have a record. */
   async dailyFeedKg(db: TxClient, tenantId: string, farmId: string, days: number): Promise<string[]> {
     const rows = await db.$queryRaw<{ kg: string }[]>`
