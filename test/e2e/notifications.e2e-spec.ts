@@ -330,7 +330,7 @@ describe('Notifications (B27) over HTTP, jobs and sync', () => {
         };
       const start = await get();
       expect(start).toMatchObject({ push: true, sms: true, smsEnabled: true, quietHours: null });
-      expect(start.types).toHaveLength(11);
+      expect(start.types).toHaveLength(12);
       expect(start.types.every((t) => t['push'] && t['sms'])).toBe(true);
       expect((await get(accountant)).types.map((t) => t['type'])).not.toContain('NOTIFIABLE_DISEASE');
 
