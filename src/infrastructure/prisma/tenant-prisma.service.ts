@@ -58,6 +58,14 @@ export class TenantPrismaService {
     return this.hooks.run({ hook, done: false }, write);
   }
 
+  /**
+   * A transaction of its own, also within `withCommitHook`: for what has to be saved although the write
+   * was refused. The hook does not see it.
+   */
+  runApart<T>(ctx: DbContext, fn: (tx: TxClient) => Promise<T>): Promise<T> {
+    return this.hooks.exit(() => this.run(ctx, fn));
+  }
+
   async run<T>(ctx: DbContext, fn: (tx: TxClient) => Promise<T>, options: RunOptions = {}): Promise<T> {
     const pending = this.hooks.getStore();
     // A second transaction would be saved without the hook's rows, or the hook would run twice.

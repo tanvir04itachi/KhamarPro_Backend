@@ -14,6 +14,7 @@ import { type FeedRange, inFeedRange } from '../../sync';
 import { dhakaDate, dhakaStartOfDayUtc, LocalDate } from '../../../shared/money';
 import { type BatchPresence } from '../domain/batch-presence';
 import { type BatchScope, inBatchScope } from '../domain/batch-scope';
+import { SOLD_ANIMALS } from './batch-kpi.repository';
 
 export interface ExtraCost {
   readonly category: string;
@@ -321,15 +322,22 @@ export class BatchesRepository {
           where: { recordDate: { lt: toColumn(to.toString()) } },
           select: { recordDate: true, mortality: true, culls: true },
         },
+        sales: {
+          where: { ...SOLD_ANIMALS, saleDate: { lt: toColumn(to.toString()) } },
+          select: { saleDate: true, qtyUnits: true },
+        },
       },
       orderBy: { code: 'asc' },
     });
     const day = (column: Date): LocalDate => LocalDate.parse(column.toISOString().slice(0, 10));
-    return rows.map(({ dailyRecords, startDate, closedAt, ...b }) => ({
+    return rows.map(({ dailyRecords, sales, startDate, closedAt, ...b }) => ({
       ...b,
       startDate: day(startDate),
       closedOn: closedAt && dhakaDate(closedAt),
-      removals: dailyRecords.map((d) => ({ date: day(d.recordDate), count: d.mortality + d.culls })),
+      removals: [
+        ...dailyRecords.map((d) => ({ date: day(d.recordDate), count: d.mortality + d.culls })),
+        ...sales.map((s) => ({ date: day(s.saleDate), count: s.qtyUnits ?? 0 })),
+      ],
     }));
   }
 }

@@ -2,12 +2,21 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { type TxClient } from '../../../infrastructure/prisma';
+import { ANIMAL_PRODUCTS } from '../../../shared/calculations';
 import { LocalDate, sum, toDecimal, toFixedString } from '../../../shared/money';
-import { type BatchTotals } from '../domain/batch.rules';
+import { type BatchSales, type BatchTotals } from '../domain/batch.rules';
 import { type BatchKpis } from '../domain/batch-kpis';
-import { type Removal } from '../domain/batch-presence';
+import { type Removal, type SoldAnimals } from '../domain/batch-presence';
 
 export type AdjustmentKind = 'CLOSE_REMAINDER' | 'POST_CLOSE' | 'PLACEMENT';
+
+const fromColumn = (column: Date): LocalDate => LocalDate.parse(column.toISOString().slice(0, 10));
+
+/** Sales that took animals out of a batch. */
+export const SOLD_ANIMALS = {
+  cancelledAt: null,
+  productType: { in: [...ANIMAL_PRODUCTS] },
+} satisfies Prisma.SaleWhereInput;
 
 export interface AdjustmentRow {
   readonly id: string;
@@ -22,8 +31,14 @@ export interface AdjustmentRow {
   readonly createdAt: Date;
 }
 
-/** The columns of batch_kpi. Only the total cost is one of them; its parts are in the stock movements. */
-function toColumns({ feedCost: _feed, healthCost: _health, ...figures }: BatchKpis) {
+/** The columns of batch_kpi. Of the money only the total cost is one: the rest is in the movements and sales. */
+function toColumns({
+  feedCost: _feed,
+  healthCost: _health,
+  revenue: _revenue,
+  salesDue: _due,
+  ...figures
+}: BatchKpis) {
   const column = (date: string): Date => new Date(`${date}T00:00:00Z`);
   return {
     ...figures,
@@ -57,7 +72,7 @@ const toAdjustment = (a: AdjustmentRecord): AdjustmentRow => ({
 /** batch_adjustment and batch_kpi access (FR-BAT-08, AC-13). Runs in the caller's RLS context. */
 @Injectable()
 export class BatchKpiRepository {
-  /** What changed each batch so far: its days and its adjustments. Sales and transfers add theirs here. */
+  /** What changed each batch so far: its days, its adjustments and its sales. Transfers add theirs here. */
   async totals(
     db: TxClient,
     tenantId: string,
@@ -91,6 +106,7 @@ export class BatchKpiRepository {
       _max: { withdrawalUntil: true },
     });
     const blockedOf = new Map(withdrawals.map((r) => [r.batchId, r._max.withdrawalUntil]));
+    const sales = await this.sales(db, tenantId, batchIds);
     const daysOf = new Map(days.map((r) => [r.batchId, r._sum]));
     const adjustedOf = new Map(adjusted.map((r) => [r.batchId, r._sum]));
     return new Map(
@@ -98,6 +114,7 @@ export class BatchKpiRepository {
         const d = daysOf.get(id);
         const a = adjustedOf.get(id);
         const latestSample = samples.get(id);
+        const sold = sales.get(id);
         const blockedUntil = blockedOf.get(id);
         return [
           id,
@@ -105,15 +122,57 @@ export class BatchKpiRepository {
             mortality: (d?.mortality ?? 0) + (a?.mortality ?? 0),
             culls: (d?.culls ?? 0) + (a?.culls ?? 0),
             lost: a?.lost ?? 0,
-            sold: 0,
+            sold: sold?.units ?? 0,
             feedKg: toFixedString(
               toDecimal(d?.feedKg?.toFixed() ?? 0).plus(toDecimal(a?.feedKg?.toFixed() ?? 0)),
               3,
             ),
             feedCost: costOf(id, false),
             healthCost: costOf(id, true),
+            ...(sold ? { sales: sold.sales } : {}),
             ...(latestSample ? { latestSample } : {}),
             ...(blockedUntil ? { withdrawalBlockedUntil: blockedUntil.toISOString().slice(0, 10) } : {}),
+          },
+        ];
+      }),
+    );
+  }
+
+  /** Per batch with a sale that counts. Only animals leave the population; litter adds to the revenue. */
+  private async sales(
+    db: TxClient,
+    tenantId: string,
+    batchIds: readonly string[],
+  ): Promise<ReadonlyMap<string, { readonly units: number; readonly sales: BatchSales }>> {
+    const rows = await db.sale.groupBy({
+      by: ['batchId', 'productType'],
+      where: { tenantId, batchId: { in: [...batchIds] }, cancelledAt: null },
+      _sum: { qtyUnits: true, settlementWeightKg: true, netAmount: true, due: true },
+    });
+    const total = (values: readonly (Prisma.Decimal | null)[], scale: number): string =>
+      toFixedString(sum(values.map((v) => v?.toFixed() ?? 0)), scale);
+    return new Map(
+      [...new Set(rows.map((r) => r.batchId))].map((id) => {
+        const own = rows.filter((r) => r.batchId === id);
+        const animals = own.filter((r) => ANIMAL_PRODUCTS.includes(r.productType));
+        return [
+          id,
+          {
+            units: animals.reduce((n, r) => n + (r._sum.qtyUnits ?? 0), 0),
+            sales: {
+              weightKg: total(
+                animals.map((r) => r._sum.settlementWeightKg),
+                3,
+              ),
+              revenue: total(
+                own.map((r) => r._sum.netAmount),
+                2,
+              ),
+              due: total(
+                own.map((r) => r._sum.due),
+                2,
+              ),
+            },
           },
         ];
       }),
@@ -165,13 +224,25 @@ export class BatchKpiRepository {
       where: { tenantId, batchId, OR: [{ mortality: { gt: 0 } }, { culls: { gt: 0 } }] },
       select: { recordDate: true, mortality: true, culls: true },
     });
-    return days.map((d) => ({
-      date: LocalDate.parse(d.recordDate.toISOString().slice(0, 10)),
-      count: d.mortality + d.culls,
+    return [
+      ...days.map((d) => ({ date: fromColumn(d.recordDate), count: d.mortality + d.culls })),
+      ...(await this.sold(db, tenantId, batchId)),
+    ];
+  }
+
+  async sold(db: TxClient, tenantId: string, batchId: string): Promise<SoldAnimals[]> {
+    const rows = await db.sale.findMany({
+      where: { tenantId, batchId, ...SOLD_ANIMALS },
+      select: { saleDate: true, qtyUnits: true, settlementWeightKg: true },
+    });
+    return rows.map((s) => ({
+      date: fromColumn(s.saleDate),
+      count: s.qtyUnits ?? 0,
+      weightKg: s.settlementWeightKg?.toFixed(3) ?? '0.000',
     }));
   }
 
-  /** The first day somebody recorded, weighed or treated; the batch cannot have been placed later. */
+  /** The first day somebody recorded, weighed, treated or sold; the batch cannot have been placed later. */
   async firstRecordDate(db: TxClient, tenantId: string, batchId: string): Promise<string | null> {
     const first = await db.dailyRecord.findFirst({
       where: { tenantId, batchId },
@@ -188,7 +259,12 @@ export class BatchKpiRepository {
       orderBy: { eventDate: 'asc' },
       select: { eventDate: true },
     });
-    const days = [first?.recordDate, weighed?.sampleDate, treated?.eventDate].flatMap((d) =>
+    const sold = await db.sale.findFirst({
+      where: { tenantId, batchId, cancelledAt: null },
+      orderBy: { saleDate: 'asc' },
+      select: { saleDate: true },
+    });
+    const days = [first?.recordDate, weighed?.sampleDate, treated?.eventDate, sold?.saleDate].flatMap((d) =>
       d ? [d.toISOString().slice(0, 10)] : [],
     );
     return days.sort()[0] ?? null;

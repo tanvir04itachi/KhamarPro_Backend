@@ -31,5 +31,6 @@ import { HealthSyncHandler } from './sync/health.sync-handler';
     WithdrawalService,
     HealthSyncHandler,
   ],
+  exports: [WithdrawalService],
 })
 export class HealthRecordsModule {}

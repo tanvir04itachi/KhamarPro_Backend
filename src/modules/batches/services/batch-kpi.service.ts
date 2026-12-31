@@ -141,8 +141,6 @@ export class BatchKpiService {
         feedCost: '0.00',
         healthCost: '0.00',
       },
-      // Sales are not recorded yet.
-      soldWeightKg: '0',
       initialAvgWeightKg: data.initialAvgWeightKg,
       latestAvgWeightKg: sample?.avgWeightKg ?? null,
       latestSampleDate: sample ? LocalDate.parse(sample.sampleDate) : null,
@@ -163,11 +161,13 @@ export const placementCostOf = (data: BatchRow['data']): string =>
   );
 
 export function kpiView(kpis: BatchKpis, feedDaysRemaining: string | null = null): BatchKpiResponse {
-  const { costToDate, feedCost, healthCost, ...figures } = kpis;
+  const { costToDate, feedCost, healthCost, revenue, salesDue, ...figures } = kpis;
   const finance = Object.assign(new BatchFinanceKpis(), {
     costToDate,
     feedCost,
     healthCost,
+    revenue,
+    salesDue,
     projectedProfit: null,
     breakEvenPricePerKg: null,
   });

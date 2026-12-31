@@ -37,7 +37,10 @@ export type TrackedTable =
   | 'stock_adjustment'
   | 'health_event'
   | 'schedule_task'
-  | 'alert';
+  | 'alert'
+  | 'buyer'
+  | 'sale'
+  | 'payment';
 
 /** What every saved record has, whether the service returns a row or a view. */
 export interface Saved {

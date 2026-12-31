@@ -32,6 +32,7 @@ import { HealthRecordsModule } from './modules/health';
 import { InventoryModule } from './modules/inventory';
 import { MediaModule } from './modules/media';
 import { NotificationsModule } from './modules/notifications';
+import { SalesModule } from './modules/sales';
 import { SamplingModule } from './modules/sampling';
 import { SuppliersModule } from './modules/suppliers';
 import { SyncModule } from './modules/sync';
@@ -68,6 +69,7 @@ export class AppModule {
         InventoryModule,
         MediaModule,
         NotificationsModule,
+        SalesModule,
         SamplingModule,
         SuppliersModule,
         SyncModule,

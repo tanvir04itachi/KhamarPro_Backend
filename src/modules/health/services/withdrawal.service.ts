@@ -1,12 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 
 import { type RequestContext, toDbContext } from '../../../common/auth';
-import { TenantPrismaService } from '../../../infrastructure/prisma';
+import { TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { dhakaDate, LocalDate } from '../../../shared/money';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { BatchLedgerService } from '../../batches';
-import { withdrawalOn } from '../domain/withdrawal.rules';
+import { type WithdrawalOverview, withdrawalOn } from '../domain/withdrawal.rules';
 import { type WithdrawalStatusResponse } from '../dto/withdrawal.dto';
 import { HealthEventsRepository } from '../repositories/health-events.repository';
 
@@ -32,8 +32,12 @@ export class WithdrawalService {
     const date = day === undefined ? dhakaDate(this.clock.now()) : LocalDate.parse(day);
     return this.db.run(toDbContext(ctx), async (tx) => {
       await this.ledger.find(tx, tenantId, batchId);
-      const given = await this.events.withWithdrawal(tx, tenantId, batchId);
-      return { batchId, date: date.toString(), ...withdrawalOn(date, given) };
+      return { batchId, date: date.toString(), ...(await this.on(tx, tenantId, batchId, date)) };
     });
+  }
+
+  /** For a sale, in its transaction. */
+  async on(tx: TxClient, tenantId: string, batchId: string, date: LocalDate): Promise<WithdrawalOverview> {
+    return withdrawalOn(date, await this.events.withWithdrawal(tx, tenantId, batchId));
   }
 }

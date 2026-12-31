@@ -1,6 +1,15 @@
 import { DomainError } from '../../../shared/errors/domain-error';
 import { type LocalDate } from '../../../shared/money';
 
+/** Sales that were not cancelled. */
+export interface BatchSales {
+  /** Settlement weight of the animals. */
+  readonly weightKg: string;
+  /** After deductions, with litter and other by-products. */
+  readonly revenue: string;
+  readonly due: string;
+}
+
 /** Counts and feed that change a batch, summed over its records. */
 export interface BatchTotals {
   readonly mortality: number;
@@ -13,6 +22,8 @@ export interface BatchTotals {
   readonly feedCost: string;
   /** Of vaccines, medicines and the like that came out of the stock (B23). */
   readonly healthCost: string;
+  /** Left out before the first sale (B28). */
+  readonly sales?: BatchSales;
   /** The last day blocked by approved withdrawal data (B24). */
   readonly withdrawalBlockedUntil?: string;
   /** The latest weighing (B19). */
