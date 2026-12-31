@@ -56,6 +56,7 @@ export {
   type CostLine,
   type BatchProfit,
 } from './profit';
+export { ANIMAL_PRODUCTS, WITHDRAWAL_PRODUCTS, PRICED_BY, saleGross, dueAging, type DueAging } from './sales';
 export {
   creditMarkup,
   creditMarkupPct,

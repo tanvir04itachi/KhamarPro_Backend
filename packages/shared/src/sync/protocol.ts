@@ -43,6 +43,10 @@ export const SYNC_ENTITIES = Object.freeze({
   /** Made by the server; a device acknowledges, snoozes, ticks or resolves it with an ACTION. */
   alert: 'STATE',
   supplier: 'LWW_FIELD',
+  buyer: 'LWW_FIELD',
+  /** Only added; a wrong one is cancelled with an ACTION and written again. */
+  sale: 'APPEND',
+  payment: 'APPEND',
   inventory_item: 'LWW_FIELD',
   purchase: 'APPEND',
   stock_lot: 'SERVER',

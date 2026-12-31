@@ -201,6 +201,17 @@ export type BuyerType = EnumValue<typeof BuyerType>;
 export const PaymentMethod = values('CASH', 'BKASH', 'NAGAD', 'BANK', 'CARD', 'DEALER_OFFSET');
 export type PaymentMethod = EnumValue<typeof PaymentMethod>;
 
+/** Whom the farm gets money from or gives money to. */
+export const PaymentParty = values('BUYER', 'SUPPLIER', 'DEALER', 'WORKER');
+export type PaymentParty = EnumValue<typeof PaymentParty>;
+
+export const PaymentDirection = values('IN', 'OUT');
+export type PaymentDirection = EnumValue<typeof PaymentDirection>;
+
+/** What a part of a payment settles; OPENING is what was owed before the first record. */
+export const AllocationTarget = values('OPENING', 'SALE', 'PURCHASE', 'EXPENSE', 'DEALER_ENTRY');
+export type AllocationTarget = EnumValue<typeof AllocationTarget>;
+
 export const ExpenseCategory = values(
   'DOC',
   'FINGERLING',
