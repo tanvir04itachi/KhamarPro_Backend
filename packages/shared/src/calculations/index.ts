@@ -45,7 +45,7 @@ export {
   type ThiFormula,
   type HeatBandThreshold,
 } from './heat-stress';
-export { toStockUnit, PACK_UNITS, type StockUnit } from './units';
+export { KG_PER_MAUND, toStockUnit, PACK_UNITS, type StockUnit } from './units';
 export { feedDaysRemaining, isLowStock, FEED_DAYS_WINDOW } from './feed-days';
 export { withdrawalUntil, withdrawalStatus, type WithdrawalStatus } from './withdrawal';
 export {
