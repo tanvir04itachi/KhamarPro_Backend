@@ -59,8 +59,9 @@ export class SettlementService {
     now: Date,
   ): Promise<void> {
     const { tenantId, id: paymentId, partyType } = payment;
-    for (const part of parts) {
-      const row = { ...part, id: uuid7(now.getTime()), tenantId, paymentId, createdAt: now };
+    for (const [i, part] of parts.entries()) {
+      // A millisecond apart, so that they sort by id in the order in which they were settled.
+      const row = { ...part, id: uuid7(now.getTime() + i), tenantId, paymentId, createdAt: now };
       await this.payments.addPart(tx, partyType, row);
     }
   }
