@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.7 (31 Dec 2026) — §3 the job `SALE_BLOCKED` (B28) (1.6 (31 Dec 2026) — §4.1 notifications and escalation as built in B27 (1.5 (31 Dec 2026) — §1.1, §2 and §3 the alert checks as built in B26 (1.4 (30 Dec 2026) — §1.1 and §2 queues, outbox, worker, scheduler and `cleanup` as built in B22 (1.3 (29 Dec 2026) — `media-process` is done inside `complete` since B17; `cleanup` also removes the chunks of abandoned uploads (1.2 (26 Dec 2026) — no Docker: Redis is the local Memurai (1.1, 26 Dec 2026: local build, no hosting: the free-tier settings apply to the local process; the external cron tick is deferred; 1.0, 12 Dec 2026)))))) |
+| Version | 1.8 (1 Jan 2027) — §1, §2 and §3 the queue `expense-allocation` (B29) (1.7 (31 Dec 2026) — §3 the job `SALE_BLOCKED` (B28) (1.6 (31 Dec 2026) — §4.1 notifications and escalation as built in B27 (1.5 (31 Dec 2026) — §1.1, §2 and §3 the alert checks as built in B26 (1.4 (30 Dec 2026) — §1.1 and §2 queues, outbox, worker, scheduler and `cleanup` as built in B22 (1.3 (29 Dec 2026) — `media-process` is done inside `complete` since B17; `cleanup` also removes the chunks of abandoned uploads (1.2 (26 Dec 2026) — no Docker: Redis is the local Memurai (1.1, 26 Dec 2026: local build, no hosting: the free-tier settings apply to the local process; the external cron tick is deferred; 1.0, 12 Dec 2026))))))) |
 | Source | SRS §4.14, 4.18, 4.19, 4.25, FR-ADV-04/06, §10.1, §10.4, §10.6, NFR-AVL-05 |
 | Related | `KhamarProBackendArchitecture.md` §6, §10, §11 |
 
@@ -28,6 +28,7 @@ All queues use BullMQ on Redis. Defaults: `attempts: 5`, exponential backoff sta
 | `notify-push` | alerts, reminders, digests | `push:{notificationId}` | 50 | 1–5 by severity | ≤ 30 s |
 | `notify-sms` | alerts, OTP*, reminders, digests | `sms:{notificationId}` | 20 (provider TPS-limited) | 1–5 | Critical ≤ 60 s |
 | `kpi-refresh` | daily/sample/sale/health events | `kpi:{batchId}` (debounced 10 s) | 20 | 3 | ≤ 30 s |
+| `expense-allocation` (B29) | batch figures or power outage changed, cron | `expense:batch:{batchId}` (debounced 10 s), `expense:outage:{id}` | 1 | 3 | ≤ 1 min |
 | `schedule-gen` | `batch.created`, template accept | `sched:{batchId}:{templateVersion}` | 5 | 3 | ≤ 1 min |
 | `report` / `pdf` / `export` | user requests | `report:{jobId}` | 4 (Chromium memory); prototype 1 | 4 | ≤ 5 s JSON, ≤ 60 s PDF |
 | `weather-fetch` | cron | `wx:{gridCell}:{hourBucket}` | 5 | 3 | — |
@@ -80,7 +81,7 @@ All queues use BullMQ on Redis. Defaults: `attempts: 5`, exponential backoff sta
 | `0 2 * * 1` | Weekly churn-risk list to dealers/agents/support | | §16.5 |
 | `0 3 * * *` | `partition-maintenance` (launch only) | pg_partman | §6.6 |
 | `30 3 * * *` | `cleanup` | Expire `sync_op_log` > 30 d, idempotency keys > 24 h, abandoned uploads (`media_upload.expires_at`) with their chunks, OTP > 1 d, `cron_run` > 30 d; prototype also `analytics_event` > 90 d, `notification` > 90 d, `exports/` files > 7 d (free-limit budget) | |
-| `0 4 * * *` | Expense allocation recompute for active batches | | FR-FIN-02 |
+| `0 4 * * *` | `expense-allocation` | B29. Shares of costs whose period runs or ended in the last 7 days, one transaction per farm | FR-FIN-02 |
 | `0 5 1 * *` | SMS usage rollover | | FR-NOT-03 |
 
 **As built (B22).** Definitions are in `src/jobs/crons.ts`; each step adds its own. `cleanup` (B22) and the three alert checks (B26, §3) exist so far. The slot and the outbox row are written in one transaction. `cron_run.status` is `ENQUEUED`, then `DONE` or `FAILED`; a slot that came too late is `SKIPPED`. `cleanup` runs the tasks the modules registered with `CleanupService`; one failing task does not stop the others, and the job is then tried again. It deletes ops > 30 d, unfinished uploads 24 h after their last request, OTPs and recovery attempts > 1 d, failed jobs > 30 d and `cron_run` > 30 d, but never the latest slot of a job (a monthly job would run again). Notifications > 90 d since B27. Idempotency keys, events and exports join with their tables. The relay is a loop of the worker, not a cron job.

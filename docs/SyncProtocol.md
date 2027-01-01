@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | Sync protocol v1 / Doc 1.12 (31 Dec 2026) — `buyer`, `sale` and `payment` as built in B28; a wrong sale or payment is cancelled (§6.3). The protocol version stays 1 (Sync protocol v1 / Doc 1.11 (31 Dec 2026) — `escalatedAt` in `alert` (B27); a member without any farm gets no rows of a farm. The protocol version stays 1 (Sync protocol v1 / Doc 1.10 (31 Dec 2026) — `alert` as built in B26. The protocol version stays 1 (Sync protocol v1 / Doc 1.9 (30 Dec 2026) — `DISEASE` in `health_event` (B25). The protocol version stays 1 (Sync protocol v1 / Doc 1.8 (30 Dec 2026) — withdrawal fields in `health_event` and `batch_kpi` rows (B24). The protocol version stays 1 (Sync protocol v1 / Doc 1.7 (30 Dec 2026) — `health_event` and `schedule_task` as built in B23. The protocol version stays 1 (Sync protocol v1 / Doc 1.6 (30 Dec 2026) — §14 processed op ids are deleted after 30 days (B22). The protocol version stays 1 (Sync protocol v1 / Doc 1.5 (30 Dec 2026) — §3 and §14.1 stock adjustments, and feed that a daily entry takes from the stock (B21). The protocol version stays 1 (Sync protocol v1 / Doc 1.4 (30 Dec 2026) — §3 and §14.1 suppliers, items, purchases and stock (B20). The protocol version stays 1 (Sync protocol v1 / Doc 1.3 (30 Dec 2026) — §14.1 weight samples sync (B19). The protocol version stays 1 (Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026))))))))))))) |
+| Version | Sync protocol v1 / Doc 1.13 (1 Jan 2027) — `expense`, payments to suppliers and the cancelling of a purchase as built in B29. The protocol version stays 1 (Sync protocol v1 / Doc 1.12 (31 Dec 2026) — `buyer`, `sale` and `payment` as built in B28; a wrong sale or payment is cancelled (§6.3). The protocol version stays 1 (Sync protocol v1 / Doc 1.11 (31 Dec 2026) — `escalatedAt` in `alert` (B27); a member without any farm gets no rows of a farm. The protocol version stays 1 (Sync protocol v1 / Doc 1.10 (31 Dec 2026) — `alert` as built in B26. The protocol version stays 1 (Sync protocol v1 / Doc 1.9 (30 Dec 2026) — `DISEASE` in `health_event` (B25). The protocol version stays 1 (Sync protocol v1 / Doc 1.8 (30 Dec 2026) — withdrawal fields in `health_event` and `batch_kpi` rows (B24). The protocol version stays 1 (Sync protocol v1 / Doc 1.7 (30 Dec 2026) — `health_event` and `schedule_task` as built in B23. The protocol version stays 1 (Sync protocol v1 / Doc 1.6 (30 Dec 2026) — §14 processed op ids are deleted after 30 days (B22). The protocol version stays 1 (Sync protocol v1 / Doc 1.5 (30 Dec 2026) — §3 and §14.1 stock adjustments, and feed that a daily entry takes from the stock (B21). The protocol version stays 1 (Sync protocol v1 / Doc 1.4 (30 Dec 2026) — §3 and §14.1 suppliers, items, purchases and stock (B20). The protocol version stays 1 (Sync protocol v1 / Doc 1.3 (30 Dec 2026) — §14.1 weight samples sync (B19). The protocol version stays 1 (Sync protocol v1 / Doc 1.2 (30 Dec 2026) — §14.3: a correction made offline is judged by the day it was made (`clientEditedAt`), decided by the owner. The protocol version stays 1 (Sync protocol v1 / Doc 1.1 (29 Dec 2026) — §14 the backend as built in B18: entities, results, conflicts, pull token, waiting for open writers. The protocol version stays 1 (Sync protocol v1 / Doc 1.0.1 (26 Dec 2026: §8 wake-up note also covers a restarting local API; protocol unchanged) · Doc 1.0 (12 Dec 2026)))))))))))))) |
 | Source | SRS FR-SYN-01–08, §10.3, NFR-PRF-03, NFR-PRF-07, NFR-PRF-09, NFR-SEC-10 |
 | Implemented by | Backend `sync` module; Mobile `core/sync` |
 
@@ -62,10 +62,10 @@
 | `stock_lot` | ↓ | SERVER | Server creates from purchases; device mirrors |
 | `stock_movement` | ↓ | SERVER | Made by the server; never overwritten |
 | `stock_adjustment` | ↕ | APPEND | Approved online |
-| `purchase` | ↕ | APPEND-FIN | |
+| `purchase` | ↕ | APPEND-FIN | `ACTION { action: "CANCEL", reason }` by the owner (B29). `paid` and `due` change with payments |
 | `sale` | ↕ | APPEND-FIN | B28. `INSERT` with `batchId`; `ACTION { action: "CANCEL", reason }`. `paid` and `due` come from the server and change with payments |
 | `payment` | ↕ | APPEND-FIN | B28. As `sale`; `allocations` come from the server. Only with `finance.view` |
-| `expense` | ↕ | APPEND-FIN | Edits = new version row server-side |
+| `expense` | ↕ | APPEND-FIN | B29. `INSERT`; `ACTION` `CANCEL` instead of edits. Pulled with `expense.view`, the amount only with `finance.view`. Without the shares: they change every day; ask `GET /expenses/{id}` |
 | `supplier`, `buyer` | ↕ | LWW-FIELD | |
 | `power_outage` | ↕ | LWW-FIELD | |
 | `loss_event` | ↕ | APPEND | R1.0 |
@@ -220,7 +220,7 @@ The server keeps both source entries (`daily_record_entry` rows) and a computed 
 
 Never merged or overwritten. A device-side edit of a sale, purchase, payment, expense, or stock adjustment becomes a **reversal + new entry** pair, generated by the device as two ops.
 
-**As built (B28)** for `sale` and `payment`: the first op is an `ACTION` `CANCEL` with a reason, the second an `INSERT` with a new id. The cancelled record stays, marked, and no reversal row is made. An `INSERT` before its buyer has arrived is `PARENT_MISSING`.
+**As built (B28, B29)** for `sale`, `payment`, `purchase` and `expense`: the first op is an `ACTION` `CANCEL` with a reason, the second an `INSERT` with a new id. The cancelled record stays, marked, and no reversal row is made. An `INSERT` before its buyer or supplier has arrived is `PARENT_MISSING`.
 
 ---
 
@@ -352,7 +352,7 @@ Where this section is more exact than the sections above, it describes the runni
 | `power_outage` | INSERT, UPDATE, UPSERT | yes | `farmId` in the payload |
 | `sample` | INSERT, UPSERT | yes | `batchId` in the payload. Only added, never changed. The row holds what was weighed; age, target and biomass are left to the device, because they follow the batch |
 | `supplier`, `inventory_item` | INSERT, UPSERT, UPDATE | yes | Merged field by field. Suppliers go to members with `supplier.view`, items to those with `stock.view` |
-| `purchase` | INSERT, UPSERT | yes | With its lines in the payload. Only added, never changed. Waits (`PARENT_MISSING`) for the farm, the supplier and the items. Pulled with `supplier.view` |
+| `purchase` | INSERT, UPSERT, ACTION | yes | With its lines in the payload. Only added, or cancelled (B29). Waits (`PARENT_MISSING`) for the farm, the supplier and the items. Pulled with `supplier.view` |
 | `stock_lot`, `stock_movement`, `stock_balance` | no | yes | Made by the server from the purchases, the daily entries and the adjustments. The id of a balance is `<itemId>:<farmId>` |
 | `stock_adjustment` | INSERT, UPSERT | yes | Waits (`PARENT_MISSING`) for the farm and the item. Approving and rejecting stay online. Pulled with `stock.view` |
 | `batch_kpi` | no | yes | Server figures; the id is that of the batch |
