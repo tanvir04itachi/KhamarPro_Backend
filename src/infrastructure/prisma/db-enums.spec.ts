@@ -26,7 +26,9 @@ import {
   TenantType as DbTenantType,
   UnitStatus as DbUnitStatus,
   UnitType as DbUnitType,
+  AllocationRule as DbAllocationRule,
   AllocationTarget as DbAllocationTarget,
+  ExpenseCategory as DbExpenseCategory,
   BuyerType as DbBuyerType,
   DeductionType as DbDeductionType,
   PaymentDirection as DbPaymentDirection,
@@ -64,8 +66,10 @@ import {
   TenantType,
   UnitStatus,
   UnitType,
+  AllocationRule,
   AllocationTarget,
   BuyerType,
+  ExpenseCategory,
   DeductionType,
   PaymentDirection,
   PaymentMethod,
@@ -114,6 +118,8 @@ describe('database enums', () => {
     ['ScheduleItemType', DbScheduleItemType, ScheduleItemType],
     ['TaskStatus', DbTaskStatus, TaskStatus],
     ['AllocationTarget', DbAllocationTarget, AllocationTarget],
+    ['AllocationRule', DbAllocationRule, AllocationRule],
+    ['ExpenseCategory', DbExpenseCategory, ExpenseCategory],
     ['BuyerType', DbBuyerType, BuyerType],
     ['DeductionType', DbDeductionType, DeductionType],
     ['PaymentDirection', DbPaymentDirection, PaymentDirection],
@@ -122,7 +128,7 @@ describe('database enums', () => {
     ['PricingUnit', DbPricingUnit, PricingUnit],
     ['ProductType', DbProductType, ProductType],
     ['SaleChannel', DbSaleChannel, SaleChannel],
-  ])('match the enum %s (B13–B28)', (_name, db, shared) => {
+  ])('match the enum %s (B13–B29)', (_name, db, shared) => {
     expect(Object.values(db).sort()).toEqual(Object.values(shared).sort());
   });
 
