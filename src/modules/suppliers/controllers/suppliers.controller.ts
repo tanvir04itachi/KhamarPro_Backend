@@ -11,6 +11,13 @@ import {
   SupplierResponse,
   UpdateSupplierDto,
 } from '../dto/supplier.dto';
+import {
+  SupplierAgingQuery,
+  SupplierAgingResponse,
+  SupplierLedgerQuery,
+  SupplierLedgerResponse,
+} from '../dto/supplier-ledger.dto';
+import { SupplierLedgerService } from '../services/supplier-ledger.service';
 import { SuppliersService } from '../services/suppliers.service';
 
 /** Suppliers (APIEndpoint §16; M-88). */
@@ -19,7 +26,10 @@ import { SuppliersService } from '../services/suppliers.service';
 @ApiHeader({ name: 'X-Tenant-Id', required: true })
 @Controller('suppliers')
 export class SuppliersController {
-  constructor(private readonly suppliers: SuppliersService) {}
+  constructor(
+    private readonly suppliers: SuppliersService,
+    private readonly ledger: SupplierLedgerService,
+  ) {}
 
   @Get()
   @Capability('supplier.view')
@@ -36,6 +46,29 @@ export class SuppliersController {
   @ApiResponse({ status: 201, type: SupplierResponse })
   create(@Ctx() ctx: RequestContext, @Body() dto: CreateSupplierDto): Promise<SupplierResponse> {
     return this.suppliers.create(ctx, dto);
+  }
+
+  @Get('aging')
+  @Capability('finance.view')
+  @ApiOperation({ summary: 'What is owed to suppliers, by age of the purchases (FR-FIN-08, M-88, W-44)' })
+  @ApiResponse({ status: 200, type: SupplierAgingResponse })
+  aging(@Ctx() ctx: RequestContext, @Query() query: SupplierAgingQuery): Promise<SupplierAgingResponse> {
+    return this.ledger.aging(ctx, query);
+  }
+
+  @Get(':supplierId/ledger')
+  @Capability('finance.view')
+  @ApiOperation({
+    summary: 'Purchases and payments of a supplier with the balance, newest first (FR-FIN-04)',
+  })
+  @ApiResponse({ status: 200, type: SupplierLedgerResponse })
+  async ledgerOf(
+    @Ctx() ctx: RequestContext,
+    @Param('supplierId', IdParamPipe) supplierId: string,
+    @Query() query: SupplierLedgerQuery,
+  ): Promise<Envelope<SupplierLedgerResponse>> {
+    const { ledger, nextCursor, limit } = await this.ledger.of(ctx, supplierId, query);
+    return new Envelope(ledger, { nextCursor, limit, total: null });
   }
 
   @Get(':supplierId')

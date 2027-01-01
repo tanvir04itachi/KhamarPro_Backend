@@ -4,7 +4,7 @@ import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@n
 import { Capability, Ctx, type RequestContext } from '../../../common/auth';
 import { Envelope } from '../../../common/http/envelope';
 import { IdParamPipe } from '../../../common/pipes/id-param.pipe';
-import { CancelDto } from '../dto/payment.dto';
+import { CancelDto } from '../../payments';
 import { ListSalesQuery, SaleResponse, SavedSaleResponse } from '../dto/sale.dto';
 import { SalesService } from '../services/sales.service';
 

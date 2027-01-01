@@ -4,6 +4,7 @@ import { type RequestContext } from '../../../common/auth';
 import { type TxClient } from '../../../infrastructure/prisma';
 import { validateDto } from '../../../common/validation/validate-dto';
 import { FarmDirectoryService } from '../../farms';
+import { cancelReasonOf } from '../../payments';
 import { assertParentPlace, type FeedChange, type FeedRange, idIn, SyncRegistryService } from '../../sync';
 import { farmsOf } from '../domain/farms-of';
 import { CreateAdjustmentDto } from '../dto/adjustment.dto';
@@ -80,6 +81,11 @@ export class InventorySyncHandler implements OnModuleInit {
         },
         save: (ctx, id, payload) =>
           this.purchases.create(ctx, validateDto(CreatePurchaseDto, { ...payload, id })),
+      },
+      assertVisible: (ctx, id) => this.purchases.assertVisible(ctx, id),
+      action: {
+        capability: 'purchase.cancel',
+        save: (ctx, id, payload) => this.purchases.cancel(ctx, id, cancelReasonOf(payload)),
       },
     });
     this.registry.registerFeed({

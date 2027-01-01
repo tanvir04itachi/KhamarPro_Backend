@@ -75,6 +75,14 @@ export class UnitsRepository {
     return this.find(db, tenantId, id);
   }
 
+  async areas(db: TxClient, tenantId: string, ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const rows = await db.unit.findMany({
+      where: { tenantId, id: { in: [...ids] } },
+      select: { id: true, areaSqm: true },
+    });
+    return new Map(rows.map((u) => [u.id, u.areaSqm.toFixed(3)]));
+  }
+
   /** Deleted units too. `places` null = every unit of the tenant; `units` null = the whole farm. */
   async changes(
     db: TxClient,

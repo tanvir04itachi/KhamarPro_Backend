@@ -18,7 +18,7 @@ type CronJob<Q extends keyof JobPayloads> = CronTime & {
   readonly queue: Q;
   payload(slot: Date): JobPayloads[Q];
 };
-export type CronDefinition = CronJob<'cleanup'> | CronJob<'alert-eval'>;
+export type CronDefinition = CronJob<'cleanup'> | CronJob<'alert-eval'> | CronJob<'expense-allocation'>;
 
 const alerts = (job: string, cron: string, check: AlertCheck): CronDefinition => ({
   job,
@@ -30,6 +30,12 @@ const alerts = (job: string, cron: string, check: AlertCheck): CronDefinition =>
 /** The schedule (BackgroundJobsAndIntegrations §2). Each step adds the jobs it builds. */
 export const CRONS: readonly CronDefinition[] = [
   { job: 'cleanup', cron: '30 3 * * *', queue: 'cleanup', payload: () => ({}) },
+  {
+    job: 'expense-allocation',
+    cron: '0 4 * * *',
+    queue: 'expense-allocation',
+    payload: (slot) => ({ kind: 'ALL_TENANTS', slot: slot.toISOString() }),
+  },
   alerts('alerts-batches', '0 7 * * *', 'BATCHES'),
   alerts('alerts-stock', '0 8 * * *', 'STOCK'),
   // The cutoff can be set per tenant, farm and batch, so every full hour looks for those that passed.

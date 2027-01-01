@@ -125,6 +125,24 @@ export function toPurchaseData(input: PurchaseInput, today: LocalDate): Purchase
   };
 }
 
+/**
+ * Nothing paid yet. What is paid and due of a bill follows the payments: the money that came with it is the
+ * first of them.
+ */
+export const unpaid = (data: PurchaseData): PurchaseData => ({
+  ...data,
+  paid: '0.00',
+  due: data.total,
+  paymentStatus: toDecimal(data.total).isZero() ? 'PAID' : 'CREDIT',
+});
+
+/** A bill the way it was written down, with `paid` at that time. */
+export function asWritten(data: PurchaseData, paid: string): PurchaseData {
+  const due = toDecimal(data.total).minus(toDecimal(paid));
+  const open = toDecimal(paid).isZero() ? 'CREDIT' : 'PARTIAL';
+  return { ...data, paid, due: toFixedString(due, 2), paymentStatus: due.isZero() ? 'PAID' : open };
+}
+
 export interface ItemMeasure {
   readonly unit: StockUnit;
   readonly packSizeKg: string | null;

@@ -4,6 +4,7 @@ import { AlertThresholdsModule } from '../alert-thresholds';
 import { BatchesModule } from '../batches';
 import { CatalogModule } from '../catalog';
 import { FarmsModule } from '../farms';
+import { PaymentsModule } from '../payments';
 import { SuppliersModule } from '../suppliers';
 import { SyncModule } from '../sync';
 import { InventoryController } from './controllers/inventory.controller';
@@ -22,7 +23,15 @@ import { InventorySyncHandler } from './sync/inventory.sync-handler';
 
 /** Items, purchases and stock (B20), consumption, costing and adjustments (B21; DetailedFolderArchitecture: inventory/). */
 @Module({
-  imports: [AlertThresholdsModule, BatchesModule, CatalogModule, FarmsModule, SuppliersModule, SyncModule],
+  imports: [
+    AlertThresholdsModule,
+    BatchesModule,
+    CatalogModule,
+    FarmsModule,
+    PaymentsModule,
+    SuppliersModule,
+    SyncModule,
+  ],
   controllers: [InventoryController],
   providers: [
     AdjustmentsRepository,

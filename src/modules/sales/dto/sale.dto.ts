@@ -24,7 +24,7 @@ import { IsDecimalString } from '../../../common/validation/is-decimal-string';
 import { IsLocalDate } from '../../../common/validation/is-local-date';
 import { IsOptionalNotNull } from '../../../common/validation/is-optional-not-null';
 import { WithdrawalProductResponse } from '../../health';
-import { AMOUNT, METHODS } from './payment.dto';
+import { AMOUNT, METHODS } from '../../payments';
 
 const PRODUCTS = Object.values(ProductType);
 /** Selling back to a dealer and to a contract company come with those modules. */

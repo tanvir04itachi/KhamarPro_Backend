@@ -185,7 +185,9 @@ export class PurchaseResponse {
   readonly discount!: string;
   @ApiProperty({ example: '500.00' }) @FinanceField() readonly transportCost!: string;
   @ApiProperty({ example: '150500.00' }) @FinanceField() readonly total!: string;
-  @ApiProperty({ example: '0.00' }) @FinanceField() readonly paid!: string;
+  @ApiProperty({ example: '0.00', description: 'Follows the payments to the supplier' })
+  @FinanceField()
+  readonly paid!: string;
   @ApiProperty({ example: '150500.00' }) @FinanceField() readonly due!: string;
   @ApiProperty({ type: String, nullable: true }) readonly dueDate!: string | null;
   @ApiProperty({ enum: PaymentStatus }) readonly paymentStatus!: PaymentStatus;
@@ -202,7 +204,10 @@ export class PurchaseResponse {
   @FinanceField()
   readonly creditMarkupPct!: string | null;
   @ApiProperty({ type: String, nullable: true }) readonly notes!: string | null;
-  @ApiProperty({ example: 1, description: 'Always 1: a purchase is never changed' })
+  @ApiProperty({ type: String, nullable: true }) readonly cancelledAt!: string | null;
+  @ApiProperty({ format: 'uuid', type: String, nullable: true }) readonly cancelledBy!: string | null;
+  @ApiProperty({ type: String, nullable: true }) readonly cancelReason!: string | null;
+  @ApiProperty({ example: 1, description: 'Payments and cancelling change a purchase, nothing else' })
   readonly version!: number;
   @ApiProperty() readonly createdAt!: string;
 }

@@ -72,6 +72,37 @@ export class PowerOutagesRepository {
     return o && toRow(o);
   }
 
+  async findMany(db: TxClient, tenantId: string, ids: readonly string[]): Promise<OutageRow[]> {
+    if (ids.length === 0) return [];
+    const rows = await db.powerOutage.findMany({
+      where: { tenantId, id: { in: [...ids] } },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map(toRow);
+  }
+
+  /** Outages with a fuel cost that share some time with [from, before). */
+  async withFuel(
+    db: TxClient,
+    tenantId: string,
+    farmId: string,
+    from: Date,
+    before: Date,
+  ): Promise<string[]> {
+    const rows = await db.powerOutage.findMany({
+      where: {
+        tenantId,
+        farmId,
+        fuelCost: { gt: 0 },
+        startAt: { lt: before },
+        OR: [{ endAt: null }, { endAt: { gt: from } }],
+      },
+      select: { id: true },
+      orderBy: { id: 'asc' },
+    });
+    return rows.map((o) => o.id);
+  }
+
   /** Another outage of the farm that shares some time with this one; one without an end never ends. */
   async overlapping(
     db: TxClient,

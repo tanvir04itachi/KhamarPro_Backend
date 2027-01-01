@@ -31,10 +31,12 @@ export interface AdjustmentRow {
   readonly createdAt: Date;
 }
 
-/** The columns of batch_kpi. Of the money only the total cost is one: the rest is in the movements and sales. */
+/** The columns of batch_kpi. Of the money only the total cost is one: the rest is in the movements, expenses and sales. */
 function toColumns({
   feedCost: _feed,
   healthCost: _health,
+  expenseCost: _expense,
+  overheadCost: _overhead,
   revenue: _revenue,
   salesDue: _due,
   ...figures
@@ -72,7 +74,7 @@ const toAdjustment = (a: AdjustmentRecord): AdjustmentRow => ({
 /** batch_adjustment and batch_kpi access (FR-BAT-08, AC-13). Runs in the caller's RLS context. */
 @Injectable()
 export class BatchKpiRepository {
-  /** What changed each batch so far: its days, its adjustments and its sales. Transfers add theirs here. */
+  /** What changed each batch so far: its days, its adjustments, its costs and its sales. Transfers add theirs here. */
   async totals(
     db: TxClient,
     tenantId: string,
@@ -99,6 +101,14 @@ export class BatchKpiRepository {
       const own = costs.filter((c) => c.batchId === batchId && (c.refType === 'HEALTH_EVENT') === health);
       return toFixedString(sum(own.map((c) => c._sum.value?.toFixed() ?? 0)).negated(), 2);
     };
+    const expenses = await db.expense.groupBy({
+      by: ['batchId'],
+      where: { ...where, cancelledAt: null },
+      _sum: { amount: true },
+    });
+    const shares = await db.expenseAllocation.groupBy({ by: ['batchId'], where, _sum: { amount: true } });
+    const expenseOf = new Map(expenses.map((e) => [e.batchId, e._sum.amount?.toFixed(2)]));
+    const shareOf = new Map(shares.map((s) => [s.batchId, s._sum.amount?.toFixed(2)]));
     const samples = await this.latestSamples(db, tenantId, batchIds);
     const withdrawals = await db.healthEvent.groupBy({
       by: ['batchId'],
@@ -129,6 +139,8 @@ export class BatchKpiRepository {
             ),
             feedCost: costOf(id, false),
             healthCost: costOf(id, true),
+            expenseCost: expenseOf.get(id) ?? '0.00',
+            overheadCost: shareOf.get(id) ?? '0.00',
             ...(sold ? { sales: sold.sales } : {}),
             ...(latestSample ? { latestSample } : {}),
             ...(blockedUntil ? { withdrawalBlockedUntil: blockedUntil.toISOString().slice(0, 10) } : {}),

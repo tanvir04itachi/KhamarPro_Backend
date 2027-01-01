@@ -82,6 +82,13 @@ export class BatchKpiService {
     await this.repository.save(tx, tenantId, batchId, kpis);
     await this.requestRefresh(tx, tenantId, batchId);
     await this.requestAlerts(tx, tenantId, batchId);
+    // Its animals or days may have changed, and with them what every batch of the farm carries.
+    await this.outbox.enqueue(
+      tx,
+      'expense-allocation',
+      { kind: 'BATCH', tenantId, batchId },
+      { jobId: `expense:batch:${batchId}`, delayMs: REFRESH_DELAY_MS },
+    );
   }
 
   /** Has the alerts of the batch checked after the transaction. */
@@ -140,6 +147,8 @@ export class BatchKpiService {
         feedKg: '0.000',
         feedCost: '0.00',
         healthCost: '0.00',
+        expenseCost: '0.00',
+        overheadCost: '0.00',
       },
       initialAvgWeightKg: data.initialAvgWeightKg,
       latestAvgWeightKg: sample?.avgWeightKg ?? null,
@@ -161,11 +170,13 @@ export const placementCostOf = (data: BatchRow['data']): string =>
   );
 
 export function kpiView(kpis: BatchKpis, feedDaysRemaining: string | null = null): BatchKpiResponse {
-  const { costToDate, feedCost, healthCost, revenue, salesDue, ...figures } = kpis;
+  const { costToDate, feedCost, healthCost, expenseCost, overheadCost, revenue, salesDue, ...figures } = kpis;
   const finance = Object.assign(new BatchFinanceKpis(), {
     costToDate,
     feedCost,
     healthCost,
+    expenseCost,
+    overheadCost,
     revenue,
     salesDue,
     projectedProfit: null,

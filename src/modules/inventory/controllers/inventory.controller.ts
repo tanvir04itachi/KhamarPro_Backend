@@ -6,6 +6,7 @@ import { Envelope } from '../../../common/http/envelope';
 import { expectedVersion } from '../../../common/http/if-match';
 import { IdParamPipe } from '../../../common/pipes/id-param.pipe';
 import { type Page } from '../../../shared/pagination/cursor';
+import { CancelDto } from '../../payments';
 import {
   AdjustmentResponse,
   ApproveAdjustmentDto,
@@ -182,8 +183,8 @@ export class InventoryController {
   @ApiOperation({
     summary: 'Record a purchase (OWNER, MANAGER; FR-INV-02, M-48)',
     description:
-      'Fills the stock in the same step. Transport and discount are shared by line value. A purchase is ' +
-      'never changed.',
+      'Fills the stock in the same step. Transport and discount are shared by line value. What was paid is ' +
+      'a payment to the supplier; what was paid in advance is used next. A wrong purchase is cancelled.',
   })
   @ApiResponse({ status: 201, type: PurchaseResponse })
   createPurchase(@Ctx() ctx: RequestContext, @Body() dto: CreatePurchaseDto): Promise<PurchaseResponse> {
@@ -199,5 +200,24 @@ export class InventoryController {
     @Param('purchaseId', IdParamPipe) purchaseId: string,
   ): Promise<PurchaseResponse> {
     return this.purchases.get(ctx, purchaseId);
+  }
+
+  @Post('purchases/:purchaseId/cancel')
+  @HttpCode(200)
+  @Capability('purchase.cancel')
+  @ApiOperation({
+    summary: 'Cancel a wrong purchase, with a reason (OWNER); then enter it again',
+    description:
+      'The goods leave the stock and what was used since gets its cost as if they had never come; what only ' +
+      'they covered is used without stock. The payment made with it is cancelled, other payments for it are ' +
+      'an advance again.',
+  })
+  @ApiResponse({ status: 200, type: PurchaseResponse })
+  cancelPurchase(
+    @Ctx() ctx: RequestContext,
+    @Param('purchaseId', IdParamPipe) purchaseId: string,
+    @Body() dto: CancelDto,
+  ): Promise<PurchaseResponse> {
+    return this.purchases.cancel(ctx, purchaseId, dto.reason);
   }
 }

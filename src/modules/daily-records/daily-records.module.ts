@@ -20,6 +20,7 @@ import { EntryFeedService } from './services/entry-feed.service';
 import { LateApprovalsService } from './services/late-approvals.service';
 import { MortalityPhotosService } from './services/mortality-photos.service';
 import { MortalityWatchService } from './services/mortality-watch.service';
+import { OutageFuelService } from './services/outage-fuel.service';
 import { PowerOutagesService } from './services/power-outages.service';
 import { PrefillService } from './services/prefill.service';
 import { DailyRecordSyncHandler } from './sync/daily-record.sync-handler';
@@ -53,10 +54,12 @@ import { PowerOutageSyncHandler } from './sync/power-outage.sync-handler';
     LateApprovalsService,
     MortalityPhotosService,
     MortalityWatchService,
+    OutageFuelService,
     PowerOutagesService,
     PrefillService,
     DailyRecordSyncHandler,
     PowerOutageSyncHandler,
   ],
+  exports: [OutageFuelService],
 })
 export class DailyRecordsModule {}

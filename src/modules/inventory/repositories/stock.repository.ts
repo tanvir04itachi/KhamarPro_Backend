@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { type ItemCategory, type Prisma, type StockUnit } from '@prisma/client';
+import { type ItemCategory, Prisma, type StockUnit } from '@prisma/client';
 
 import { type TxClient } from '../../../infrastructure/prisma';
 import { uuid7 } from '../../../shared/ids/uuid7';
@@ -7,6 +7,7 @@ import { type LocalDate } from '../../../shared/money';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
 import { type FeedRange, inFeedRange } from '../../sync';
 import { type Balance, type CostingMethod, type Owed, StockAccount, type Taken } from '../domain/costing';
+import { type Booked, type Correction, type History } from '../domain/replay';
 import { betweenDays, dayOf, type DayRange, fromColumn, toColumn } from './purchases.repository';
 
 /** More lots than a screen can show; the devices get all of them through the sync. */
@@ -114,10 +115,7 @@ export class StockRepository {
       data: ids.map((itemId) => ({ tenantId, farmId, itemId })),
       skipDuplicates: true,
     });
-    await db.$queryRaw`
-      SELECT 1 FROM stock_balance
-       WHERE tenant_id = ${tenantId}::uuid AND farm_id = ${farmId}::uuid AND item_id = ANY(${ids}::uuid[])
-       ORDER BY item_id FOR UPDATE`;
+    await this.lockBalances(db, tenantId, farmId, ids);
     // Read under the lock: a purchase may just have covered what the record used without stock.
     const used = correctedRef ? await this.takenBy(db, tenantId, correctedRef) : [];
     const usedLots = used.flatMap((t) => (t.lotId ? [t.lotId] : []));
@@ -152,6 +150,20 @@ export class StockRepository {
     );
   }
 
+  /** In a fixed order. */
+  async lockBalances(
+    db: TxClient,
+    tenantId: string,
+    farmId: string,
+    itemIds: readonly string[],
+  ): Promise<void> {
+    await db.$queryRaw`
+      SELECT 1 FROM stock_balance
+       WHERE tenant_id = ${tenantId}::uuid AND farm_id = ${farmId}::uuid
+         AND item_id = ANY(${[...itemIds]}::uuid[])
+       ORDER BY item_id FOR UPDATE`;
+  }
+
   /** What was used without stock and is not covered yet, in the order it was used. */
   private async owed(
     db: TxClient,
@@ -162,6 +174,7 @@ export class StockRepository {
     const rows = await db.$queryRaw<
       {
         itemId: string;
+        type: 'CONSUME' | 'ADJUST';
         refType: string;
         refId: string;
         batchId: string | null;
@@ -173,19 +186,14 @@ export class StockRepository {
     >`
       SELECT item_id::text AS "itemId", ref_type AS "refType", ref_id::text AS "refId",
              batch_id::text AS "batchId", max(moved_on)::text AS "movedOn", max(reason) AS reason,
-             (-sum(qty))::text AS qty, (-sum(value))::text AS value
+             max(type::text) AS type, (-sum(qty))::text AS qty, (-sum(value))::text AS value
         FROM stock_movement
        WHERE tenant_id = ${tenantId}::uuid AND farm_id = ${farmId}::uuid
          AND item_id = ANY(${[...itemIds]}::uuid[]) AND lot_id IS NULL
        GROUP BY item_id, ref_type, ref_id, batch_id
       HAVING sum(qty) <> 0
        ORDER BY min(sync_seq)`;
-    return rows.map(({ itemId, qty, value, ...purpose }) => ({
-      itemId,
-      qty,
-      value,
-      purpose: { ...purpose, type: 'CONSUME' },
-    }));
+    return rows.map(({ itemId, qty, value, ...purpose }) => ({ itemId, qty, value, purpose }));
   }
 
   /** What one record has taken so far, net of its corrections. */
@@ -224,6 +232,23 @@ export class StockRepository {
     return new Map(rows.map(({ refId, ...r }) => [refId, r]));
   }
 
+  /** The lots that do not hold this already. */
+  async lotsToChange(
+    db: TxClient,
+    tenantId: string,
+    lots: Correction['lots'],
+  ): Promise<{ readonly id: string; readonly qtyRemaining: string }[]> {
+    const rows = await db.stockLot.findMany({
+      where: { tenantId, id: { in: [...lots.keys()] } },
+      select: { id: true, qtyRemaining: true },
+      orderBy: { id: 'asc' },
+    });
+    return rows.flatMap(({ id, qtyRemaining }) => {
+      const wanted = lots.get(id);
+      return wanted !== undefined && wanted !== qtyRemaining.toFixed(3) ? [{ id, qtyRemaining: wanted }] : [];
+    });
+  }
+
   async lot(db: TxClient, tenantId: string, id: string): Promise<LotRow | null> {
     const l = await db.stockLot.findFirst({ where: { tenantId, id }, include: WITH_ITEM });
     return l && toLot(l);
@@ -256,10 +281,91 @@ export class StockRepository {
     });
   }
 
+  /** The items of a purchase with the lots it brought in. */
+  async lotsOfPurchase(db: TxClient, tenantId: string, purchaseId: string): Promise<Map<string, string[]>> {
+    const lots = await db.stockLot.findMany({
+      where: { tenantId, purchaseLine: { purchaseId } },
+      select: { id: true, itemId: true },
+      orderBy: { itemId: 'asc' },
+    });
+    const byItem = new Map<string, string[]>();
+    for (const l of lots) byItem.set(l.itemId, [...(byItem.get(l.itemId) ?? []), l.id]);
+    return byItem;
+  }
+
+  /**
+   * The stock of an item just before these lots came in, and everything since. The caller holds the lock of
+   * the balance. It goes back further when a purchase from before was cancelled after them.
+   */
+  async historySince(
+    db: TxClient,
+    where: { readonly tenantId: string; readonly farmId: string; readonly itemId: string },
+    lotIds: readonly string[],
+  ): Promise<History> {
+    const { tenantId, farmId, itemId } = where;
+    const own = Prisma.sql`tenant_id = ${tenantId}::uuid AND farm_id = ${farmId}::uuid
+                           AND item_id = ${itemId}::uuid`;
+    const [start] = await db.$queryRaw<{ seq: bigint | null }[]>`
+      WITH RECURSIVE lot_life AS (
+        SELECT lot_id, min(sync_seq) AS born,
+               max(sync_seq) FILTER (WHERE type = 'PURCHASE' AND qty < 0) AS gone
+          FROM stock_movement WHERE ${own} AND lot_id IS NOT NULL GROUP BY lot_id
+      ), start(seq) AS (
+        SELECT min(born) FROM lot_life WHERE lot_id = ANY(${[...lotIds]}::uuid[])
+        UNION
+        SELECT l.born FROM start s JOIN lot_life l ON l.born < s.seq AND l.gone > s.seq
+      )
+      SELECT min(seq) AS seq FROM start`;
+    const from = start?.seq;
+    if (from === null || from === undefined) throw new Error('The lots of a purchase have no movements');
+    const since = await db.$queryRaw<Booked[]>`
+      SELECT extract(epoch FROM created_at)::text || ':' || xmin::text AS request, type::text AS type,
+             ref_type AS "refType", ref_id::text AS "refId", batch_id::text AS "batchId",
+             moved_on::text AS "movedOn", reason, lot_id::text AS "lotId", qty::text AS qty,
+             unit_cost::text AS "unitCost", value::text AS value
+        FROM stock_movement WHERE ${own} AND sync_seq >= ${from}
+       ORDER BY sync_seq`;
+    const parts = await db.$queryRaw<
+      (Omit<Booked, 'request' | 'unitCost'> & { readonly type: 'CONSUME' | 'ADJUST' })[]
+    >`
+      SELECT max(type::text) AS type, ref_type AS "refType", ref_id::text AS "refId", batch_id::text AS "batchId",
+             max(moved_on)::text AS "movedOn", max(reason) AS reason, lot_id::text AS "lotId",
+             (-sum(qty))::text AS qty, (-sum(value))::text AS value
+        FROM stock_movement
+       WHERE ${own} AND sync_seq < ${from} AND type <> 'PURCHASE'
+         AND (lot_id IS NULL OR ref_id IN (SELECT ref_id FROM stock_movement WHERE ${own} AND sync_seq >= ${from}))
+       GROUP BY ref_type, ref_id, batch_id, lot_id
+      HAVING sum(qty) < 0
+       ORDER BY min(sync_seq)`;
+    // What the lots held then: what came in less what had gone out.
+    const lots = await db.$queryRaw<History['lots']>`
+      SELECT l.id::text AS id, l.received_on::text AS "receivedOn", m.qty::text AS "qtyRemaining",
+             l.unit_cost::text AS "unitCost"
+        FROM stock_lot l
+        JOIN (SELECT lot_id, sum(qty) AS qty FROM stock_movement
+               WHERE ${own} AND sync_seq < ${from} AND lot_id IS NOT NULL GROUP BY lot_id) m ON m.lot_id = l.id
+       WHERE l.tenant_id = ${tenantId}::uuid
+         AND (m.qty > 0 OR l.id IN (SELECT lot_id FROM stock_movement WHERE ${own} AND ref_id IN
+               (SELECT ref_id FROM stock_movement WHERE ${own} AND sync_seq >= ${from})))
+       ORDER BY l.received_on, l.created_at, l.id`;
+    const [then] = await db.$queryRaw<{ value: string; qtyOnHand: string; avgCost: string }[]>`
+      SELECT coalesce(sum(value), 0)::text AS value, coalesce(sum(qty), 0)::text AS "qtyOnHand",
+             coalesce((SELECT unit_cost FROM stock_movement WHERE ${own} AND sync_seq < ${from}
+                        ORDER BY sync_seq DESC LIMIT 1), 0)::text AS "avgCost"
+        FROM stock_movement WHERE ${own} AND sync_seq < ${from}`;
+    if (!then) throw new Error('The stock before a purchase was not read');
+    return {
+      balance: then,
+      lots,
+      parts: parts.map(({ lotId, qty, value, ...purpose }) => ({ lotId, qty, value, purpose })),
+      since,
+    };
+  }
+
   /** Writes what changed in an account. New lots must be there already. */
   async saveAccount(
     db: TxClient,
-    account: StockAccount,
+    account: Pick<StockAccount, 'moves' | 'changedLots' | 'balance'>,
     row: {
       readonly tenantId: string;
       readonly farmId: string;

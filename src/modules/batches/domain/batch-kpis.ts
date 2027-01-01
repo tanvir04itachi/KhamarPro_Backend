@@ -75,10 +75,12 @@ export interface BatchKpis {
   readonly withdrawalBlockedUntil: string | null;
   readonly feedCost: string;
   readonly healthCost: string;
+  readonly expenseCost: string;
+  readonly overheadCost: string;
   /** Of the sales, after deductions; and what the buyers still owe of it. */
   readonly revenue: string;
   readonly salesDue: string;
-  /** Placement, feed and medicine; expenses add theirs later. */
+  /** Placement, feed, medicine, its own expenses and its share of the common ones. */
   readonly costToDate: string;
 }
 
@@ -163,8 +165,13 @@ export function computeKpis(input: KpiInput): BatchKpis {
     feedCost: toFixedString(totals.feedCost, 2),
     withdrawalBlockedUntil: totals.withdrawalBlockedUntil ?? null,
     healthCost: toFixedString(totals.healthCost, 2),
+    expenseCost: toFixedString(totals.expenseCost, 2),
+    overheadCost: toFixedString(totals.overheadCost, 2),
     revenue: totals.sales?.revenue ?? '0.00',
     salesDue: totals.sales?.due ?? '0.00',
-    costToDate: toFixedString(sum([input.placementCost, totals.feedCost, totals.healthCost]), 2),
+    costToDate: toFixedString(
+      sum([input.placementCost, totals.feedCost, totals.healthCost, totals.expenseCost, totals.overheadCost]),
+      2,
+    ),
   };
 }

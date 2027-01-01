@@ -2,34 +2,26 @@ import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 
 import { BATCH_SCOPE_PORT, type BatchScopePort } from '../../../common/auth';
 import { validateDto } from '../../../common/validation/validate-dto';
-import { DomainError } from '../../../shared/errors/domain-error';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { onDevicesOf } from '../../batches';
-import { FarmDirectoryService } from '../../farms';
-import { assertParentPlace, idIn, omit, type Payload, SyncRegistryService } from '../../sync';
-import { farmsOf } from '../domain/farms-of';
+import { cancelReasonOf } from '../../payments';
+import { assertParentPlace, idIn, omit, SyncRegistryService } from '../../sync';
 import { CreateBuyerDto, UpdateBuyerDto } from '../dto/buyer.dto';
-import { CancelDto, CreatePaymentDto } from '../dto/payment.dto';
 import { CreateSaleDto, type SaleResponse } from '../dto/sale.dto';
 import { BuyersRepository } from '../repositories/buyers.repository';
-import { PaymentsRepository } from '../repositories/payments.repository';
 import { SalesRepository } from '../repositories/sales.repository';
 import { BuyersService, buyerView } from '../services/buyers.service';
-import { PaymentsService, paymentView } from '../services/payments.service';
 import { SalesService, saleView, saleWarnings } from '../services/sales.service';
 
-/** Buyers, sales and payments in the sync, with the rules of their services. */
+/** Buyers and sales in the sync, with the rules of their services. */
 @Injectable()
 export class SalesSyncHandler implements OnModuleInit {
   constructor(
     private readonly registry: SyncRegistryService,
     private readonly buyers: BuyersService,
     private readonly sales: SalesService,
-    private readonly payments: PaymentsService,
     private readonly buyerRows: BuyersRepository,
     private readonly saleRows: SalesRepository,
-    private readonly paymentRows: PaymentsRepository,
-    private readonly farms: FarmDirectoryService,
     @Inject(BATCH_SCOPE_PORT) private readonly batches: BatchScopePort,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -37,7 +29,6 @@ export class SalesSyncHandler implements OnModuleInit {
   onModuleInit(): void {
     this.registerBuyers();
     this.registerSales();
-    this.registerPayments();
   }
 
   private registerBuyers(): void {
@@ -94,7 +85,7 @@ export class SalesSyncHandler implements OnModuleInit {
       assertVisible: (ctx, id) => this.sales.assertVisible(ctx, id),
       action: {
         capability: 'sale.cancel',
-        save: (ctx, id, payload) => this.sales.cancel(ctx, id, reasonOf(payload)),
+        save: (ctx, id, payload) => this.sales.cancel(ctx, id, cancelReasonOf(payload)),
       },
       review: (saved) => ({ status: 'APPLIED', warnings: saleWarnings(saved as unknown as SaleResponse) }),
     });
@@ -110,46 +101,4 @@ export class SalesSyncHandler implements OnModuleInit {
         })),
     });
   }
-
-  private registerPayments(): void {
-    this.registry.registerHandler({
-      entity: 'payment',
-      table: 'payment',
-      create: {
-        capability: 'payment.manage',
-        // Which debts it settled comes from the server.
-        returnsRow: true,
-        assertParent: async (ctx, payload) => {
-          assertParentPlace(ctx, 'farmId', await this.farms.farmPlace(ctx, idIn(payload, 'farmId')));
-          await this.buyers.assertArrived(ctx, idIn(payload, 'partyId'), 'partyId');
-        },
-        save: (ctx, id, payload) =>
-          this.payments.create(ctx, validateDto(CreatePaymentDto, { ...payload, id })),
-      },
-      assertVisible: (ctx, id) => this.payments.assertVisible(ctx, id),
-      action: {
-        capability: 'payment.cancel',
-        save: (ctx, id, payload) => this.payments.cancel(ctx, id, reasonOf(payload)),
-      },
-    });
-    this.registry.registerFeed({
-      entity: 'payment',
-      capability: 'finance.view',
-      changes: async (tx, ctx, range) =>
-        (await this.paymentRows.changes(tx, range, farmsOf(ctx))).map(({ seq, payment }) => ({
-          id: payment.id,
-          seq,
-          version: payment.version,
-          row: paymentView(payment),
-        })),
-    });
-  }
-}
-
-/** The only action: `{ action: 'CANCEL', reason }`. */
-function reasonOf(payload: Payload): string {
-  if (payload['action'] !== 'CANCEL') {
-    throw new DomainError('VALIDATION_FAILED', [{ field: 'action', issue: 'notSupported' }]);
-  }
-  return validateDto(CancelDto, omit(payload, ['action'])).reason;
 }

@@ -68,6 +68,8 @@ export interface FuelShare {
   readonly batch: BatchPresence;
   /** Null when no fuel cost was entered. */
   readonly amount: string | null;
+  /** Population-days. */
+  readonly weight: number;
 }
 
 /**
@@ -83,8 +85,8 @@ export function fuelShares(data: OutageData, batches: readonly BatchPresence[], 
     data.fuelCost ?? 0,
     present.map((b) => ({ key: b.batch.id, weight: b.weight })),
   );
-  return present.map(({ batch }, i) => {
+  return present.map(({ batch, weight }, i) => {
     const share = shares[i];
-    return { batch, amount: data.fuelCost !== null && share ? toFixedString(share.amount, 2) : null };
+    return { batch, amount: data.fuelCost !== null && share ? toFixedString(share.amount, 2) : null, weight };
   });
 }

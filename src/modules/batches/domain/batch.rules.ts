@@ -22,6 +22,10 @@ export interface BatchTotals {
   readonly feedCost: string;
   /** Of vaccines, medicines and the like that came out of the stock (B23). */
   readonly healthCost: string;
+  /** Written down for this batch only (B29). */
+  readonly expenseCost: string;
+  /** Its share of the common costs of the farm, generator fuel included (B29). */
+  readonly overheadCost: string;
   /** Left out before the first sale (B28). */
   readonly sales?: BatchSales;
   /** The last day blocked by approved withdrawal data (B24). */

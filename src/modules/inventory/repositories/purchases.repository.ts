@@ -31,6 +31,9 @@ export interface PurchaseRow {
     readonly qtyBase: string;
     readonly landedUnitCost: string | null;
   }[];
+  readonly cancelledAt: Date | null;
+  readonly cancelledBy: string | null;
+  readonly cancelReason: string | null;
   readonly version: number;
   readonly createdAt: Date;
 }
@@ -72,6 +75,9 @@ const toRow = (p: PurchaseRecord): PurchaseRow => ({
     qtyBase: l.qtyBase.toFixed(3),
     landedUnitCost: l.lot?.unitCost.toFixed(6) ?? null,
   })),
+  cancelledAt: p.cancelledAt,
+  cancelledBy: p.cancelledBy,
+  cancelReason: p.cancelReason,
   version: p.version,
   createdAt: p.createdAt,
 });
@@ -100,6 +106,14 @@ export class PurchasesRepository {
   async find(db: TxClient, tenantId: string, id: string): Promise<PurchaseRow | null> {
     const p = await db.purchase.findFirst({ where: { tenantId, id }, include: WITH_LINES });
     return p && toRow(p);
+  }
+
+  async cancel(
+    db: TxClient,
+    id: string,
+    by: { readonly cancelledAt: Date; readonly cancelledBy: string; readonly cancelReason: string },
+  ): Promise<void> {
+    await db.purchase.update({ where: { id }, data: { ...by, paid: 0, due: 0 } });
   }
 
   /** The bill with its lines; `lineIds` and `stock` are in the order of `data.lines`. */

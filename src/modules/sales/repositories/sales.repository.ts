@@ -4,7 +4,7 @@ import { type Prisma } from '@prisma/client';
 import { type TxClient } from '../../../infrastructure/prisma';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
 import { type FeedRange, inFeedRange } from '../../sync';
-import { betweenDays, dayOf, fromColumn, toColumn } from '../domain/keyset';
+import { betweenDays, dayOf, fromColumn, toColumn } from '../../payments';
 import { type SaleData } from '../domain/sale.rules';
 import { type WithdrawalDecision } from '../domain/withdrawal-check';
 

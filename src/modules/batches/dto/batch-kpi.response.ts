@@ -12,13 +12,17 @@ const text = (example: string, description?: string) => ({
 export class BatchFinanceKpis {
   @ApiProperty({
     example: '40800.00',
-    description: 'Placement, feed and medicine; other costs come with expenses',
+    description: 'Placement, feed, medicine, its own expenses and its share of the common ones',
   })
   readonly costToDate!: string;
   @ApiProperty({ example: '6875.00', description: 'Of the feed that came out of the stock' })
   readonly feedCost!: string;
   @ApiProperty({ example: '450.00', description: 'Of the vaccines and medicines out of the stock' })
   readonly healthCost!: string;
+  @ApiProperty({ example: '4500.00', description: 'Of the expenses written down for this batch' })
+  readonly expenseCost!: string;
+  @ApiProperty({ example: '2310.50', description: 'Its share of common expenses and generator fuel, so far' })
+  readonly overheadCost!: string;
   @ApiProperty({ example: '136000.00', description: 'Of all sales, after deductions' })
   readonly revenue!: string;
   @ApiProperty({ example: '36000.00', description: 'What the buyers still owe of it' })

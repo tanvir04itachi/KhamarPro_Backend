@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { assertCanSeePlace, canSeeUnit, type RequestContext, toDbContext } from '../../../common/auth';
 import { createOnce, sameContent, TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
+import { OutboxService } from '../../../infrastructure/queue';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { uuid7 } from '../../../shared/ids/uuid7';
 import { dhakaStartOfDayUtc, LocalDate, toFixedString } from '../../../shared/money';
@@ -57,6 +58,7 @@ export class PowerOutagesService {
     private readonly records: DailyRecordsRepository,
     private readonly farms: FarmDirectoryService,
     private readonly ledger: BatchLedgerService,
+    private readonly outbox: OutboxService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -144,7 +146,9 @@ export class PowerOutagesService {
         }
         await this.assertFree(tx, tenantId, farmId, id, data);
         const row = { id, tenantId, farmId, createdBy: ctx.userId, createdAt: now, data };
-        return this.view(tx, ctx, tenantId, await this.outages.create(tx, row));
+        const outage = await this.outages.create(tx, row);
+        if (data.fuelCost !== null) await this.shareFuel(tx, tenantId, id);
+        return this.view(tx, ctx, tenantId, outage);
       }),
     );
   }
@@ -178,8 +182,18 @@ export class PowerOutagesService {
       if (sameContent(outage.data, data)) return this.view(tx, ctx, tenantId, outage);
       assertTimes(data, now);
       await this.assertFree(tx, tenantId, outage.farmId, outageId, data);
-      return this.view(tx, ctx, tenantId, await this.outages.update(tx, outageId, data));
+      const updated = await this.outages.update(tx, outageId, data);
+      if (data.fuelCost !== null || outage.data.fuelCost !== null) {
+        await this.shareFuel(tx, tenantId, outageId);
+      }
+      return this.view(tx, ctx, tenantId, updated);
     });
+  }
+
+  /** Has the fuel brought into the costs of the batches after the transaction. */
+  private async shareFuel(tx: TxClient, tenantId: string, outageId: string): Promise<void> {
+    const jobId = `expense:outage:${outageId}`;
+    await this.outbox.enqueue(tx, 'expense-allocation', { kind: 'OUTAGE', tenantId, outageId }, { jobId });
   }
 
   /** Two records of the same time would count its minutes and its fuel twice. */
