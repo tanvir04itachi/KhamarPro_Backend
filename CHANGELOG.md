@@ -4,6 +4,18 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B30 profit and cash book (1 Jan 2027)
+
+- Profit of a batch with costs by category, cost per kg and per animal and break-even price, with or without the share of common costs (FR-FIN-03, AC-02).
+- For a running batch: what it would earn at a given price per kg.
+- What goods on credit cost more than in cash.
+- A closed batch shows how its costs changed after closing.
+- Cash book of a farm with opening and closing balance per day and account (FR-FIN-06).
+- Batch KPIs: `breakEvenPricePerKg` is filled in.
+- `@khamarpro/shared` 0.20.0: `projectedProfit`; `batchProfit` also gives the cost per animal.
+- Migration `20270101150000_batch_closing_cost`.
+- Fixed: a payment lists what it settled in the order it was settled, oldest debt first. The order was random since B28.
+
 ### Added — B29 expenses and suppliers (1 Jan 2027)
 
 - Record expenses with 17 categories, for one batch or shared by the batches of a farm, shed or pond (FR-FIN-01). Shared costs follow DAYS, AREA or POP_DAYS, day by day; the owner chooses the rule per category (FR-FIN-02).

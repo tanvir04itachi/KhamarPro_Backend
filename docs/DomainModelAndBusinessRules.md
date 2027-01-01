@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.8 (1 Jan 2027) — §5.9 cost allocation as built: day by day (B29); §5.8 a cancelled purchase (1.7 (31 Dec 2026) — §6 `WITHDRAWAL_CONFLICT` and sold animals in the alerts (B28) (1.6 (31 Dec 2026) — §6 escalation as built in B27 (1.5 (31 Dec 2026) — §6 how the alerts of B26 are judged; `NOTIFIABLE_DISEASE`, `SAMPLING_DUE` (1.4 (30 Dec 2026) — `SymptomSeverity` and `OfficeKind` as built in B25 (1.3 (30 Dec 2026) — `TaskStatus` and `HealthRoute` as built in B23 (1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026))))))))) |
+| Version | 1.9 (1 Jan 2027) — §5.1 and §5.9 profit as built in B30 (1.8 (1 Jan 2027) — §5.9 cost allocation as built: day by day (B29); §5.8 a cancelled purchase (1.7 (31 Dec 2026) — §6 `WITHDRAWAL_CONFLICT` and sold animals in the alerts (B28) (1.6 (31 Dec 2026) — §6 escalation as built in B27 (1.5 (31 Dec 2026) — §6 how the alerts of B26 are judged; `NOTIFIABLE_DISEASE`, `SAMPLING_DUE` (1.4 (30 Dec 2026) — `SymptomSeverity` and `OfficeKind` as built in B25 (1.3 (30 Dec 2026) — `TaskStatus` and `HealthRoute` as built in B23 (1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026)))))))))) |
 | Source | SRS v1.0 §1.4, §7, §8 and the consolidated domain requirements |
 | Used by | Backend (source of truth for computed values), Mobile (local recomputation for instant feedback), Web (display only) |
 
@@ -155,6 +155,8 @@ ageDays               = recordDate − startDate   (day of placement = 0; config
 ```
 `avgWeightKg` for EPEF on a closed batch = `liveWeightSoldKg / unitsSold`.
 
+**While a batch runs (B30)** `costPerKg` is `totalCost / liveWeightProducedKg` and the cost per animal is `totalCost / (unitsSold + population)`. Both are estimates; after closing only what was sold counts.
+
 ### 5.2 Fish (SRS §8.3, §8.6a)
 
 ```text
@@ -240,7 +242,7 @@ The formula itself is configurable (SA-17); implement it as a strategy keyed by 
 - `POP_DAYS` is the default for every category but `LEASE`. With it and with `AREA` the days without animals fall on the batches of the other days.
 - The parts are rounded to the paisa and add up exactly (TV-18). Polyculture waits for B48.
 
-`popDays_b = Σ_days population_b(day)`. Profit modes: `DIRECT` (direct costs only) and `FULL` (incl. allocated overhead).
+`popDays_b = Σ_days population_b(day)`. Profit modes: `DIRECT` (direct costs only) and `FULL` (incl. allocated overhead). Direct is everything recorded for the batch itself: animals, goods from the stock and its own expenses. **Closing (B30):** the costs at closing are kept, the share of common costs as soon as it is worked out. The profit always uses the costs of today and shows the difference.
 
 ### 5.10 Unit Conversions (SRS Appendix D; configurable per item/region)
 

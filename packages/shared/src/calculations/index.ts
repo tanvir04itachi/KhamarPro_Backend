@@ -51,6 +51,7 @@ export { withdrawalUntil, withdrawalStatus, type WithdrawalStatus } from './with
 export {
   saleRevenue,
   batchProfit,
+  projectedProfit,
   partnerProfit,
   partnerPayable,
   type CostLine,

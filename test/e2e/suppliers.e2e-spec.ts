@@ -186,6 +186,21 @@ describe('Suppliers and cancelled purchases (B29) over HTTP and sync', () => {
       await expectPaymentsAddUp(supplierId);
     });
 
+    it('lists what a payment settled, oldest debt first', async () => {
+      const supplierId = await newSupplier({ openingBalance: '100' });
+      const dates = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
+      const ids: string[] = [];
+      for (const purchaseDate of dates) {
+        ids.push((await bought(supplierId, '10', '100', { purchaseDate })).id);
+      }
+      const body = { id: uuid7() };
+      const payment = await paid(supplierId, '5100', body);
+      const settled = (payment['allocations'] as Body[]).map((a) => a['purchaseId']);
+      expect(settled).toEqual([null, ...ids]);
+      // Sent again: the same payment.
+      expect(await paid(supplierId, '5100', body)).toEqual(payment);
+    });
+
     it('settles the oldest debt first, and an advance pays the next bill', async () => {
       const supplierId = await newSupplier({ openingBalance: '100' });
       const a = await bought(supplierId, '10', '100', { purchaseDate: '2026-12-01' });

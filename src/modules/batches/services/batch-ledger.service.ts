@@ -9,7 +9,7 @@ import { dhakaDate, LocalDate } from '../../../shared/money';
 import { type BatchKpis } from '../domain/batch-kpis';
 import { type BatchPresence, type Removal, type SoldAnimals } from '../domain/batch-presence';
 import { assertRecordDate, backdateWindowDays, writtenOn } from '../domain/record-date';
-import { BatchKpiRepository } from '../repositories/batch-kpi.repository';
+import { BatchKpiRepository, type ClosingCost } from '../repositories/batch-kpi.repository';
 import { type BatchRow, BatchesRepository } from '../repositories/batches.repository';
 import { BatchKpiService } from './batch-kpi.service';
 
@@ -103,6 +103,16 @@ export class BatchLedgerService {
       await this.repository.saveCost(tx, tenantId, id, costToDate);
       await this.kpis.requestRefresh(tx, tenantId, id);
     }
+  }
+
+  /** The costs on the day it was closed; null while it runs, or when it was closed before B30. */
+  closingCost(tx: TxClient, tenantId: string, batchId: string): Promise<ClosingCost | null> {
+    return this.repository.closingCost(tx, tenantId, batchId);
+  }
+
+  /** After the common costs were shared: a batch closed just now keeps its share of that day. */
+  keepClosingOverhead(tx: TxClient, tenantId: string, batchId: string): Promise<void> {
+    return this.repository.addClosingOverhead(tx, tenantId, batchId);
   }
 
   /** What the daily records and the sales took out of a batch. */
