@@ -79,6 +79,11 @@ describe('capability matrix (SRS §3.2, SecurityAndAccessControl §3.2)', () => 
     expect(caps('MANAGER', true).has('payment.manage')).toBe(true);
     expect(caps('MANAGER', true).has('payment.cancel')).toBe(false);
     expect(caps('ACCOUNTANT').has('payment.cancel')).toBe(true);
+    for (const c of ['purchase.cancel', 'allocation_rule.manage'] as const) {
+      expect(caps('OWNER').has(c)).toBe(true);
+      expect(caps('MANAGER', true).has(c)).toBe(false);
+      expect(caps('ACCOUNTANT').has(c)).toBe(false);
+    }
     expect(caps('ACCOUNTANT').has('alert.view')).toBe(true);
     expect(caps('ACCOUNTANT').has('alert.handle')).toBe(false);
     expect(caps('WORKER').has('alert.handle')).toBe(true);

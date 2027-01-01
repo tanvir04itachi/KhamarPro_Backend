@@ -1,3 +1,4 @@
+import { type AllocationRule, type ExpenseCategory } from '../enums/domain';
 import { Decimal, type DecimalInput, sum, toDecimal } from '../money/decimal';
 
 export interface AllocationShare {
@@ -76,3 +77,13 @@ export function allocateByDays(
   }));
   return { allocations, idle: total.minus(sum(allocations.map((a) => a.amount))) };
 }
+
+/** How a shared cost is split between batches; DIRECT costs are not split. */
+export type SharedRule = Exclude<AllocationRule, 'DIRECT'>;
+
+/**
+ * The rule of a shared cost until the owner chooses another (DomainModel §5.9): a lease by days, everything
+ * else by population-days, as electricity, salaries and generator fuel.
+ */
+export const defaultAllocationRule = (category: ExpenseCategory): SharedRule =>
+  category === 'LEASE' ? 'DAYS' : 'POP_DAYS';
