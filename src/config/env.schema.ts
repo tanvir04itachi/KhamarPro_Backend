@@ -81,6 +81,7 @@ export const envSchema = z
     PAYMENTS_MODE: z.enum(['fake', 'sandbox', 'live']).default('fake'),
     WEATHER_PROVIDER: z.enum(['openmeteo', 'fake']).default('openmeteo'),
     PDF_RENDERER: z.enum(['client', 'chromium']).default('client'),
+    CHROMIUM_PATH: optionalString,
 
     SENTRY_DSN: optionalString,
     OTEL_ENABLED: bool(false),

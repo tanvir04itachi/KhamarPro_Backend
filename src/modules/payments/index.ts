@@ -10,6 +10,7 @@ export {
   totalDues,
 } from './services/dues.service';
 export { AMOUNT, CancelDto, METHODS } from './dto/payment.dto';
+export { CANCELLED, METHOD_NAMES } from './documents/receipt.document';
 export { cancelReasonOf } from './domain/cancel-action';
 export { farmsOf } from './domain/farms-of';
 export { betweenDays, dayOf, fromColumn, toColumn } from './domain/keyset';

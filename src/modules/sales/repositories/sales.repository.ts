@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { type Prisma } from '@prisma/client';
 
+import { type Text } from '../../../common/i18n/format';
 import { type TxClient } from '../../../infrastructure/prisma';
 import { type CursorPosition } from '../../../shared/pagination/cursor';
 import { type FeedRange, inFeedRange } from '../../sync';
@@ -73,6 +74,13 @@ const toRow = (s: SaleRecord): SaleRow => ({
   createdAt: s.createdAt,
 });
 
+export interface MemoDetails {
+  readonly mobile: string | null;
+  readonly address: string | null;
+  readonly batchCode: string;
+  readonly species: Text;
+}
+
 export interface NewSale {
   readonly id: string;
   readonly tenantId: string;
@@ -91,6 +99,24 @@ export class SalesRepository {
   async find(db: TxClient, tenantId: string, id: string): Promise<SaleRow | null> {
     const s = await db.sale.findFirst({ where: { tenantId, id }, include: WITH_LINES });
     return s && toRow(s);
+  }
+
+  /** What the memo says besides the sale itself. */
+  async memoDetails(db: TxClient, tenantId: string, id: string): Promise<MemoDetails | null> {
+    const s = await db.sale.findFirst({
+      where: { tenantId, id },
+      select: {
+        buyer: { select: { mobile: true, address: true } },
+        batch: { select: { code: true, species: { select: { nameBn: true, nameEn: true } } } },
+      },
+    });
+    return (
+      s && {
+        ...s.buyer,
+        batchCode: s.batch.code,
+        species: { bn: s.batch.species.nameBn, en: s.batch.species.nameEn },
+      }
+    );
   }
 
   /** Nothing is paid yet; SettlementService does that. */

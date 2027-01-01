@@ -1,10 +1,11 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, IntersectionType } from '@nestjs/swagger';
 import { BatchStatus } from '@prisma/client';
 import { IsIn } from 'class-validator';
 
 import { FinanceField } from '../../../common/finance/finance-field';
 import { IsDecimalString } from '../../../common/validation/is-decimal-string';
 import { IsOptionalNotNull } from '../../../common/validation/is-optional-not-null';
+import { PrintQuery } from '../../../integrations/pdf';
 import { AMOUNT } from '../../payments';
 import { type Mode, PROFIT_MODES } from '../domain/profit';
 
@@ -36,6 +37,9 @@ export class ProfitQuery {
   @IsDecimalString(AMOUNT)
   readonly pricePerKg?: string;
 }
+
+/** Also takes the language of the page. */
+export class ProfitPrintQuery extends IntersectionType(ProfitQuery, PrintQuery) {}
 
 export class ProfitProjectionResponse {
   @ApiProperty({ example: '140.00' }) @FinanceField() readonly pricePerKg!: string;

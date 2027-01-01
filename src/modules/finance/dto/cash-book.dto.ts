@@ -1,10 +1,11 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, IntersectionType } from '@nestjs/swagger';
 import { ExpenseCategory, type PaymentMethod } from '@prisma/client';
 import { IsIn, IsUUID } from 'class-validator';
 
 import { FinanceField } from '../../../common/finance/finance-field';
 import { IsLocalDate } from '../../../common/validation/is-local-date';
 import { IsOptionalNotNull } from '../../../common/validation/is-optional-not-null';
+import { PrintQuery } from '../../../integrations/pdf';
 import { METHODS } from '../../payments';
 import { CASH_LINES } from '../domain/cash-book';
 
@@ -28,6 +29,9 @@ export class CashBookQuery {
   @IsIn(METHODS)
   readonly method?: PaymentMethod;
 }
+
+/** Also takes the language of the page. */
+export class CashBookPrintQuery extends IntersectionType(CashBookQuery, PrintQuery) {}
 
 export class CashAmountsResponse {
   @ApiProperty({ example: '32500.00' }) @FinanceField() readonly opening!: string;

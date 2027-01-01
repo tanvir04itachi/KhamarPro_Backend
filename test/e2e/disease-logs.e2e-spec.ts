@@ -96,7 +96,10 @@ describe('Disease and symptom logs (B25) over HTTP and sync', () => {
     const office = { kind: 'LIVESTOCK', district: 'গাজীপুর', upazila: 'শ্রীপুর' };
     expect(res.body.data).toMatchObject({
       notifiableSuspected: true,
-      notifiable: { office: { ...office, phone: null, address: null }, incidentPdfUrl: null },
+      notifiable: {
+        office: { ...office, phone: null, address: null },
+        incidentPdfUrl: `/health-events/${(res.body.data as Saved).id}/incident.html`,
+      },
     });
     const contact = { phone: '+8801700000000', address: 'উপজেলা পরিষদ' };
     await world.admin.governmentOffice.createMany({

@@ -131,6 +131,7 @@ export {
   feedDaysRemaining,
   isLowStock,
   FEED_DAYS_WINDOW,
+  KG_PER_MAUND,
   toStockUnit,
   PACK_UNITS,
   type StockUnit,

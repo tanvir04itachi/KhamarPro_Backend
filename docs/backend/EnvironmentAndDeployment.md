@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.9 (31 Dec 2026) — `PUSH_PROVIDER` (B27) (1.8 (30 Dec 2026) — §1.1 installing Memurai from an administrator terminal (B22) (1.7 (29 Dec 2026) — `MIN_APP_VERSION` (B18) (1.6 (29 Dec 2026) — the `s3` storage driver comes with hosting (B17) (1.5 (28 Dec 2026) — `db:seed` as built in B13 (1.4 (26 Dec 2026) — **no Docker**: native PostgreSQL 18 + Memurai, `npm run db:setup`, integration tests on throwaway local databases; the hosted prototype mode (`APP_ENV=prototype`, `OTP_MODE`, Supabase storage settings) is removed from the code and kept only as part of the deferred hosting plan (1.3, 26 Dec 2026: **local build only**: no hosting, no deploy; GitHub stores the full source and runs no workflows (`GitWorkflow.md` A0). §1–§3 apply now; §4–§10 are deferred until hosting starts; 1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: free-tier prototype)))))) |
+| Version | 1.10 (1 Jan 2027) — `CHROMIUM_PATH` (B31) (1.9 (31 Dec 2026) — `PUSH_PROVIDER` (B27) (1.8 (30 Dec 2026) — §1.1 installing Memurai from an administrator terminal (B22) (1.7 (29 Dec 2026) — `MIN_APP_VERSION` (B18) (1.6 (29 Dec 2026) — the `s3` storage driver comes with hosting (B17) (1.5 (28 Dec 2026) — `db:seed` as built in B13 (1.4 (26 Dec 2026) — **no Docker**: native PostgreSQL 18 + Memurai, `npm run db:setup`, integration tests on throwaway local databases; the hosted prototype mode (`APP_ENV=prototype`, `OTP_MODE`, Supabase storage settings) is removed from the code and kept only as part of the deferred hosting plan (1.3, 26 Dec 2026: **local build only**: no hosting, no deploy; GitHub stores the full source and runs no workflows (`GitWorkflow.md` A0). §1–§3 apply now; §4–§10 are deferred until hosting starts; 1.2, 21 Dec 2026: deploy-only repo; 1.1, 12 Dec 2026: free-tier prototype))))))) |
 | Source | SRS §2.4, §6.2, NFR-MNT-02/03, §10.2 |
 | Environments now | `local` (your machine: native PostgreSQL 18 and Memurai, no Docker) and `test` (local check run; integration tests use throwaway databases on the same PostgreSQL). There is no hosted environment. |
 | Deferred | `prototype` (Render + Supabase, free; its code is not in the repo now and is added when hosting starts) and `staging` / `production` (paid). Plans kept in §4–§10 and `../FreeTierDeployment.md`. `APP_ENV` accepts `local`, `test` and `production` (the launch target, validated strictly). |
@@ -123,6 +123,7 @@ Validated at boot by `src/config/env.schema.ts`; the process exits with a clear 
 | `BKASH_*` / `SSLCZ_*` / `NAGAD_*` | — | sandbox values | Optional; `fake` used if unset |
 | `WEATHER_PROVIDER` | `openmeteo` | `openmeteo` | No key; works from a local machine |
 | `PDF_RENDERER` | `client` | `client` | `chromium` at launch |
+| `CHROMIUM_PATH` | — | — | Only with `chromium`: the browser to use. Empty: the one installed with `npx playwright-core install chromium` (B31) |
 | `SENTRY_DSN` | — | Sentry project | Not needed locally |
 | `OTEL_ENABLED` | `false` | `false` | |
 | `LOG_LEVEL` | `debug` | `info` | |

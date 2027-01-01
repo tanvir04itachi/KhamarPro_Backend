@@ -5,6 +5,7 @@ import { DailyRecordsModule } from '../daily-records';
 import { FarmsModule } from '../farms';
 import { SyncModule } from '../sync';
 import { AllocationRulesController, ExpensesController } from './controllers/expenses.controller';
+import { FinanceDocumentsController } from './controllers/finance-documents.controller';
 import { BatchProfitController, CashBookController } from './controllers/profit.controller';
 import { ExpenseAllocationProcessor } from './processors/expense-allocation.processor';
 import { AllocationsRepository } from './repositories/allocations.repository';
@@ -20,7 +21,13 @@ import { ExpensesSyncHandler } from './sync/expenses.sync-handler';
 /** Expenses and how common costs are shared (B29), profit and the cash book (B30; DetailedFolderArchitecture: finance/). */
 @Module({
   imports: [BatchesModule, DailyRecordsModule, FarmsModule, SyncModule],
-  controllers: [ExpensesController, AllocationRulesController, BatchProfitController, CashBookController],
+  controllers: [
+    ExpensesController,
+    AllocationRulesController,
+    BatchProfitController,
+    CashBookController,
+    FinanceDocumentsController,
+  ],
   providers: [
     AllocationsRepository,
     ExpensesRepository,
