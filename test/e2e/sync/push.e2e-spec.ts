@@ -502,7 +502,7 @@ describe('Sync push (B18) over HTTP', () => {
       const results = await world.push(worker, [
         'nonsense',
         { ...record(id), id: 'x' },
-        op(tenant, 'expense', 'INSERT', uuid7()),
+        op(tenant, 'loan', 'INSERT', uuid7()),
         record(id, { mortality: -1 }),
         record(id, { unknown: 1 }),
         op(tenant, 'daily_record', 'UPDATE', uuid7(), {}, { changedFields: [] }),

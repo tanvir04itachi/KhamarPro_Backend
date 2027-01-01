@@ -22,6 +22,8 @@ const NONE = {
   feedKg: '0.000',
   feedCost: '0.00',
   healthCost: '0.00',
+  expenseCost: '0.00',
+  overheadCost: '0.00',
 };
 const sold = (units: number, weightKg: string) => ({
   sold: units,
@@ -75,6 +77,8 @@ describe('batch KPIs (FR-BAT-08)', () => {
           feedKg: '2880.000',
           feedCost: '0.00',
           healthCost: '0.00',
+          expenseCost: '0.00',
+          overheadCost: '0.00',
         },
       }),
     );
@@ -95,6 +99,8 @@ describe('batch KPIs (FR-BAT-08)', () => {
       feedKg: '1000.000',
       feedCost: '50000.00',
       healthCost: '450.00',
+      expenseCost: '300.00',
+      overheadCost: '120.50',
     };
     const weighed = { initialAvgWeightKg: '0.040', latestSampleDate: LocalDate.parse('2026-12-17') };
     expect(computeKpis(input({ totals, latestAvgWeightKg: '0.820', ...weighed }))).toEqual({
@@ -122,9 +128,11 @@ describe('batch KPIs (FR-BAT-08)', () => {
       withdrawalBlockedUntil: null,
       feedCost: '50000.00',
       healthCost: '450.00',
+      expenseCost: '300.00',
+      overheadCost: '120.50',
       revenue: '0.00',
       salesDue: '0.00',
-      costToDate: '91250.00',
+      costToDate: '91670.50',
     });
   });
 

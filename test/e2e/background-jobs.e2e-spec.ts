@@ -119,6 +119,7 @@ describe('Background jobs (B22) over HTTP', () => {
       expect((await tick()).body.data).toEqual({
         taken: [
           { job: 'cleanup', slot: '2026-12-26T21:30:00.000Z', status: 'ENQUEUED' },
+          { job: 'expense-allocation', slot: '2026-12-26T22:00:00.000Z', status: 'ENQUEUED' },
           { job: 'alerts-batches', slot: '2026-12-27T01:00:00.000Z', status: 'ENQUEUED' },
           { job: 'alerts-stock', slot: '2026-12-27T02:00:00.000Z', status: 'ENQUEUED' },
           { job: 'alerts-missing-entry', slot: NOW.replace('Z', '.000Z'), status: 'ENQUEUED' },

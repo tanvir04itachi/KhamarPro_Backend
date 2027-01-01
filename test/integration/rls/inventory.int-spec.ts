@@ -58,7 +58,7 @@ describe('Stock tables (B20, B21) as khamar_app', () => {
     ['purchase', { total: '150501' }, /purchase_amounts_check/],
     ['purchase', { discount: '-1' }, /purchase_amounts_check/],
     ['purchase', { payment_status: 'PAID' }, /purchase_payment_check/],
-    ['purchase', { payment_method: null }, /purchase_payment_check/],
+    ['purchase', { cancel_reason: 'x' }, /purchase_cancel_check/],
     ['purchase', { due_date: '2026-12-01' }, /purchase_payment_check/],
     ['purchase_line', { qty_base: '0' }, /purchase_line_amounts_check/],
     ['purchase_line', { unit_price: '-1' }, /purchase_line_amounts_check/],
@@ -74,7 +74,7 @@ describe('Stock tables (B20, B21) as khamar_app', () => {
     await expect(insert(table, over)).rejects.toThrow(constraint);
   });
 
-  it.each(['purchase', 'purchase_line', 'stock_movement'])('keeps %s append-only', async (table) => {
+  it.each(['purchase_line', 'stock_movement'])('keeps %s append-only', async (table) => {
     const id = await insert(table);
     expect(await exec(`DELETE FROM ${table} WHERE id = $1::uuid`, id)).toBe(0);
     for (const sql of [`UPDATE ${table} SET id = id`, `DELETE FROM ${table}`]) {

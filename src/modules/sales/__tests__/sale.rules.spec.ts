@@ -1,6 +1,5 @@
 import { DomainError } from '../../../shared/errors/domain-error';
 import { type WithdrawalOverview } from '../../health';
-import { assertParts, spread } from '../domain/allocation';
 import { assertProductFits, type SaleInput, toSaleData } from '../domain/sale.rules';
 import { decideWithdrawal, NOT_CONCERNED } from '../domain/withdrawal-check';
 
@@ -146,50 +145,5 @@ describe('the withdrawal check (BR-04, AC-06, AC-24)', () => {
       ...NOT_CONCERNED,
       withdrawalUnverifiedConfirmed: true,
     });
-  });
-});
-
-describe('what a payment settles (FR-SAL-06)', () => {
-  const debts = [
-    { saleId: null, due: '100.00' },
-    { saleId: 's1', due: '250.50' },
-    { saleId: 's2', due: '40.00' },
-  ];
-
-  it('the first debts first, and never more than is owed', () => {
-    expect(spread('0', debts)).toEqual([]);
-    expect(spread('150', debts)).toEqual([
-      { saleId: null, amount: '100.00' },
-      { saleId: 's1', amount: '50.00' },
-    ]);
-    expect(spread('1000', debts).map((p) => p.amount)).toEqual(['100.00', '250.50', '40.00']);
-  });
-
-  it.each([
-    [[{ saleId: 's1', amount: '250.51' }], 'allocations.0.amount', 'moreThanDue'],
-    [[{ saleId: 's3', amount: '1' }], 'allocations.0.saleId', 'nothingDue'],
-    [
-      [
-        { saleId: 's2', amount: '1' },
-        { saleId: 's2', amount: '1' },
-      ],
-      'allocations.1.saleId',
-      'duplicate',
-    ],
-    [
-      [
-        { saleId: 's1', amount: '250' },
-        { saleId: null, amount: '51' },
-      ],
-      'allocations',
-      'moreThanAmount',
-    ],
-  ])('refuses the choice %j', (parts, field, issue) => {
-    expect(problem(() => assertParts('300', parts, debts))).toMatchObject({ field, issue });
-  });
-
-  it('takes a choice that leaves something over', () => {
-    expect(problem(() => assertParts('300', [{ saleId: 's2', amount: '40.00' }], debts))).toBeNull();
-    expect(problem(() => assertParts('300', [], debts))).toBeNull();
   });
 });

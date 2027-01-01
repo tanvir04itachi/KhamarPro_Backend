@@ -467,6 +467,8 @@ describe('Batches (B14) over HTTP', () => {
         feedCost: '0.00',
         healthCost: '0.00',
         revenue: '0.00',
+        expenseCost: '0.00',
+        overheadCost: '0.00',
         salesDue: '0.00',
         projectedProfit: null,
         breakEvenPricePerKg: null,
