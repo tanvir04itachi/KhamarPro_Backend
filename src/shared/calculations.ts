@@ -46,6 +46,7 @@ export {
   dueAging,
   type DueAging,
   batchProfit,
+  projectedProfit,
   partnerProfit,
   partnerPayable,
   creditMarkup,

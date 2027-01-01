@@ -7,6 +7,7 @@ import {
   allocateProportional,
   defaultAllocationRule,
   batchProfit,
+  projectedProfit,
   consumeFifo,
   costPerDozen,
   cvPct,
@@ -247,6 +248,25 @@ describe('profit and partners', () => {
     expectRounded(r.totalCost, '600.00');
     expectRounded(r.profit, '400.00');
     expect(r.costPerKg).toBeNull();
+  });
+
+  it('cost per animal, and a running batch sold today', () => {
+    const r = batchProfit({
+      revenue: '259200',
+      mode: 'FULL',
+      liveWeightSoldKg: '1920',
+      units: 960,
+      costs: [{ amount: '223400', kind: 'DIRECT' }],
+    });
+    expectRounded(r.costPerUnit, '232.71');
+    const sold = projectedProfit({
+      revenue: '13500',
+      totalCost: '120000',
+      biomassKg: '900',
+      pricePerKg: '140',
+    });
+    expectRounded(sold.revenue, '139500.00');
+    expectRounded(sold.profit, '19500.00');
   });
 
   it('computes partner profit and payable', () => {
