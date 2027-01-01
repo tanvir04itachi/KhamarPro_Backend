@@ -4,6 +4,7 @@ import {
   avgWeightFromSaleKg,
   batchStageAt,
   biomassKg,
+  costPerKg,
   curveTargetAt,
   dailyGainG,
   epef,
@@ -82,6 +83,12 @@ export interface BatchKpis {
   readonly salesDue: string;
   /** Placement, feed, medicine, its own expenses and its share of the common ones. */
   readonly costToDate: string;
+  /** Of the animals sold. */
+  readonly soldWeightKg: string;
+  /** Sold, and while the batch runs also what stands there now; null while that is not known. */
+  readonly liveWeightKg: string | null;
+  /** costToDate per kg of that weight (DomainModel §5.1); an estimate until the batch is closed. */
+  readonly breakEvenPricePerKg: string | null;
 }
 
 /**
@@ -141,6 +148,14 @@ export function computeKpis(input: KpiInput): BatchKpis {
     curves.map((c) => ({ day: c.day, value: c.cumFcr })),
     age,
   );
+  const costToDate = sum([
+    input.placementCost,
+    totals.feedCost,
+    totals.healthCost,
+    totals.expenseCost,
+    totals.overheadCost,
+  ]);
+  const breakEven = hasWeight ? costPerKg(costToDate, produced) : null;
   return {
     asOf: input.asOf.toString(),
     ageDays: age,
@@ -169,9 +184,9 @@ export function computeKpis(input: KpiInput): BatchKpis {
     overheadCost: toFixedString(totals.overheadCost, 2),
     revenue: totals.sales?.revenue ?? '0.00',
     salesDue: totals.sales?.due ?? '0.00',
-    costToDate: toFixedString(
-      sum([input.placementCost, totals.feedCost, totals.healthCost, totals.expenseCost, totals.overheadCost]),
-      2,
-    ),
+    costToDate: toFixedString(costToDate, 2),
+    soldWeightKg: toFixedString(soldWeightKg, 3),
+    liveWeightKg: hasWeight ? toFixedString(produced, 3) : null,
+    breakEvenPricePerKg: breakEven && toFixedString(breakEven, 2),
   };
 }

@@ -81,6 +81,7 @@ model Tenant {
   batches              Batch[]
   stockingLines        StockingLine[]
   batchKpis            BatchKpi[]
+  batchClosingCosts    BatchClosingCost[]
   batchAdjustments     BatchAdjustment[]
   dailyRecordEntries   DailyRecordEntry[]
   dailyRecords         DailyRecord[]
@@ -944,6 +945,7 @@ model Batch {
   kpi              BatchKpi?
   expenses         Expense[]
   costShares       ExpenseAllocation[]
+  closingCost      BatchClosingCost?
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -951,6 +953,24 @@ model Batch {
   @@index([tenantId, createdAt, id])
   @@index([tenantId, unitId, status])
   @@map("batch")
+}
+
+/// What a batch had cost when it was closed, to show what changed since (B30). Written once.
+model BatchClosingCost {
+  batchId      String   @id @map("batch_id") @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  feedCost     Decimal  @map("feed_cost") @db.Decimal(15, 2)
+  healthCost   Decimal  @map("health_cost") @db.Decimal(15, 2)
+  expenseCost  Decimal  @map("expense_cost") @db.Decimal(15, 2)
+  /// NULL until the common costs are shared up to the closing day, a few seconds later.
+  overheadCost Decimal? @map("overhead_cost") @db.Decimal(15, 2)
+  closedAt     DateTime @map("closed_at") @db.Timestamptz
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  batch  Batch  @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, batchId])
+  @@map("batch_closing_cost")
 }
 
 /// Fish added to a batch: restocking and polyculture lines (FR-BAT-12, -13; written from Release 1.0).

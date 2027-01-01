@@ -86,7 +86,9 @@ export class BatchClosingService {
       await this.unitCycle.endIfIdle(tx, ctx, batch.unitId, batch.code, now, () =>
         this.batches.activeInUnit(tx, tenantId, batch.unitId),
       );
-      return batchDetailView(closed, await this.kpis.refresh(tx, tenantId, closed));
+      const figures = await this.kpis.refresh(tx, tenantId, closed);
+      await this.adjustments.addClosingCost(tx, tenantId, batchId, now, figures);
+      return batchDetailView(closed, figures);
     });
   }
 

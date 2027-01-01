@@ -159,6 +159,7 @@ export class BatchKpiService {
   }
 }
 
+/** Animals and extra costs; also for the profit (B30). */
 export const placementCostOf = (data: BatchRow['data']): string =>
   toFixedString(
     placementCost(
@@ -170,7 +171,19 @@ export const placementCostOf = (data: BatchRow['data']): string =>
   );
 
 export function kpiView(kpis: BatchKpis, feedDaysRemaining: string | null = null): BatchKpiResponse {
-  const { costToDate, feedCost, healthCost, expenseCost, overheadCost, revenue, salesDue, ...figures } = kpis;
+  const {
+    costToDate,
+    feedCost,
+    healthCost,
+    expenseCost,
+    overheadCost,
+    revenue,
+    salesDue,
+    breakEvenPricePerKg,
+    soldWeightKg: _sold,
+    liveWeightKg: _live,
+    ...figures
+  } = kpis;
   const finance = Object.assign(new BatchFinanceKpis(), {
     costToDate,
     feedCost,
@@ -180,7 +193,7 @@ export function kpiView(kpis: BatchKpis, feedDaysRemaining: string | null = null
     revenue,
     salesDue,
     projectedProfit: null,
-    breakEvenPricePerKg: null,
+    breakEvenPricePerKg,
   });
   return Object.assign(new BatchKpiResponse(), figures, { feedDaysRemaining, finance });
 }

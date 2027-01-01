@@ -71,6 +71,7 @@ export class AllocationService {
       const before = await this.repository.outagesSharedWith(tx, tenantId, batchId);
       const during = await this.fuel.idsBetween(tx, tenantId, farmId, from, to);
       await this.share(tx, tenantId, expenses, [...new Set([...before, ...during])]);
+      await this.ledger.keepClosingOverhead(tx, tenantId, batchId);
     });
   }
 

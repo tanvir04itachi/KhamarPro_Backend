@@ -31,6 +31,15 @@ export interface AdjustmentRow {
   readonly createdAt: Date;
 }
 
+/** The costs of a batch on the day it was closed; `overheadCost` is null until its shares are settled. */
+export interface ClosingCost {
+  readonly closedAt: Date;
+  readonly feedCost: string;
+  readonly healthCost: string;
+  readonly expenseCost: string;
+  readonly overheadCost: string | null;
+}
+
 /** The columns of batch_kpi. Of the money only the total cost is one: the rest is in the movements, expenses and sales. */
 function toColumns({
   feedCost: _feed,
@@ -39,6 +48,9 @@ function toColumns({
   overheadCost: _overhead,
   revenue: _revenue,
   salesDue: _due,
+  soldWeightKg: _sold,
+  liveWeightKg: _live,
+  breakEvenPricePerKg: _breakEven,
   ...figures
 }: BatchKpis) {
   const column = (date: string): Date => new Date(`${date}T00:00:00Z`);
@@ -229,6 +241,44 @@ export class BatchKpiRepository {
   /** Only the cost: nothing else of the batch changed, and its row may not be locked. */
   async saveCost(db: TxClient, tenantId: string, batchId: string, costToDate: string): Promise<void> {
     await db.batchKpi.updateMany({ where: { tenantId, batchId }, data: { costToDate } });
+  }
+
+  /** What the batch had cost when it was closed (B30). */
+  async addClosingCost(
+    db: TxClient,
+    tenantId: string,
+    batchId: string,
+    closedAt: Date,
+    { feedCost, healthCost, expenseCost }: Pick<BatchKpis, 'feedCost' | 'healthCost' | 'expenseCost'>,
+  ): Promise<void> {
+    await db.batchClosingCost.create({
+      data: { tenantId, batchId, closedAt, feedCost, healthCost, expenseCost },
+    });
+  }
+
+  /** The first time after closing that the common costs were shared. */
+  async addClosingOverhead(db: TxClient, tenantId: string, batchId: string): Promise<void> {
+    const shares = await db.expenseAllocation.aggregate({
+      where: { tenantId, batchId },
+      _sum: { amount: true },
+    });
+    await db.batchClosingCost.updateMany({
+      where: { tenantId, batchId, overheadCost: null },
+      data: { overheadCost: shares._sum.amount ?? 0 },
+    });
+  }
+
+  async closingCost(db: TxClient, tenantId: string, batchId: string): Promise<ClosingCost | null> {
+    const c = await db.batchClosingCost.findFirst({ where: { tenantId, batchId } });
+    return (
+      c && {
+        closedAt: c.closedAt,
+        feedCost: c.feedCost.toFixed(2),
+        healthCost: c.healthCost.toFixed(2),
+        expenseCost: c.expenseCost.toFixed(2),
+        overheadCost: c.overheadCost?.toFixed(2) ?? null,
+      }
+    );
   }
 
   async removals(db: TxClient, tenantId: string, batchId: string): Promise<Removal[]> {

@@ -113,6 +113,22 @@ describe('Finance tables (B29) as khamar_app', () => {
     });
   });
 
+  it('keeps the costs at closing (B30); only the share of the common costs comes later, once', async () => {
+    const id = await insert('batch_closing_cost');
+    const set = (values: string) =>
+      exec(`UPDATE batch_closing_cost SET ${values} WHERE batch_id = $1::uuid`, id);
+    await expect(set('feed_cost = 1')).rejects.toThrow(/APPEND_ONLY/);
+    await expect(set('feed_cost = 1, overhead_cost = 5')).rejects.toThrow(/APPEND_ONLY/);
+    expect(await set('overhead_cost = 5')).toBe(1);
+    for (const values of ['overhead_cost = 6', 'overhead_cost = NULL']) {
+      await expect(set(values)).rejects.toThrow(/APPEND_ONLY/);
+    }
+    expect(await exec('DELETE FROM batch_closing_cost WHERE batch_id = $1::uuid', id)).toBe(0);
+    await expect(
+      admin.$executeRawUnsafe('DELETE FROM batch_closing_cost WHERE batch_id = $1::uuid', id),
+    ).rejects.toThrow(/APPEND_ONLY/);
+  });
+
   it('shares a cost with a batch only once', async () => {
     const id = await insert('expense_allocation');
     const first = await admin.expenseAllocation.findUniqueOrThrow({ where: { id } });

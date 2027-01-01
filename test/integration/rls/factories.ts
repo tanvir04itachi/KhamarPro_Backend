@@ -262,6 +262,13 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
     cum_feed_kg: '0',
     cost_to_date: '40000',
   }),
+  batch_closing_cost: async (ctx) => ({
+    batch_id: await newBatch(ctx),
+    feed_cost: '158400',
+    health_cost: '8000',
+    expense_cost: '17000',
+    closed_at: new Date(),
+  }),
   batch_adjustment: async (ctx) => ({
     id: uuid7(),
     batch_id: await newBatch(ctx),

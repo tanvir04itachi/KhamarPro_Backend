@@ -27,9 +27,10 @@ export class BatchFinanceKpis {
   readonly revenue!: string;
   @ApiProperty({ example: '36000.00', description: 'What the buyers still owe of it' })
   readonly salesDue!: string;
-  @ApiProperty(text('28400.00', 'null until profit is worked out')) readonly projectedProfit!: string | null;
-  @ApiProperty(text('118.20', 'null until profit is worked out')) readonly breakEvenPricePerKg!:
-    string | null;
+  @ApiProperty(text('28400.00', 'null: needs a market price; ask /profit with a price'))
+  readonly projectedProfit!: string | null;
+  @ApiProperty(text('118.20', 'Cost so far per kg sold or standing; null without a weight'))
+  readonly breakEvenPricePerKg!: string | null;
 }
 
 /** APIEndpoint §8.2. A figure that cannot be known yet is null, never zero. */

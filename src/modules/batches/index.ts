@@ -3,6 +3,8 @@ export { BatchesModule } from './batches.module';
 export { BatchLedgerService } from './services/batch-ledger.service';
 export { type BatchListener, BatchLifecycleService } from './services/batch-lifecycle.service';
 export { type BatchRow } from './repositories/batches.repository';
+export { type ClosingCost } from './repositories/batch-kpi.repository';
+export { type BatchKpis } from './domain/batch-kpis';
 export {
   type BatchPresence,
   dailyPopulations,
