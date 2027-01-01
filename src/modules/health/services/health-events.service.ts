@@ -4,6 +4,7 @@ import { type MediaStatus } from '@prisma/client';
 
 import { assertCanSeePlace, type RequestContext, toDbContext } from '../../../common/auth';
 import { createOnce, sameContent, TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
+import { DocumentsService } from '../../../integrations/pdf';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { uuid7 } from '../../../shared/ids/uuid7';
 import { toFixedString } from '../../../shared/money';
@@ -47,6 +48,7 @@ export class HealthEventsService {
     private readonly catalog: CatalogService,
     private readonly medicine: MedicineStockService,
     private readonly photos: SymptomPhotosService,
+    private readonly documents: DocumentsService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -309,7 +311,10 @@ export class HealthEventsService {
         administeredByName: e.administeredByName,
         expired: expiryDate !== null && expiryDate < eventDate,
         negativeStock: taken?.short ?? false,
-        notifiable: office && toReport(e) ? { office, incidentPdfUrl: null } : null,
+        notifiable:
+          office && toReport(e)
+            ? { office, incidentPdfUrl: this.documents.path(`health-events/${e.id}/incident`) }
+            : null,
         cost: itemId === null ? null : (taken?.cost ?? '0.00'),
       });
     });

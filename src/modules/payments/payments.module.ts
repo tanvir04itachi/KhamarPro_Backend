@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { FarmsModule } from '../farms';
 import { SyncModule } from '../sync';
+import { PaymentDocumentsController } from './controllers/payment-documents.controller';
 import { PaymentsController } from './controllers/payments.controller';
 import { LedgerRepository } from './repositories/ledger.repository';
 import { PaymentsRepository } from './repositories/payments.repository';
@@ -16,7 +17,7 @@ import { PaymentsSyncHandler } from './sync/payments.sync-handler';
  */
 @Module({
   imports: [FarmsModule, SyncModule],
-  controllers: [PaymentsController],
+  controllers: [PaymentsController, PaymentDocumentsController],
   providers: [
     LedgerRepository,
     PaymentsRepository,

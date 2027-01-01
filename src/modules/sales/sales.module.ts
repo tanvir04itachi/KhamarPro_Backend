@@ -7,6 +7,7 @@ import { PaymentsModule } from '../payments';
 import { SyncModule } from '../sync';
 import { BatchSalesController } from './controllers/batch-sales.controller';
 import { BuyersController } from './controllers/buyers.controller';
+import { SaleDocumentsController } from './controllers/sale-documents.controller';
 import { SalesController } from './controllers/sales.controller';
 import { BuyersRepository } from './repositories/buyers.repository';
 import { SalesRepository } from './repositories/sales.repository';
@@ -19,7 +20,7 @@ import { SalesSyncHandler } from './sync/sales.sync-handler';
 /** Buyers and their ledger, sales with their withdrawal check (B28; DetailedFolderArchitecture: sales/). */
 @Module({
   imports: [BatchesModule, FarmsModule, HealthRecordsModule, PaymentsModule, SyncModule],
-  controllers: [BatchSalesController, BuyersController, SalesController],
+  controllers: [BatchSalesController, BuyersController, SalesController, SaleDocumentsController],
   providers: [
     BuyersRepository,
     SalesRepository,

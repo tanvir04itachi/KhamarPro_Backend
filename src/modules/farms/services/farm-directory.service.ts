@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
 import { type FarmScopePort, type RequestContext, toDbContext } from '../../../common/auth';
+import { type Formatter } from '../../../common/i18n/format';
 import { TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
+import { DomainError } from '../../../shared/errors/domain-error';
 import { FarmsRepository } from '../repositories/farms.repository';
 import { UnitsRepository } from '../repositories/units.repository';
 
@@ -41,6 +43,26 @@ export class FarmDirectoryService implements FarmScopePort {
     if (!tenantId) return null;
     const farm = await this.db.run(toDbContext(ctx), (tx) => this.farms.findAny(tx, tenantId, farmId));
     return farm && { farmId, unitId: null, deleted: farm.deletedAt !== null };
+  }
+
+  /** The head of a printed document (FR-SAL-05); a deleted farm still has its papers. */
+  async letterhead(
+    tx: TxClient,
+    tenantId: string,
+    farmId: string,
+    f: Formatter,
+  ): Promise<{ readonly name: string; readonly lines: readonly string[] }> {
+    const farm = await this.farms.findAny(tx, tenantId, farmId);
+    if (!farm) throw new DomainError('NOT_FOUND');
+    const { name, address, upazila, district, contactMobile } = farm.data;
+    return {
+      name,
+      lines: [
+        ...(address ? [address] : []),
+        `${upazila}, ${district}`,
+        ...(contactMobile ? [f.mobile(contactMobile)] : []),
+      ],
+    };
   }
 
   /** Locks a farm that is not deleted; false when there is none. */

@@ -296,8 +296,11 @@ export class NotifiableOfficeResponse {
 
 export class NotifiableResponse {
   @ApiProperty({ type: NotifiableOfficeResponse }) readonly office!: NotifiableOfficeResponse;
-  @ApiProperty({ type: String, nullable: true, description: 'Null until printed documents exist' })
-  readonly incidentPdfUrl!: string | null;
+  @ApiProperty({
+    example: '/health-events/01942f6e-…/incident.html',
+    description: 'Below /api/v1. A page to print, or a PDF when the server makes them',
+  })
+  readonly incidentPdfUrl!: string;
 }
 
 export class HealthEventDetailResponse extends HealthEventResponse {

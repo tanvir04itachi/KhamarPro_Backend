@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { isUUID } from 'class-validator';
 
+import { type Text } from '../../../common/i18n/format';
 import { type TxClient } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { LocalDate } from '../../../shared/money';
@@ -42,6 +43,11 @@ export interface HealthEventData {
   readonly mediaIds: readonly string[];
   readonly notifiableSuspected: boolean;
   readonly notes: string | null;
+}
+
+export interface IncidentPlace {
+  readonly unit: string;
+  readonly species: Text;
 }
 
 const WITH_LINKS = {
@@ -177,6 +183,17 @@ export class HealthEventsRepository {
       include: WITH_LINKS,
     });
     return rows.map(toRow);
+  }
+
+  /** Where the animals of an incident are (FR-HLT-17). */
+  async incidentPlace(db: TxClient, tenantId: string, batchId: string): Promise<IncidentPlace | null> {
+    const batch = await db.batch.findFirst({
+      where: { tenantId, id: batchId },
+      select: { unit: { select: { name: true } }, species: { select: { nameBn: true, nameEn: true } } },
+    });
+    return (
+      batch && { unit: batch.unit.name, species: { bn: batch.species.nameBn, en: batch.species.nameEn } }
+    );
   }
 
   /** What was given to a batch and has, or may have, a withdrawal period; newest first. */
