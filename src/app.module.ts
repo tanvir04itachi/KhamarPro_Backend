@@ -19,6 +19,7 @@ import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { QueueModule } from './infrastructure/queue';
 import { RedisModule } from './infrastructure/redis/redis.module';
 import { StorageModule } from './infrastructure/storage';
+import { PdfModule } from './integrations/pdf';
 import { PushModule } from './integrations/push';
 import { SmsModule } from './integrations/sms/sms.module';
 import { AlertThresholdsModule } from './modules/alert-thresholds';
@@ -58,6 +59,7 @@ export class AppModule {
         QueueModule,
         HealthModule,
         StorageModule,
+        PdfModule,
         PushModule,
         SmsModule,
         IdentityModule,

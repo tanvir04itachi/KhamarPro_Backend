@@ -17,4 +17,6 @@ docs/SharedPackage.md
 docs/backend
 prisma/migrations
 openapi.json
+# Whitespace in a template ends up in the page
+*.hbs
 keys

@@ -1,6 +1,7 @@
 import { type AlertSeverity, type AlertType } from '@prisma/client';
 import { formatNumber, type Language, type Numerals, toBnDigits } from '@khamarpro/shared';
 
+import { MONTHS } from '../../../common/i18n/format';
 import { type NoticeReason } from '../../../jobs/queue-names';
 import { LocalDate } from '../../../shared/money';
 
@@ -49,10 +50,6 @@ const TITLES: Readonly<Partial<Record<AlertType, Readonly<Record<Language, strin
 const OTHER = { bn: 'নতুন সতর্কতা', en: 'New alert' };
 const NOBODY_REACTED = { bn: 'কেউ সাড়া দেয়নি', en: 'Nobody has reacted' };
 
-const MONTHS = {
-  bn: ['জানু', 'ফেব্রু', 'মার্চ', 'এপ্রি', 'মে', 'জুন', 'জুলা', 'আগ', 'সেপ্টে', 'অক্টো', 'নভে', 'ডিসে'],
-  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-};
 const DAYS: Readonly<Record<Language, Readonly<Record<number, string>>>> = {
   bn: { [-1]: 'গতকাল', 0: 'আজ', 1: 'আগামীকাল' },
   en: { [-1]: 'yesterday', 0: 'today', 1: 'tomorrow' },

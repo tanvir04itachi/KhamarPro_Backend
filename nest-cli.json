@@ -5,6 +5,7 @@
   "entryFile": "main",
   "compilerOptions": {
     "tsConfigPath": "tsconfig.build.json",
-    "deleteOutDir": true
+    "deleteOutDir": true,
+    "assets": ["integrations/pdf/templates/*.hbs"]
   }
 }
