@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.6 (30 Dec 2026) — §6 the schedule is made in the transaction of the batch (B23) (1.5 (30 Dec 2026) — BullMQ 6; §6.2 the outbox as built in B22 (1.4 (27 Dec 2026) — §5: the tenant context is built by a guard (Nest runs guards before interceptors); the interceptor only puts it into AsyncLocalStorage (B10) (1.3 (26 Dec 2026) — no Docker: native PostgreSQL 18 and Memurai; tester-code login deferred with the hosted prototype (1.2, 26 Dec 2026: local build, no hosting: stack rows give the local setup first; hosting, CI/CD and IaC deferred (`GitWorkflow.md` A0); 1.1, 21 Dec 2026: Actions for deployment only; 1.0, SRS-aligned baseline, 15 Dec 2026)))) |
+| Version | 1.7 (1 Jan 2027) — the PDF row: where the browser runs (B31) (1.6 (30 Dec 2026) — §6 the schedule is made in the transaction of the batch (B23) (1.5 (30 Dec 2026) — BullMQ 6; §6.2 the outbox as built in B22 (1.4 (27 Dec 2026) — §5: the tenant context is built by a guard (Nest runs guards before interceptors); the interceptor only puts it into AsyncLocalStorage (B10) (1.3 (26 Dec 2026) — no Docker: native PostgreSQL 18 and Memurai; tester-code login deferred with the hosted prototype (1.2, 26 Dec 2026: local build, no hosting: stack rows give the local setup first; hosting, CI/CD and IaC deferred (`GitWorkflow.md` A0); 1.1, 21 Dec 2026: Actions for deployment only; 1.0, SRS-aligned baseline, 15 Dec 2026))))) |
 | Repo | `khamarpro-backend` |
 | Source | SRS v1.0 §5, §6, §7 and §10, including the consolidated ERP and SaaS scope |
 | Related | `DatabaseSchema.md`, `SecurityAndAccessControl.md`, `BackgroundJobsAndIntegrations.md`, `../APIEndpoint.md`, `../SyncProtocol.md` |
@@ -48,7 +48,7 @@ Why a modular monolith and not microservices: small team, one database with RLS,
 | Logging | `pino` via `nestjs-pino` | JSON logs, request ID, PII redaction |
 | Tracing / metrics | Now: terminal logs + `/admin/system/usage`. Hosted prototype: Render logs + UptimeRobot. Launch: OpenTelemetry → Prometheus + Grafana | `OTEL_ENABLED=false` in prototype |
 | Errors | Sentry (free Developer plan) | |
-| PDF | Prototype: print-ready HTML (Handlebars + Noto Sans Bengali web font), converted to PDF by the client (`PDF_RENDERER=client`). Launch: Playwright Chromium in the worker (`PDF_RENDERER=chromium`) | Chromium doesn't fit in 512 MB |
+| PDF | Prototype: print-ready HTML (Handlebars + Noto Sans Bengali web font), converted to PDF by the client (`PDF_RENDERER=client`). Launch: Playwright Chromium (`PDF_RENDERER=chromium`), in the API for single documents and in the worker for report jobs (B31) | Chromium doesn't fit in 512 MB |
 | Excel / CSV | `exceljs`, `fast-csv` | |
 | Push | Firebase Admin SDK (FCM) | |
 | SMS | Provider adapter (SSL Wireless / Alpha SMS / BulkSMSBD) — **off while local** (`SMS_PROVIDER=fake`, OTP printed in the log); tester-code login belongs to the deferred hosted prototype | Interface + one adapter per provider |

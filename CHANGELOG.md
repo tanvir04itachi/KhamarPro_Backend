@@ -4,6 +4,14 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B31 printed documents (1 Jan 2027)
+
+- A4 pages to print, in Bangla or with `?lang=en` in English: sales memo (FR-SAL-05), payment receipt (FR-SAL-06), profit of a batch, cash book, and the incident summary for the livestock or fisheries office (FR-HLT-17).
+- Every page is there as `.html`. The `.pdf` answers 501 unless `PDF_RENDERER=chromium`; then the server makes it with Chromium (`CHROMIUM_PATH`).
+- `incidentPdfUrl` of a suspected disease names its summary.
+- New packages: `handlebars`, `playwright-core` (without a browser) and the font `@fontsource/noto-sans-bengali` (OFL).
+- `@khamarpro/shared` 0.21.0: `KG_PER_MAUND`.
+
 ### Added — B30 profit and cash book (1 Jan 2027)
 
 - Profit of a batch with costs by category, cost per kg and per animal and break-even price, with or without the share of common costs (FR-FIN-03, AC-02).
