@@ -91,7 +91,7 @@ export class BatchLedgerService {
     return kpis;
   }
 
-  /** After feed of these batches got another cost, because the goods arrived later. */
+  /** After a cost of these batches changed that is not one of their own records: goods, or an expense. */
   async costsChanged(tx: TxClient, tenantId: string, batchIds: readonly string[]): Promise<void> {
     if (batchIds.length === 0) return;
     await this.repository.lockFigures(tx, tenantId, batchIds);

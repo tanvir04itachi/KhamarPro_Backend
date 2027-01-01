@@ -429,9 +429,9 @@ describe('Sales (B28) over HTTP and sync', () => {
       });
       expect(payment['allocations']).toEqual(
         expect.arrayContaining([
-          { saleId: null, amount: '5000.00' },
-          { saleId: first.id, amount: '27000.00' },
-          { saleId: second.id, amount: '8000.00' },
+          { saleId: null, purchaseId: null, amount: '5000.00' },
+          { saleId: first.id, purchaseId: null, amount: '27000.00' },
+          { saleId: second.id, purchaseId: null, amount: '8000.00' },
         ]),
       );
       expect(await read(`/sales/${second.id}`)).toMatchObject({ paid: '8000.00', due: '19000.00' });

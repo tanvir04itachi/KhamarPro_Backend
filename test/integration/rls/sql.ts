@@ -7,6 +7,7 @@ export const ident = (name: string): string => `"${name.replace(/"/g, '""')}"`;
 
 /** Tables without an `id`, by the column that finds the row of a test. */
 const KEY_COLUMNS: Readonly<Record<string, string>> = {
+  allocation_rule: 'tenant_id',
   batch_kpi: 'batch_id',
   daily_record: 'batch_id',
   stock_balance: 'item_id',

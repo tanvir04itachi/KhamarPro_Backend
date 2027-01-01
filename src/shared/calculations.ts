@@ -54,6 +54,8 @@ export {
   owedBy,
   allocateProportional,
   allocateByDays,
+  defaultAllocationRule,
+  type SharedRule,
   popDays,
   wavgAfterPurchase,
   wavgConsumptionCost,

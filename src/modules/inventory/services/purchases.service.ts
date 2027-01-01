@@ -9,9 +9,10 @@ import { dhakaDate, toFixedString } from '../../../shared/money';
 import { decodeCursor, type Page, pageLimit, toPage } from '../../../shared/pagination/cursor';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { FarmDirectoryService } from '../../farms';
+import { SettlementService } from '../../payments';
 import { SupplierDirectoryService } from '../../suppliers';
 import { farmsOf } from '../domain/farms-of';
-import { stockOfLines, toPurchaseData } from '../domain/purchase.rules';
+import { asWritten, stockOfLines, toPurchaseData, unpaid } from '../domain/purchase.rules';
 import {
   type CreatePurchaseDto,
   type ListPurchasesQuery,
@@ -23,7 +24,7 @@ import { type PurchaseRow, PurchasesRepository } from '../repositories/purchases
 import { StockRepository } from '../repositories/stock.repository';
 import { StockAccountsService } from './stock-accounts.service';
 
-/** Bills of suppliers; saving one fills the stock (FR-INV-02, -13; wireframes M-48, W-26). */
+/** Bills of suppliers; saving one fills the stock (FR-INV-02, -13, FR-FIN-04; wireframes M-48, W-26). */
 @Injectable()
 export class PurchasesService {
   constructor(
@@ -34,6 +35,7 @@ export class PurchasesService {
     private readonly accounts: StockAccountsService,
     private readonly farms: FarmDirectoryService,
     private readonly suppliers: SupplierDirectoryService,
+    private readonly settlement: SettlementService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -50,10 +52,7 @@ export class PurchasesService {
 
   async get(ctx: RequestContext, id: string): Promise<PurchaseResponse> {
     const tenantId = this.tenant(ctx);
-    const purchase = await this.db.run(toDbContext(ctx), (tx) => this.purchases.find(tx, tenantId, id));
-    assertCanSeePlace(ctx.farmAccess, purchase && { farmId: purchase.data.farmId, unitId: null });
-    if (!purchase) throw new DomainError('NOT_FOUND');
-    return purchaseView(purchase);
+    return purchaseView(await this.db.run(toDbContext(ctx), (tx) => this.visible(tx, ctx, tenantId, id)));
   }
 
   /** Bill, lots, movements and balances in one transaction. */
@@ -69,19 +68,22 @@ export class PurchasesService {
         if (!(await this.farms.lockFarm(tx, tenantId, farmId))) throw new DomainError('NOT_FOUND');
         const existing = await this.purchases.find(tx, tenantId, id);
         if (existing) {
-          if (!sameContent(existing.data, data)) {
+          const paidWith = await this.settlement.madeWith(tx, tenantId, 'SUPPLIER', id);
+          if (!sameContent(asWritten(existing.data, paidWith?.data.amount ?? '0.00'), data)) {
             throw new DomainError('DUPLICATE_CLIENT_ID', [{ field: 'id', issue: 'taken' }]);
           }
           return purchaseView(existing);
         }
-        await this.suppliers.assertExists(tx, tenantId, data.supplierId, 'supplierId');
+        if (!(await this.settlement.lockParty(tx, tenantId, 'SUPPLIER', data.supplierId))) {
+          throw new DomainError('VALIDATION_FAILED', [{ field: 'supplierId', issue: 'notFound' }]);
+        }
         const itemIds = data.lines.map((l) => l.itemId);
         await this.items.holdUnits(tx, tenantId, itemIds);
         const items = await this.items.findMany(tx, tenantId, itemIds);
         const stock = stockOfLines(data, new Map([...items].map(([key, i]) => [key, i.data])));
         const lineIds = data.lines.map(() => uuid7(now.getTime()));
         const by = { tenantId, createdBy: ctx.userId, createdAt: now };
-        await this.purchases.create(tx, { ...by, id, data, lineIds, stock });
+        await this.purchases.create(tx, { ...by, id, data: unpaid(data), lineIds, stock });
         await this.accounts.change(tx, { ...by, farmId, itemIds }, async (accounts) => {
           for (const [i, line] of data.lines.entries()) {
             const [received, account, purchaseLineId] = [stock[i], accounts.get(line.itemId), lineIds[i]];
@@ -108,9 +110,52 @@ export class PurchasesService {
             account.receive(purpose, { ...lot, value: received.value });
           }
         });
+        const { supplierId: partyId, total: amount, purchaseDate: date, paid, paymentMethod: method } = data;
+        const debt = { ...by, partyType: 'SUPPLIER', partyId, farmId, debtId: id, amount, date } as const;
+        await this.settlement.settleNew(tx, debt, method && { amount: paid, method, reference: null });
         return purchaseView(await this.saved(tx, tenantId, id));
       }),
     );
+  }
+
+  /**
+   * For a wrong price, supplier or quantity (owner, 30 Dec 2026). The goods leave the stock as if they had
+   * never come, and what was used since gets its cost again. The payment written down with the bill is
+   * cancelled; other payments for it are an advance again.
+   */
+  async cancel(ctx: RequestContext, id: string, reason: string): Promise<PurchaseResponse> {
+    const tenantId = this.tenant(ctx);
+    return this.db.run(toDbContext(ctx), async (tx) => {
+      const { farmId, supplierId } = (await this.visible(tx, ctx, tenantId, id)).data;
+      await this.farms.lockFarm(tx, tenantId, farmId);
+      await this.settlement.lockParty(tx, tenantId, 'SUPPLIER', supplierId);
+      const purchase = await this.saved(tx, tenantId, id);
+      if (purchase.cancelledAt) return purchaseView(purchase);
+      const now = this.clock.now();
+      const by = { cancelledAt: now, cancelledBy: ctx.userId, cancelReason: reason.trim() };
+      await this.settlement.release(tx, { tenantId, partyType: 'SUPPLIER', debtId: id }, by);
+      await this.purchases.cancel(tx, id, by);
+      const change = { tenantId, farmId, purchaseId: id, createdBy: ctx.userId, createdAt: now };
+      await this.accounts.reverse(tx, change);
+      return purchaseView(await this.saved(tx, tenantId, id));
+    });
+  }
+
+  async assertVisible(ctx: RequestContext, id: string): Promise<void> {
+    const tenantId = this.tenant(ctx);
+    await this.db.run(toDbContext(ctx), (tx) => this.visible(tx, ctx, tenantId, id));
+  }
+
+  private async visible(
+    tx: TxClient,
+    ctx: RequestContext,
+    tenantId: string,
+    id: string,
+  ): Promise<PurchaseRow> {
+    const purchase = await this.purchases.find(tx, tenantId, id);
+    assertCanSeePlace(ctx.farmAccess, purchase && { farmId: purchase.data.farmId, unitId: null });
+    if (!purchase) throw new DomainError('NOT_FOUND');
+    return purchase;
   }
 
   /** For the sync: what was made offline may still be on its way, so the purchase is sent again. */
@@ -149,6 +194,9 @@ export function purchaseView(p: PurchaseRow): PurchaseResponse {
     lines: lines.map((l, i) => Object.assign(new PurchaseLineResponse(), { ...l, ...p.lines[i] })),
     creditMarkup: pct && toFixedString(creditMarkup(credit), 2),
     creditMarkupPct: pct && toFixedString(pct, 2),
+    cancelledAt: p.cancelledAt?.toISOString() ?? null,
+    cancelledBy: p.cancelledBy,
+    cancelReason: p.cancelReason,
     version: p.version,
     createdAt: p.createdAt.toISOString(),
   });

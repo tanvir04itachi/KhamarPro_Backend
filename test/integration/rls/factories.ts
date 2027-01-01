@@ -183,6 +183,19 @@ const paymentRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknow
   paid_on: '2026-12-28',
   created_by: await newUser(ctx),
 });
+/** A shared cost of a farm. */
+const expenseRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => ({
+  id: uuid7(),
+  farm_id: await newFarm(ctx),
+  category: 'ELECTRICITY',
+  amount: '4500',
+  expense_date: '2026-12-28',
+  allocation_rule: 'POP_DAYS',
+  period_from: '2026-12-01',
+  period_to: '2026-12-31',
+  payment_method: 'CASH',
+  created_by: await newUser(ctx),
+});
 const purchaseRow = async (ctx: RlsFactoryContext): Promise<Record<string, unknown>> => ({
   id: uuid7(),
   farm_id: await newFarm(ctx),
@@ -316,6 +329,15 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
   }),
   buyer: buyerRow,
   sale: saleRow,
+  expense: expenseRow,
+  expense_allocation: async (ctx) => ({
+    id: uuid7(),
+    expense_id: await ctx.insert('expense', { tenant_id: ctx.tenantId, ...(await expenseRow(ctx)) }),
+    batch_id: await newBatch(ctx),
+    amount: '1500',
+    weight: '31000',
+  }),
+  allocation_rule: async (ctx) => ({ category: 'LEASE', rule: 'AREA', updated_by: await newUser(ctx) }),
   sale_deduction: async (ctx) => ({
     id: uuid7(),
     sale_id: await ctx.insert('sale', { tenant_id: ctx.tenantId, ...(await saleRow(ctx)) }),

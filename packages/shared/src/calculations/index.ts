@@ -68,6 +68,8 @@ export {
 export {
   allocateProportional,
   allocateByDays,
+  defaultAllocationRule,
+  type SharedRule,
   popDays,
   type AllocationShare,
   type Allocation,

@@ -27,7 +27,7 @@ describe('sync protocol constants (SyncProtocol §3–§6)', () => {
     for (const c of Object.values(SYNC_ENTITIES)) expect(SyncMergeClass[c]).toBe(c);
     expect(isSyncEntity('daily_record')).toBe(true);
     expect(SYNC_ENTITIES.schedule_task).toBe('STATE');
-    for (const other of ['toString', 'expense', '', null, 1]) expect(isSyncEntity(other)).toBe(false);
+    for (const other of ['toString', 'loan', '', null, 1]) expect(isSyncEntity(other)).toBe(false);
   });
 
   it('lets a device retry only what may succeed later', () => {

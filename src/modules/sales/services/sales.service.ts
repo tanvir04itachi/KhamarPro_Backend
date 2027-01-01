@@ -12,7 +12,7 @@ import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { BatchLedgerService, type BatchRow, batchScopeOf, inBatchScope } from '../../batches';
 import { WithdrawalService } from '../../health';
 import { assertProductFits, isAnimal, mainProduct, type SaleData, toSaleData } from '../domain/sale.rules';
-import { tenantOf } from '../domain/tenant-of';
+import { type PaidWith, SettlementService, tenantOf } from '../../payments';
 import { decideWithdrawal, NOT_CONCERNED, type WithdrawalDecision } from '../domain/withdrawal-check';
 import {
   type CreateSaleDto,
@@ -24,9 +24,7 @@ import {
   SavedSaleResponse,
 } from '../dto/sale.dto';
 import { BuyersRepository } from '../repositories/buyers.repository';
-import { type PaymentData, PaymentsRepository } from '../repositories/payments.repository';
 import { type SaleRow, SalesRepository } from '../repositories/sales.repository';
-import { SettlementService } from './settlement.service';
 import { WithdrawalAlertService } from './withdrawal-alert.service';
 
 /** Class instances: @FinanceField() is read from the class. */
@@ -56,8 +54,6 @@ export const saleView = (s: SaleRow): SaleResponse => fill(new SaleResponse(), s
 export const saleWarnings = (sale: SaleResponse): WarningCode[] =>
   sale.withdrawalUnverifiedConfirmed ? ['WITHDRAWAL_NOT_VERIFIED'] : [];
 
-type Received = Pick<PaymentData, 'amount' | 'method' | 'reference'>;
-
 /** Sales and harvests of a batch (FR-SAL-01..04, -07, -12; wireframes M-81..M-83, W-39). */
 @Injectable()
 export class SalesService {
@@ -65,7 +61,6 @@ export class SalesService {
     private readonly db: TenantPrismaService,
     private readonly sales: SalesRepository,
     private readonly buyers: BuyersRepository,
-    private readonly payments: PaymentsRepository,
     private readonly settlement: SettlementService,
     private readonly ledger: BatchLedgerService,
     private readonly withdrawals: WithdrawalService,
@@ -155,7 +150,8 @@ export class SalesService {
       if (!sale.cancelledAt) {
         this.ledger.assertRecordable(batch, now);
         const by = { cancelledAt: now, cancelledBy: ctx.userId, cancelReason: reason.trim() };
-        await this.settlement.cancelSale(tx, tenantId, id, by);
+        await this.settlement.release(tx, { tenantId, partyType: 'BUYER', debtId: id }, by);
+        await this.sales.cancel(tx, id, by);
         if (isAnimal(data.productType)) await this.ledger.settle(tx, tenantId, batch);
       }
       return this.saved(tx, tenantId, batch, id);
@@ -195,7 +191,9 @@ export class SalesService {
       const by = { tenantId, farmId, createdBy: ctx.userId, createdAt: now };
       const deductionIds = data.deductions.map(() => uuid7(now.getTime()));
       await this.sales.create(tx, { ...by, id, batchId, data, withdrawal, clientCreatedAt }, deductionIds);
-      await this.settleNew(tx, { ...by, saleId: id }, data, received);
+      const { buyerId: partyId, netAmount: amount, saleDate } = data;
+      const debt = { ...by, partyType: 'BUYER', partyId, debtId: id, amount, date: saleDate } as const;
+      await this.settlement.settleNew(tx, debt, received);
       if (isAnimal(data.productType)) await this.ledger.settle(tx, tenantId, batch);
       return this.saved(tx, tenantId, batch, id);
     });
@@ -226,52 +224,13 @@ export class SalesService {
     });
   }
 
-  /** The money received with the sale comes first, then what the buyer paid in advance. */
-  private async settleNew(
-    tx: TxClient,
-    sale: {
-      readonly tenantId: string;
-      readonly farmId: string;
-      readonly saleId: string;
-      readonly createdBy: string;
-      readonly createdAt: Date;
-    },
-    data: SaleData,
-    received: Received | null,
-  ): Promise<void> {
-    const { tenantId, farmId, saleId, createdBy, createdAt } = sale;
-    const { buyerId } = data;
-    if (received) {
-      const paymentId = uuid7(createdAt.getTime());
-      const payment = {
-        ...received,
-        farmId,
-        buyerId,
-        saleId,
-        partyType: 'BUYER',
-        direction: 'IN',
-        paidOn: data.saleDate,
-      } as const;
-      await this.payments.create(tx, { id: paymentId, tenantId, data: payment, createdBy, createdAt });
-      await this.settlement.allocate(
-        tx,
-        tenantId,
-        paymentId,
-        [{ saleId, amount: received.amount }],
-        createdAt,
-      );
-    }
-    const due = toFixedString(toDecimal(data.netAmount).minus(toDecimal(received?.amount ?? 0)), 2);
-    await this.settlement.useAdvances(tx, { tenantId, saleId, buyerId, farmId, due }, createdAt);
-  }
-
   private async assertSame(
     tx: TxClient,
     tenantId: string,
     existing: SaleRow,
-    sent: { readonly batchId: string; readonly data: SaleData; readonly received: Received | null },
+    sent: { readonly batchId: string; readonly data: SaleData; readonly received: PaidWith | null },
   ): Promise<void> {
-    const payment = await this.payments.ofSale(tx, tenantId, existing.id);
+    const payment = await this.settlement.madeWith(tx, tenantId, 'BUYER', existing.id);
     const received = payment && {
       amount: payment.data.amount,
       method: payment.data.method,
@@ -303,7 +262,7 @@ export class SalesService {
   }
 }
 
-function receivedWith(dto: CreateSaleDto, data: SaleData): Received | null {
+function receivedWith(dto: CreateSaleDto, data: SaleData): PaidWith | null {
   const received = dto.paymentReceived;
   if (!received) return null;
   if (toDecimal(received.amount).greaterThan(toDecimal(data.netAmount))) {

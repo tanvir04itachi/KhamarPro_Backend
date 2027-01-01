@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PaymentDirection, PaymentMethod, PaymentParty } from '@prisma/client';
+import { PaymentDirection, PaymentMethod } from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -18,16 +18,26 @@ import { FinanceField } from '../../../common/finance/finance-field';
 import { IsDecimalString } from '../../../common/validation/is-decimal-string';
 import { IsLocalDate } from '../../../common/validation/is-local-date';
 import { IsOptionalNotNull } from '../../../common/validation/is-optional-not-null';
+import { PARTIES, type Party } from '../domain/party';
 
 export const AMOUNT = { scale: 2, min: '0', exclusiveMin: true, max: '9999999999.99' };
 /** Offsetting against a dealer account comes with dealer links. */
 export const METHODS = Object.values(PaymentMethod).filter((m) => m !== 'DEALER_OFFSET');
 
 export class PaymentPartDto {
-  @ApiProperty({ format: 'uuid', nullable: true, description: 'Null: the opening balance' })
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description: 'Of a buyer. Without saleId and purchaseId: the opening balance',
+  })
   @IsOptional()
   @IsUUID('all')
-  readonly saleId!: string | null;
+  readonly saleId?: string | null;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true, description: 'Of a supplier' })
+  @IsOptional()
+  @IsUUID('all')
+  readonly purchaseId?: string | null;
 
   @ApiProperty({ example: '20000.00' })
   @IsDecimalString(AMOUNT)
@@ -40,21 +50,24 @@ export class CreatePaymentDto {
   @IsUUID('all')
   readonly id?: string;
 
-  @ApiProperty({ format: 'uuid', description: 'Whose cash it is; it settles sales of this farm' })
+  @ApiProperty({
+    format: 'uuid',
+    description: 'Whose cash it is; it settles sales or purchases of this farm',
+  })
   @IsUUID('all')
   readonly farmId!: string;
 
-  @ApiProperty({ enum: ['BUYER'], description: 'Suppliers, dealers and workers come later' })
-  @IsIn(['BUYER'])
-  readonly partyType!: 'BUYER';
+  @ApiProperty({ enum: PARTIES, description: 'Dealers and workers come later' })
+  @IsIn(PARTIES)
+  readonly partyType!: Party;
 
   @ApiProperty({ format: 'uuid' })
   @IsUUID('all')
   readonly partyId!: string;
 
-  @ApiProperty({ enum: ['IN'] })
-  @IsIn(['IN'])
-  readonly direction!: 'IN';
+  @ApiProperty({ enum: PaymentDirection, description: 'IN from a buyer, OUT to a supplier' })
+  @IsIn(Object.values(PaymentDirection))
+  readonly direction!: PaymentDirection;
 
   @ApiProperty({ example: '50000.00' })
   @IsDecimalString(AMOUNT)
@@ -105,6 +118,11 @@ export class ListPaymentsQuery extends PaginationQuery {
   @IsUUID('all')
   readonly buyerId?: string;
 
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptionalNotNull()
+  @IsUUID('all')
+  readonly supplierId?: string;
+
   @ApiPropertyOptional({ example: '2026-12-01' })
   @IsOptionalNotNull()
   @IsLocalDate()
@@ -117,16 +135,23 @@ export class ListPaymentsQuery extends PaginationQuery {
 }
 
 export class PaymentPartResponse {
-  @ApiProperty({ format: 'uuid', nullable: true, type: String, description: 'Null: the opening balance' })
+  @ApiProperty({ format: 'uuid', nullable: true, type: String })
   readonly saleId!: string | null;
+  @ApiProperty({
+    format: 'uuid',
+    nullable: true,
+    type: String,
+    description: 'Both null: the opening balance',
+  })
+  readonly purchaseId!: string | null;
   @ApiProperty({ example: '20000.00' }) @FinanceField() readonly amount!: string;
 }
 
 export class PaymentResponse {
   @ApiProperty({ format: 'uuid' }) readonly id!: string;
   @ApiProperty({ format: 'uuid' }) readonly farmId!: string;
-  @ApiProperty({ enum: PaymentParty }) readonly partyType!: PaymentParty;
-  @ApiProperty({ format: 'uuid', type: String, nullable: true }) readonly partyId!: string | null;
+  @ApiProperty({ enum: PARTIES }) readonly partyType!: Party;
+  @ApiProperty({ format: 'uuid' }) readonly partyId!: string;
   @ApiProperty({ type: String, nullable: true }) readonly partyName!: string | null;
   @ApiProperty({ enum: PaymentDirection }) readonly direction!: PaymentDirection;
   @ApiProperty({ example: '50000.00' }) @FinanceField() readonly amount!: string;
@@ -138,6 +163,8 @@ export class PaymentResponse {
   @ApiProperty({ example: '2026-12-28' }) readonly paidOn!: string;
   @ApiProperty({ format: 'uuid', type: String, nullable: true, description: 'Received with this sale' })
   readonly saleId!: string | null;
+  @ApiProperty({ format: 'uuid', type: String, nullable: true, description: 'Paid with this purchase' })
+  readonly purchaseId!: string | null;
   @ApiProperty({ type: [PaymentPartResponse], description: 'What it settles now' })
   readonly allocations!: readonly PaymentPartResponse[];
   @ApiProperty({ type: String, nullable: true }) readonly cancelledAt!: string | null;

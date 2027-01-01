@@ -53,6 +53,15 @@ export class FarmDirectoryService implements FarmScopePort {
     return new Set(ids.length > 0 ? await this.farms.liveIds(tx, tenantId, ids) : []);
   }
 
+  /** The area of each unit in m², also of a deleted one. */
+  async unitAreas(
+    tx: TxClient,
+    tenantId: string,
+    ids: readonly string[],
+  ): Promise<ReadonlyMap<string, string>> {
+    return ids.length > 0 ? this.units.areas(tx, tenantId, ids) : new Map<string, string>();
+  }
+
   async unitPlaces(
     tx: TxClient,
     tenantId: string,

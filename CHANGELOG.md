@@ -4,6 +4,18 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B29 expenses and suppliers (1 Jan 2027)
+
+- Record expenses with 17 categories, for one batch or shared by the batches of a farm, shed or pond (FR-FIN-01). Shared costs follow DAYS, AREA or POP_DAYS, day by day; the owner chooses the rule per category (FR-FIN-02).
+- The queue `expense-allocation` keeps the shares right after changes and every night. Generator fuel now counts in the cost of the batches (FR-DLY-13).
+- Payments to suppliers, supplier ledger, credit age and overdue amounts (FR-FIN-04, FR-FIN-08).
+- The owner can cancel a wrong purchase: stock, feed costs and debts are worked out again without it.
+- Batch KPIs: `expenseCost` and `overheadCost`, both in `costToDate`.
+- Expenses, payments to suppliers and cancelled purchases in the offline sync.
+- Payments moved from the sales module to a module of their own.
+- `@khamarpro/shared` 0.19.0: `SharedRule`, `defaultAllocationRule`, capabilities `purchase.cancel` and `allocation_rule.manage`.
+- Migration `20270101090000_expenses`; it makes payments for what was already paid on purchases.
+
 ### Added — B28 sales and buyers (31 Dec 2026)
 
 - Record sales with farm, buyer and settlement weight, deductions and money received (FR-SAL-01, -03, -04, -12); sold animals leave the batch, and a closed batch gets its FCR and EPEF from them (AC-01).

@@ -1,15 +1,15 @@
 import { DomainError } from '../../../shared/errors/domain-error';
 import { type Decimal, sum, toDecimal, toFixedString } from '../../../shared/money';
 
-/** Something a buyer owes. `saleId` null: the opening balance. */
+/** A sale a buyer owes for, or a purchase owed to a supplier. `debtId` null: the opening balance. */
 export interface OpenDebt {
-  readonly saleId: string | null;
+  readonly debtId: string | null;
   readonly due: string;
 }
 
 /** A part of a payment that settles a debt. Negative: taken back. */
 export interface Part {
-  readonly saleId: string | null;
+  readonly debtId: string | null;
   readonly amount: string;
 }
 
@@ -17,24 +17,32 @@ export interface Part {
 export function spread(amount: string, debts: readonly OpenDebt[]): Part[] {
   let left: Decimal = toDecimal(amount);
   const parts: Part[] = [];
-  for (const { saleId, due } of debts) {
+  for (const { debtId, due } of debts) {
     const part = left.lessThan(toDecimal(due)) ? left : toDecimal(due);
     if (!part.greaterThan(0)) continue;
-    parts.push({ saleId, amount: toFixedString(part, 2) });
+    parts.push({ debtId, amount: toFixedString(part, 2) });
     left = left.minus(part);
   }
   return parts;
 }
 
-/** The parts the member chose: each debt once, not more than is owed, together not more than was paid. */
-export function assertParts(amount: string, wanted: readonly Part[], debts: readonly OpenDebt[]): void {
-  const dueOf = new Map(debts.map((d) => [d.saleId, d.due]));
+/**
+ * The parts the member chose: each debt once, not more than is owed, together not more than was paid.
+ * `field`: the name of the debt in the request.
+ */
+export function assertParts(
+  amount: string,
+  wanted: readonly Part[],
+  debts: readonly OpenDebt[],
+  field: string,
+): void {
+  const dueOf = new Map(debts.map((d) => [d.debtId, d.due]));
   const seen = new Set<string | null>();
   wanted.forEach((part, i) => {
-    const due = dueOf.get(part.saleId);
-    if (due === undefined) throw invalid(`allocations.${i}.saleId`, 'nothingDue');
-    if (seen.has(part.saleId)) throw invalid(`allocations.${i}.saleId`, 'duplicate');
-    seen.add(part.saleId);
+    const due = dueOf.get(part.debtId);
+    if (due === undefined) throw invalid(`allocations.${i}.${field}`, 'nothingDue');
+    if (seen.has(part.debtId)) throw invalid(`allocations.${i}.${field}`, 'duplicate');
+    seen.add(part.debtId);
     if (toDecimal(part.amount).greaterThan(toDecimal(due))) {
       throw invalid(`allocations.${i}.amount`, 'moreThanDue', { due });
     }

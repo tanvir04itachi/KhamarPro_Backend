@@ -7,7 +7,7 @@ import { IdParamPipe } from '../../../common/pipes/id-param.pipe';
 import { CancelDto, CreatePaymentDto, ListPaymentsQuery, PaymentResponse } from '../dto/payment.dto';
 import { PaymentsService } from '../services/payments.service';
 
-/** Money received (APIEndpoint §15; M-86, W-42). */
+/** Money received and paid (APIEndpoint §15; M-86, W-42). */
 @ApiTags('payments')
 @ApiBearerAuth()
 @ApiHeader({ name: 'X-Tenant-Id', required: true })
@@ -27,10 +27,10 @@ export class PaymentsController {
   @Post()
   @Capability('payment.manage')
   @ApiOperation({
-    summary: 'Record a payment of a buyer (OWNER, ACCOUNTANT, MANAGER with finance)',
+    summary: 'Record money of a buyer or to a supplier (OWNER, ACCOUNTANT, MANAGER with finance)',
     description:
-      'Settles the sales of the farm named in allocations, or the oldest debts first. What is left is an ' +
-      'advance and settles the next sales.',
+      'Settles the sales or purchases of the farm named in allocations, or the oldest debts first. What is ' +
+      'left is an advance and settles the next ones.',
   })
   @ApiResponse({ status: 201, type: PaymentResponse })
   create(@Ctx() ctx: RequestContext, @Body() dto: CreatePaymentDto): Promise<PaymentResponse> {
@@ -52,7 +52,7 @@ export class PaymentsController {
   @HttpCode(200)
   @Capability('payment.cancel')
   @ApiOperation({
-    summary: 'Cancel a wrong payment, with a reason (OWNER, ACCOUNTANT); its sales are due again',
+    summary: 'Cancel a wrong payment, with a reason (OWNER, ACCOUNTANT); what it settled is due again',
   })
   @ApiResponse({ status: 200, type: PaymentResponse })
   cancel(

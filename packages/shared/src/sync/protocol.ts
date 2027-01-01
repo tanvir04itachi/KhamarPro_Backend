@@ -47,6 +47,7 @@ export const SYNC_ENTITIES = Object.freeze({
   /** Only added; a wrong one is cancelled with an ACTION and written again. */
   sale: 'APPEND',
   payment: 'APPEND',
+  expense: 'APPEND',
   inventory_item: 'LWW_FIELD',
   purchase: 'APPEND',
   stock_lot: 'SERVER',

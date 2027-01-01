@@ -43,6 +43,15 @@ export class SuppliersRepository {
     return s && toRow(s);
   }
 
+  async findMany(
+    db: TxClient,
+    tenantId: string,
+    ids: readonly string[],
+  ): Promise<ReadonlyMap<string, SupplierRow>> {
+    const rows = await db.supplier.findMany({ where: { tenantId, id: { in: [...ids] } } });
+    return new Map(rows.map((s) => [s.id, toRow(s)]));
+  }
+
   async lock(db: TxClient, tenantId: string, id: string): Promise<void> {
     await db.$queryRaw`
       SELECT 1 FROM supplier WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid FOR UPDATE`;

@@ -4,10 +4,10 @@ import { type RequestContext, toDbContext } from '../../../common/auth';
 import { createOnce, sameContent, TenantPrismaService } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { uuid7 } from '../../../shared/ids/uuid7';
-import { toDecimal, toFixedString } from '../../../shared/money';
+import { toFixedString } from '../../../shared/money';
 import { decodeCursor, type Page, pageLimit, toPage } from '../../../shared/pagination/cursor';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
-import { tenantOf } from '../domain/tenant-of';
+import { DuesService, tenantOf } from '../../payments';
 import {
   type BuyerDetailsDto,
   BuyerResponse,
@@ -16,7 +16,6 @@ import {
   type UpdateBuyerDto,
 } from '../dto/buyer.dto';
 import { type BuyerData, type BuyerRow, BuyersRepository } from '../repositories/buyers.repository';
-import { LedgerRepository } from '../repositories/ledger.repository';
 
 /** Applies the optional details of a request: left out = keep, null = clear. */
 const withDetails = (base: BuyerData, dto: BuyerDetailsDto): BuyerData => ({
@@ -42,7 +41,7 @@ export class BuyersService {
   constructor(
     private readonly db: TenantPrismaService,
     private readonly buyers: BuyersRepository,
-    private readonly ledger: LedgerRepository,
+    private readonly dues: DuesService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -109,11 +108,8 @@ export class BuyersService {
       const base = { ...old.data, type: dto.type ?? old.data.type, name: dto.name?.trim() ?? old.data.name };
       const data = withDetails(base, dto);
       if (sameContent(old.data, data)) return buyerView(old);
-      const due = (await this.ledger.openingDues(tx, tenantId, id)).get(id) ?? '0';
-      const settled = toDecimal(old.data.openingBalance).minus(toDecimal(due));
-      if (toDecimal(data.openingBalance).lessThan(settled)) {
-        throw new DomainError('VALIDATION_FAILED', [{ field: 'openingBalance', issue: 'belowPaid' }]);
-      }
+      const party = { tenantId, partyType: 'BUYER', partyId: id } as const;
+      await this.dues.assertOpeningCovers(tx, party, old.data.openingBalance, data.openingBalance);
       return buyerView(await this.buyers.update(tx, id, data));
     });
   }

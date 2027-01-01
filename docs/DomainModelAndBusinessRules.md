@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.7 (31 Dec 2026) — §6 `WITHDRAWAL_CONFLICT` and sold animals in the alerts (B28) (1.6 (31 Dec 2026) — §6 escalation as built in B27 (1.5 (31 Dec 2026) — §6 how the alerts of B26 are judged; `NOTIFIABLE_DISEASE`, `SAMPLING_DUE` (1.4 (30 Dec 2026) — `SymptomSeverity` and `OfficeKind` as built in B25 (1.3 (30 Dec 2026) — `TaskStatus` and `HealthRoute` as built in B23 (1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026)))))))) |
+| Version | 1.8 (1 Jan 2027) — §5.9 cost allocation as built: day by day (B29); §5.8 a cancelled purchase (1.7 (31 Dec 2026) — §6 `WITHDRAWAL_CONFLICT` and sold animals in the alerts (B28) (1.6 (31 Dec 2026) — §6 escalation as built in B27 (1.5 (31 Dec 2026) — §6 how the alerts of B26 are judged; `NOTIFIABLE_DISEASE`, `SAMPLING_DUE` (1.4 (30 Dec 2026) — `SymptomSeverity` and `OfficeKind` as built in B25 (1.3 (30 Dec 2026) — `TaskStatus` and `HealthRoute` as built in B23 (1.2 (30 Dec 2026) — §5.8 costing as built in B21 (1.1 (28 Dec 2026) — §2 `SpeciesGroup`, `TemplateStatus`, `ScheduleItemType` (B13) (1.0 (SRS-aligned baseline, 15 Dec 2026))))))))) |
 | Source | SRS v1.0 §1.4, §7, §8 and the consolidated domain requirements |
 | Used by | Backend (source of truth for computed values), Mobile (local recomputation for instant feedback), Web (display only) |
 
@@ -220,6 +220,7 @@ The formula itself is configurable (SA-17); implement it as a strategy keyed by 
 - `feedDaysRemaining = qtyOnHandKg / avg(daily feedKg over last 3 recorded days)`.
 - **As built in B21:** both methods use up the oldest lot first; the method decides only the cost. The average is computed from the exact value of the stock, and the last consumption takes the whole rest, so the values of all movements add up to the value of the stock.
 - **Used without stock (BR-03):** costed at the last known average. The next goods cover it, oldest use first, and it gets their cost.
+- **Cancelled purchase (B29):** the history of the item on the farm is worked out again without its goods, and only the differences are booked. Old movements stay.
 
 ### 5.9 Cost Allocation (SRS §8.6)
 
@@ -231,6 +232,13 @@ The formula itself is configurable (SA-17); implement it as a strategy keyed by 
 | Rent shared across units | `AREA` | `cost × area_unit(b) / Σ area` |
 | Generator fuel (outage) | `POP_DAYS` | Across batches active on that farm on outage days |
 | Polyculture shared pond cost | by biomass share | `speciesFeedShare_s` |
+
+**As built (B29):**
+- A cost has a period, by default the month it was paid in. Only its days up to today are shared: `cost × days passed / days of the period`.
+- `DAYS`: a day costs `cost / days of the period`, shared equally by the batches of that day. A day without a batch is idle cost.
+- `AREA`: `area_unit(b) × activeDays_b` instead of the area alone, so that a batch of ten days does not pay for a month.
+- `POP_DAYS` is the default for every category but `LEASE`. With it and with `AREA` the days without animals fall on the batches of the other days.
+- The parts are rounded to the paisa and add up exactly (TV-18). Polyculture waits for B48.
 
 `popDays_b = Σ_days population_b(day)`. Profit modes: `DIRECT` (direct costs only) and `FULL` (incl. allocated overhead).
 

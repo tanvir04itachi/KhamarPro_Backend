@@ -116,6 +116,9 @@ model Tenant {
   saleDeductions       SaleDeduction[]
   payments             Payment[]
   paymentAllocations   PaymentAllocation[]
+  expenses             Expense[]
+  expenseAllocations   ExpenseAllocation[]
+  allocationRules      AllocationRuleSetting[]
 
   @@map("tenant")
 }
@@ -158,7 +161,7 @@ model AppUser {
   powerOutagesRecorded    PowerOutage[]
   suppliers               Supplier[]
   inventoryItems          InventoryItem[]
-  purchases               Purchase[]
+  purchases               Purchase[]               @relation("PurchaseCreator")
   stockMovements          StockMovement[]
   createdAdjustments      StockAdjustment[]        @relation("AdjustmentCreator")
   decidedAdjustments      StockAdjustment[]        @relation("AdjustmentDecider")
@@ -189,6 +192,10 @@ model AppUser {
   paymentsCancelled       Payment[]                @relation("PaymentCanceller")
   notifications           Notification[]
   notificationPrefs       NotificationPref[]
+  expensesMade            Expense[]                @relation("ExpenseCreator")
+  expensesCancelled       Expense[]                @relation("ExpenseCanceller")
+  purchasesCancelled      Purchase[]               @relation("PurchaseCanceller")
+  allocationRulesSet      AllocationRuleSetting[]
 
   @@map("app_user")
 }
@@ -494,6 +501,7 @@ model Farm {
   alerts           Alert[]
   sales            Sale[]
   payments         Payment[]
+  expenses         Expense[]
 
   /// Target of the composite FKs of unit and farm_access, so neither can point into another tenant.
   @@unique([tenantId, id])
@@ -537,6 +545,7 @@ model Unit {
   statusLog  UnitStatusLog[]
   farmAccess FarmAccess[]
   batches    Batch[]
+  expenses   Expense[]
 
   @@unique([tenantId, id])
   /// Target of farm_access and batch: the unit must belong to the farm of the same row.
@@ -933,6 +942,8 @@ model Batch {
   alerts           Alert[]
   sales            Sale[]
   kpi              BatchKpi?
+  expenses         Expense[]
+  costShares       ExpenseAllocation[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -1266,10 +1277,12 @@ model PowerOutage {
   createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  tenant  Tenant  @relation(fields: [tenantId], references: [id])
-  farm    Farm    @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
-  creator AppUser @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  tenant     Tenant              @relation(fields: [tenantId], references: [id])
+  farm       Farm                @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+  creator    AppUser             @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  costShares ExpenseAllocation[]
 
+  @@unique([tenantId, id])
   @@index([tenantId, farmId, startAt, id])
   @@index([tenantId, syncSeq])
   @@map("power_outage")
@@ -1374,6 +1387,7 @@ model Supplier {
   creator   AppUser    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
   batches   Batch[]
   purchases Purchase[]
+  payments  Payment[]
 
   @@unique([tenantId, id])
   @@index([tenantId, syncSeq])
@@ -1435,9 +1449,14 @@ model Purchase {
   paid          Decimal        @db.Decimal(15, 2)
   due           Decimal        @db.Decimal(15, 2)
   dueDate       DateTime?      @map("due_date") @db.Date
+  /// Of today; paid, due and this follow the payments.
   paymentStatus PaymentStatus  @map("payment_status")
+  /// Of what was paid with the bill.
   paymentMethod PaymentMethod? @map("payment_method")
   notes         String?
+  cancelledAt   DateTime?      @map("cancelled_at") @db.Timestamptz
+  cancelledBy   String?        @map("cancelled_by") @db.Uuid
+  cancelReason  String?        @map("cancel_reason")
   version       Int            @default(1)
   /// Set by the sync_bump trigger.
   syncSeq       BigInt         @default(0) @map("sync_seq")
@@ -1445,11 +1464,14 @@ model Purchase {
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt     DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
-  tenant   Tenant         @relation(fields: [tenantId], references: [id])
-  farm     Farm           @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
-  supplier Supplier       @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict)
-  creator  AppUser        @relation(fields: [createdBy], references: [id], onDelete: Restrict)
-  lines    PurchaseLine[]
+  tenant      Tenant              @relation(fields: [tenantId], references: [id])
+  farm        Farm                @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+  supplier    Supplier            @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict)
+  creator     AppUser             @relation("PurchaseCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  canceller   AppUser?            @relation("PurchaseCanceller", fields: [cancelledBy], references: [id], onDelete: Restrict)
+  payment     Payment?
+  allocations PaymentAllocation[]
+  lines       PurchaseLine[]
 
   @@unique([tenantId, id])
   @@index([tenantId, syncSeq])
@@ -2384,6 +2406,7 @@ model Payment {
   farmId       String           @map("farm_id") @db.Uuid
   partyType    PaymentParty     @map("party_type")
   buyerId      String?          @map("buyer_id") @db.Uuid
+  supplierId   String?          @map("supplier_id") @db.Uuid
   direction    PaymentDirection
   amount       Decimal          @db.Decimal(15, 2)
   /// The part that settles nothing yet: an advance.
@@ -2393,6 +2416,8 @@ model Payment {
   paidOn       DateTime         @map("paid_on") @db.Date
   /// Received together with this sale.
   saleId       String?          @map("sale_id") @db.Uuid
+  /// Paid together with this purchase.
+  purchaseId   String?          @map("purchase_id") @db.Uuid
   cancelledAt  DateTime?        @map("cancelled_at") @db.Timestamptz
   cancelledBy  String?          @map("cancelled_by") @db.Uuid
   cancelReason String?          @map("cancel_reason")
@@ -2407,15 +2432,19 @@ model Payment {
   farm        Farm                @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
   buyer       Buyer?              @relation(fields: [tenantId, buyerId], references: [tenantId, id], onDelete: Restrict)
   sale        Sale?               @relation(fields: [tenantId, saleId], references: [tenantId, id], onDelete: Restrict)
+  supplier    Supplier?           @relation(fields: [tenantId, supplierId], references: [tenantId, id], onDelete: Restrict)
+  purchase    Purchase?           @relation(fields: [tenantId, purchaseId], references: [tenantId, id], onDelete: Restrict)
   creator     AppUser             @relation("PaymentCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   canceller   AppUser?            @relation("PaymentCanceller", fields: [cancelledBy], references: [id], onDelete: Restrict)
   allocations PaymentAllocation[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, saleId])
+  @@unique([tenantId, purchaseId])
   @@index([tenantId, syncSeq])
   @@index([tenantId, paidOn, id])
   @@index([tenantId, buyerId, paidOn])
+  @@index([tenantId, supplierId, paidOn])
   @@map("payment")
 }
 
@@ -2426,15 +2455,133 @@ model PaymentAllocation {
   paymentId  String           @map("payment_id") @db.Uuid
   targetType AllocationTarget @map("target_type")
   saleId     String?          @map("sale_id") @db.Uuid
+  purchaseId String?          @map("purchase_id") @db.Uuid
   amount     Decimal          @db.Decimal(15, 2)
   createdAt  DateTime         @map("created_at") @db.Timestamptz
 
-  tenant  Tenant  @relation(fields: [tenantId], references: [id])
-  payment Payment @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict)
-  sale    Sale?   @relation(fields: [tenantId, saleId], references: [tenantId, id], onDelete: Restrict)
+  tenant   Tenant    @relation(fields: [tenantId], references: [id])
+  payment  Payment   @relation(fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict)
+  sale     Sale?     @relation(fields: [tenantId, saleId], references: [tenantId, id], onDelete: Restrict)
+  purchase Purchase? @relation(fields: [tenantId, purchaseId], references: [tenantId, id], onDelete: Restrict)
 
   @@unique([tenantId, id])
   @@index([tenantId, paymentId])
   @@index([tenantId, saleId])
+  @@index([tenantId, purchaseId])
   @@map("payment_allocation")
+}
+
+enum ExpenseCategory {
+  DOC
+  FINGERLING
+  FEED
+  MEDICINE
+  VACCINE
+  LABOUR
+  ELECTRICITY
+  FUEL
+  WATER
+  LIME_FERTILIZER
+  LITTER
+  LEASE
+  REPAIR
+  TRANSPORT
+  INSURANCE
+  INTEREST
+  OTHER
+
+  @@map("expense_category")
+}
+
+enum AllocationRule {
+  DIRECT
+  DAYS
+  AREA
+  POP_DAYS
+
+  @@map("allocation_rule_kind")
+}
+
+/// Money spent on a batch, or on the farm and then shared (FR-FIN-01, -02). Only the cancellation changes (trigger).
+model Expense {
+  id             String          @id @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  farmId         String          @map("farm_id") @db.Uuid
+  /// Set for a DIRECT cost, and only then.
+  batchId        String?         @map("batch_id") @db.Uuid
+  /// A shared cost of one shed or pond, such as its lease.
+  unitId         String?         @map("unit_id") @db.Uuid
+  category       ExpenseCategory
+  amount         Decimal         @db.Decimal(15, 2)
+  expenseDate    DateTime        @map("expense_date") @db.Date
+  allocationRule AllocationRule  @map("allocation_rule")
+  /// The days a shared cost is for.
+  periodFrom     DateTime?       @map("period_from") @db.Date
+  periodTo       DateTime?       @map("period_to") @db.Date
+  paymentMethod  PaymentMethod   @map("payment_method")
+  reference      String?
+  notes          String?
+  cancelledAt    DateTime?       @map("cancelled_at") @db.Timestamptz
+  cancelledBy    String?         @map("cancelled_by") @db.Uuid
+  cancelReason   String?         @map("cancel_reason")
+  version        Int             @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq        BigInt          @default(0) @map("sync_seq")
+  createdBy      String          @map("created_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant    Tenant              @relation(fields: [tenantId], references: [id])
+  farm      Farm                @relation(fields: [tenantId, farmId], references: [tenantId, id], onDelete: Restrict)
+  batch     Batch?              @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  unit      Unit?               @relation(fields: [tenantId, farmId, unitId], references: [tenantId, farmId, id], onDelete: Restrict)
+  creator   AppUser             @relation("ExpenseCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  canceller AppUser?            @relation("ExpenseCanceller", fields: [cancelledBy], references: [id], onDelete: Restrict)
+  shares    ExpenseAllocation[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, syncSeq])
+  @@index([tenantId, expenseDate, id])
+  @@index([tenantId, farmId, periodTo])
+  @@index([tenantId, batchId])
+  @@map("expense")
+}
+
+/// What a batch carries of a shared expense or of the generator fuel of an outage. Worked out by the server
+/// and written again when the batches or their days change.
+model ExpenseAllocation {
+  id            String   @id @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  expenseId     String?  @map("expense_id") @db.Uuid
+  powerOutageId String?  @map("power_outage_id") @db.Uuid
+  batchId       String   @map("batch_id") @db.Uuid
+  amount        Decimal  @db.Decimal(15, 2)
+  /// Days, population-days, or m² times days, by the rule.
+  weight        Decimal  @db.Decimal(20, 3)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id])
+  expense Expense?     @relation(fields: [tenantId, expenseId], references: [tenantId, id], onDelete: Restrict)
+  outage  PowerOutage? @relation(fields: [tenantId, powerOutageId], references: [tenantId, id], onDelete: Restrict)
+  batch   Batch        @relation(fields: [tenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, expenseId, batchId])
+  @@unique([tenantId, powerOutageId, batchId])
+  @@index([tenantId, batchId])
+  @@map("expense_allocation")
+}
+
+/// The rule the owner chose for a category; without a row the default of the shared package counts.
+model AllocationRuleSetting {
+  tenantId  String          @map("tenant_id") @db.Uuid
+  category  ExpenseCategory
+  rule      AllocationRule
+  updatedBy String          @map("updated_by") @db.Uuid
+  updatedAt DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id])
+  editor AppUser @relation(fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@id([tenantId, category])
+  @@map("allocation_rule")
 }

@@ -27,6 +27,7 @@ const names = [
   'stock.manage',
   'stock.consume',
   'stock.approve_adjustment',
+  'purchase.cancel',
   'health.view',
   'health.administer',
   'health.prescribe',
@@ -45,7 +46,9 @@ const names = [
   'payment.cancel',
   'expense.view',
   'expense.manage',
+  // An expense is not deleted: a wrong one is cancelled with a reason.
   'expense.delete',
+  'allocation_rule.manage',
   'supplier.view',
   'supplier.manage',
   'supplier.delete',

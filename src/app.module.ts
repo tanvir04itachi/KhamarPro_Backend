@@ -27,11 +27,13 @@ import { BatchesModule } from './modules/batches';
 import { CatalogModule } from './modules/catalog';
 import { DailyRecordsModule } from './modules/daily-records';
 import { FarmsModule } from './modules/farms';
+import { FinanceModule } from './modules/finance';
 import { IdentityModule } from './modules/identity/identity.module';
 import { HealthRecordsModule } from './modules/health';
 import { InventoryModule } from './modules/inventory';
 import { MediaModule } from './modules/media';
 import { NotificationsModule } from './modules/notifications';
+import { PaymentsModule } from './modules/payments';
 import { SalesModule } from './modules/sales';
 import { SamplingModule } from './modules/sampling';
 import { SuppliersModule } from './modules/suppliers';
@@ -65,10 +67,12 @@ export class AppModule {
         CatalogModule,
         DailyRecordsModule,
         FarmsModule,
+        FinanceModule,
         HealthRecordsModule,
         InventoryModule,
         MediaModule,
         NotificationsModule,
+        PaymentsModule,
         SalesModule,
         SamplingModule,
         SuppliersModule,

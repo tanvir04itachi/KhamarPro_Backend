@@ -1,4 +1,5 @@
 import { uuid7 } from '../../src/shared';
+import { expectBooksBalance } from '../helpers/books';
 import { type Body, FARM, op, type Phone, SyncWorld, TODAY } from '../helpers/sync-world';
 
 /** B21 feed out of stock, costing and adjustments (APIEndpoint §9, §13; FR-INV-03, -04, -06, -08; BR-03). */
@@ -55,30 +56,7 @@ describe('Consumption, costing and adjustments (B21) over HTTP and sync', () => 
     (await read<{ finance: Body }>(`/batches/${batchId}/kpis`, who)).finance;
   const OVERRIDE = { negativeStockOverride: { reason: 'বিল পরে লেখা হবে' } };
 
-  /** The stored figures must be what the movements and lots add up to (INV-04). */
-  async function assertBooksBalance(farmId: string): Promise<void> {
-    const where = { farmId };
-    const [balances, moves, lots] = [
-      await world.admin.stockBalance.findMany({ where }),
-      await world.admin.stockMovement.groupBy({ by: ['itemId'], where, _sum: { qty: true, value: true } }),
-      await world.admin.stockMovement.groupBy({ by: ['lotId'], where, _sum: { qty: true } }),
-    ];
-    for (const b of balances) {
-      const sums = moves.find((m) => m.itemId === b.itemId)?._sum;
-      expect([b.qtyOnHand.toFixed(3), b.value.toFixed(2)]).toEqual([
-        sums?.qty?.toFixed(3) ?? '0.000',
-        sums?.value?.toFixed(2) ?? '0.00',
-      ]);
-    }
-    for (const lot of await world.admin.stockLot.findMany({ where })) {
-      const sum = lots.find((l) => l.lotId === lot.id)?._sum.qty;
-      expect(lot.qtyRemaining.toFixed(3)).toBe(sum?.toFixed(3));
-    }
-    for (const { id } of await world.admin.batch.findMany({ where })) {
-      const stored = await world.admin.batchKpi.findUniqueOrThrow({ where: { batchId: id } });
-      expect(stored.costToDate.toFixed(2)).toBe((await financeOf(id))['costToDate']);
-    }
-  }
+  const assertBooksBalance = (farmId: string): Promise<void> => expectBooksBalance(world, farmId, financeOf);
 
   /** A farm with a batch and 100 kg at 50 plus 200 kg at 56: 54 a kg on average. */
   async function stocked(who = owner) {

@@ -157,6 +157,8 @@ export {
   type LedgerEntryAmount,
   allocateProportional,
   allocateByDays,
+  defaultAllocationRule,
+  type SharedRule,
   popDays,
   type AllocationShare,
   type Allocation,

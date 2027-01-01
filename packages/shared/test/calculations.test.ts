@@ -5,6 +5,7 @@ import {
   ageDays,
   allocateByDays,
   allocateProportional,
+  defaultAllocationRule,
   batchProfit,
   consumeFifo,
   costPerDozen,
@@ -272,6 +273,13 @@ describe('dealer credit', () => {
 });
 
 describe('allocation', () => {
+  it('shares a lease by days and other common costs by population-days until the owner chooses', () => {
+    expect(defaultAllocationRule('LEASE')).toBe('DAYS');
+    for (const c of ['ELECTRICITY', 'LABOUR', 'FUEL', 'OTHER'] as const) {
+      expect(defaultAllocationRule(c)).toBe('POP_DAYS');
+    }
+  });
+
   it('splits so the parts add up exactly, residue going to the largest remainders', () => {
     const parts = allocateProportional('100.00', [
       { key: 'a', weight: 1 },

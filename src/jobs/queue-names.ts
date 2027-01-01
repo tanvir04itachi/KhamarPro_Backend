@@ -20,6 +20,13 @@ export type AlertJob =
   | { readonly kind: 'STOCK'; readonly tenantId: string; readonly farmId: string }
   | { readonly kind: 'ESCALATE'; readonly tenantId: string; readonly alertId: string };
 
+/** Shares common costs between the batches again (FR-FIN-02). */
+export type ExpenseAllocationJob =
+  | { readonly kind: 'ALL_TENANTS'; readonly slot: string }
+  | { readonly kind: 'TENANT'; readonly tenantId: string; readonly slot: string }
+  | { readonly kind: 'BATCH'; readonly tenantId: string; readonly batchId: string }
+  | { readonly kind: 'OUTAGE'; readonly tenantId: string; readonly outageId: string };
+
 /** Why people are told about an alert: it is new, or nobody has reacted to it. */
 export type NoticeReason = 'RAISED' | 'ESCALATED';
 
@@ -31,6 +38,7 @@ interface NotificationJob {
 export interface JobPayloads {
   'alert-eval': AlertJob;
   'kpi-refresh': { readonly tenantId: string; readonly batchId: string };
+  'expense-allocation': ExpenseAllocationJob;
   /** Finds out who is told about an alert, and how. */
   'notify-alert': { readonly tenantId: string; readonly alertId: string; readonly reason: NoticeReason };
   'notify-push': NotificationJob;
@@ -44,6 +52,7 @@ export type QueueName = keyof JobPayloads;
 export const QUEUE_CONCURRENCY: Readonly<Record<QueueName, number>> = {
   'alert-eval': 2,
   'kpi-refresh': 2,
+  'expense-allocation': 1,
   'notify-alert': 2,
   'notify-push': 2,
   'notify-sms': 2,

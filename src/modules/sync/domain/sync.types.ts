@@ -40,7 +40,8 @@ export type TrackedTable =
   | 'alert'
   | 'buyer'
   | 'sale'
-  | 'payment';
+  | 'payment'
+  | 'expense';
 
 /** What every saved record has, whether the service returns a row or a view. */
 export interface Saved {
