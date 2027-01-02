@@ -2,6 +2,7 @@ import { type DynamicModule, Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 
 import {
+  ConsentGuard,
   FarmScopeGuard,
   JwtAuthGuard,
   RolesGuard,
@@ -26,6 +27,7 @@ import { AlertThresholdsModule } from './modules/alert-thresholds';
 import { AlertsModule } from './modules/alerts';
 import { BatchesModule } from './modules/batches';
 import { CatalogModule } from './modules/catalog';
+import { ConsentsModule } from './modules/consents';
 import { DailyRecordsModule } from './modules/daily-records';
 import { FarmsModule } from './modules/farms';
 import { FinanceModule } from './modules/finance';
@@ -67,6 +69,7 @@ export class AppModule {
         AlertsModule,
         BatchesModule,
         CatalogModule,
+        ConsentsModule,
         DailyRecordsModule,
         FarmsModule,
         FinanceModule,
@@ -81,13 +84,14 @@ export class AppModule {
         SyncModule,
         TenancyModule,
       ],
-      // Guards run in this order (KhamarProBackendArchitecture §5): token, tenant context, role, farm.
+      // Guards run in this order (KhamarProBackendArchitecture §5): token, tenant context, role, farm, consent.
       providers: [
         { provide: APP_FILTER, useClass: AllExceptionsFilter },
         { provide: APP_GUARD, useClass: JwtAuthGuard },
         { provide: APP_GUARD, useClass: TenantContextGuard },
         { provide: APP_GUARD, useClass: RolesGuard },
         { provide: APP_GUARD, useClass: FarmScopeGuard },
+        { provide: APP_GUARD, useClass: ConsentGuard },
         { provide: APP_INTERCEPTOR, useClass: TenantContextInterceptor },
         { provide: APP_INTERCEPTOR, useClass: ResponseEnvelopeInterceptor },
       ],

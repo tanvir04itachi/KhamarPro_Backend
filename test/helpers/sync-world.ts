@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto';
 
-import { type Type } from '@nestjs/common';
+import { type DynamicModule, type Type } from '@nestjs/common';
 import { type NestExpressApplication } from '@nestjs/platform-express';
 import { PrismaClient } from '@prisma/client';
 import request from 'supertest';
@@ -64,7 +64,10 @@ export class SyncWorld {
   private db!: TestDatabase;
   private seq = 0;
 
-  static async start(env: Readonly<Record<string, string>> = {}): Promise<SyncWorld> {
+  static async start(
+    env: Readonly<Record<string, string>> = {},
+    imports: ReadonlyArray<Type | DynamicModule> = [],
+  ): Promise<SyncWorld> {
     const world = new SyncWorld();
     world.db = await startTestDatabase();
     world.admin = new PrismaClient({ datasourceUrl: world.db.adminUrl });
@@ -81,6 +84,7 @@ export class SyncWorld {
         ...env,
       },
       overrides: [{ provide: CLOCK, useValue: world.clock }],
+      imports,
     }));
     return world;
   }
