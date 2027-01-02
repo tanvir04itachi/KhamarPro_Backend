@@ -23,6 +23,8 @@ export interface SaleRow {
   readonly batchId: string;
   readonly buyerName: string;
   readonly data: SaleData;
+  /** The line of the dealer's account behind a DEALER_BUYBACK. */
+  readonly dealerEntryId: string | null;
   readonly paid: string;
   readonly due: string;
   readonly withdrawal: WithdrawalDecision;
@@ -55,9 +57,11 @@ const toRow = (s: SaleRecord): SaleRow => ({
     deductionTotal: s.deductionTotal.toFixed(2),
     netAmount: s.netAmount.toFixed(2),
     channel: s.channel,
+    dealerLinkId: s.dealerLinkId,
     vehicleNo: s.vehicleNo,
     deductions: s.deductions.map((d) => ({ type: d.type, amount: d.amount.toFixed(2) })),
   },
+  dealerEntryId: s.dealerEntryId,
   paid: s.paid.toFixed(2),
   due: s.due.toFixed(2),
   withdrawal: {
@@ -87,6 +91,7 @@ export interface NewSale {
   readonly farmId: string;
   readonly batchId: string;
   readonly data: SaleData;
+  readonly dealerEntryId: string | null;
   readonly withdrawal: WithdrawalDecision;
   readonly clientCreatedAt: Date | null;
   readonly createdBy: string;

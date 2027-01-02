@@ -27,8 +27,8 @@ import { WithdrawalProductResponse } from '../../health';
 import { AMOUNT, METHODS } from '../../payments';
 
 const PRODUCTS = Object.values(ProductType);
-/** Selling back to a dealer and to a contract company come with those modules. */
-const CHANNELS = ['DIRECT', 'ARATDAR'] as const satisfies SaleChannel[];
+/** Selling to a contract company comes with that module. */
+const CHANNELS = ['DIRECT', 'ARATDAR', 'DEALER_BUYBACK'] as const satisfies SaleChannel[];
 const WEIGHT = { scale: 3, min: '0', exclusiveMin: true, max: '99999999' };
 const MAX_UNITS = 10_000_000;
 
@@ -139,6 +139,26 @@ export class CreateSaleDto {
   @IsOptionalNotNull()
   @IsIn(CHANNELS)
   readonly channel?: SaleChannel;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description: 'Needed for DEALER_BUYBACK: the whole net amount takes off what is owed to this dealer',
+  })
+  @IsOptional()
+  @IsUUID('all')
+  readonly dealerLinkId?: string | null;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'DEALER_BUYBACK: the line the dealer wrote for these animals, with the same amount. Null: other ' +
+      'animals. Left out while there is such a line: 400 buybackRecorded with the lines',
+  })
+  @IsOptional()
+  @IsUUID('all')
+  readonly dealerEntryId?: string | null;
 
   @ApiPropertyOptional({ nullable: true, example: 'DHA-METRO-TA-11-2233' })
   @IsOptional()
@@ -278,6 +298,9 @@ export class SaleResponse {
   @ApiProperty({ example: '50000.00' }) @FinanceField() readonly paid!: string;
   @ApiProperty({ example: '77900.00' }) @FinanceField() readonly due!: string;
   @ApiProperty({ enum: SaleChannel }) readonly channel!: SaleChannel;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) readonly dealerLinkId!: string | null;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true, description: 'Its line in that account' })
+  readonly dealerEntryId!: string | null;
   @ApiProperty({ type: String, nullable: true }) readonly vehicleNo!: string | null;
   @ApiProperty({ type: String, nullable: true, description: 'Why it was sold within a withdrawal period' })
   readonly withdrawalOverrideReason!: string | null;

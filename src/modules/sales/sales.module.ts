@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { BatchesModule } from '../batches';
+import { DealerModule } from '../dealer';
 import { FarmsModule } from '../farms';
 import { HealthRecordsModule } from '../health';
 import { PaymentsModule } from '../payments';
@@ -19,7 +20,7 @@ import { SalesSyncHandler } from './sync/sales.sync-handler';
 
 /** Buyers and their ledger, sales with their withdrawal check (B28; DetailedFolderArchitecture: sales/). */
 @Module({
-  imports: [BatchesModule, FarmsModule, HealthRecordsModule, PaymentsModule, SyncModule],
+  imports: [BatchesModule, DealerModule, FarmsModule, HealthRecordsModule, PaymentsModule, SyncModule],
   controllers: [BatchSalesController, BuyersController, SalesController, SaleDocumentsController],
   providers: [
     BuyersRepository,

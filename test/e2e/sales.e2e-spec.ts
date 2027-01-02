@@ -241,8 +241,11 @@ describe('Sales (B28) over HTTP and sync', () => {
     });
 
     it.each([
+      { channel: 'CONTRACT' },
       { channel: 'DEALER_BUYBACK' },
+      { channel: 'DEALER_BUYBACK', dealerLinkId: uuid7() },
       { dealerLinkId: uuid7() },
+      { dealerEntryId: uuid7() },
       { unitPrice: '0' },
       { paymentReceived: { amount: '1', method: 'DEALER_OFFSET' } },
       { withdrawalOverride: {} },

@@ -50,7 +50,10 @@ export class BatchSyncHandler implements OnModuleInit {
       },
       edit: {
         capability: 'batch.update',
-        fixed: ['id', 'version', 'farmId', 'unitId', 'speciesId', 'templateId', 'fundingType', 'cultureMode'],
+        fixed: [
+          ...['id', 'version', 'farmId', 'unitId', 'speciesId', 'templateId'],
+          ...['fundingType', 'dealerLinkId', 'cultureMode'],
+        ],
         remarks: ['reason'],
         read: async (ctx, id) => {
           assertCanSeePlace(ctx.farmAccess, await this.directory.placeOfBatch(ctx, id));

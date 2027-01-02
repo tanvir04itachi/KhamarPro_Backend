@@ -45,6 +45,7 @@ export interface BatchRow {
   readonly status: BatchStatus;
   readonly cultureMode: CultureMode;
   readonly fundingType: FundingType;
+  readonly dealerLinkId: string | null;
   readonly template: TemplateSnapshot | null;
   readonly data: BatchData;
   readonly closedAt: Date | null;
@@ -71,6 +72,7 @@ const toBatch = (b: BatchRecord): BatchRow => ({
   status: b.status,
   cultureMode: b.cultureMode,
   fundingType: b.fundingType,
+  dealerLinkId: b.dealerLinkId,
   // Written only by this repository, from the catalog.
   template: b.templateSnapshot as unknown as TemplateSnapshot | null,
   data: {
@@ -251,6 +253,7 @@ export class BatchesRepository {
       readonly speciesId: string;
       readonly cultureMode: CultureMode;
       readonly fundingType: FundingType;
+      readonly dealerLinkId: string | null;
       readonly template: { readonly versionId: string; readonly snapshot: TemplateSnapshot } | null;
       readonly createdBy: string;
       readonly createdAt: Date;

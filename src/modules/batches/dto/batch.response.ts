@@ -18,6 +18,7 @@ export class BatchResponse {
   @ApiProperty({ enum: BatchStatus }) readonly status!: BatchStatus;
   @ApiProperty({ enum: CultureMode }) readonly cultureMode!: CultureMode;
   @ApiProperty({ enum: FundingType }) readonly fundingType!: FundingType;
+  @ApiProperty({ type: String, format: 'uuid', nullable: true }) readonly dealerLinkId!: string | null;
   @ApiProperty({ format: 'date' }) readonly startDate!: string;
   @ApiProperty({ description: 'Day of placement = 0; stops when the batch closes' })
   readonly ageDays!: number;
