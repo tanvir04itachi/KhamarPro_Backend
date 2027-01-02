@@ -530,6 +530,16 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
     farm_ids: [uuid7()],
     expires_at: new Date(Date.now() + 86_400_000),
   }),
+  consent: async (ctx) => ({
+    id: uuid7(),
+    grantee_tenant_id: await ctx.insertPlatform('tenant', { id: uuid7(), type: 'DEALER', name: 'Dealer' }),
+    grantee_type: 'DEALER',
+    scopes: ['BATCH_STATUS'],
+    all_farms: true,
+    consent_method: 'ON_SCREEN',
+    granted_by: await newUser(ctx),
+    granted_at: new Date(),
+  }),
   recovery_code: async (ctx) => ({
     id: uuid7(),
     user_id: await newUser(ctx),
@@ -543,4 +553,6 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
  * Platform tables that carry a tenant_id but are deliberately not tenant-isolated, with the reason.
  * Keep this list short; every entry needs a review.
  */
-export const RLS_EXEMPT_TABLES: Readonly<Record<string, string>> = {};
+export const RLS_EXEMPT_TABLES: Readonly<Record<string, string>> = {
+  consent_request: 'written by the partner, not by the farm it names; isolated, see consents.int-spec.ts',
+};
