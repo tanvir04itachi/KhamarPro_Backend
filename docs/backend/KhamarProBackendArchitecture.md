@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.7 (1 Jan 2027) — the PDF row: where the browser runs (B31) (1.6 (30 Dec 2026) — §6 the schedule is made in the transaction of the batch (B23) (1.5 (30 Dec 2026) — BullMQ 6; §6.2 the outbox as built in B22 (1.4 (27 Dec 2026) — §5: the tenant context is built by a guard (Nest runs guards before interceptors); the interceptor only puts it into AsyncLocalStorage (B10) (1.3 (26 Dec 2026) — no Docker: native PostgreSQL 18 and Memurai; tester-code login deferred with the hosted prototype (1.2, 26 Dec 2026: local build, no hosting: stack rows give the local setup first; hosting, CI/CD and IaC deferred (`GitWorkflow.md` A0); 1.1, 21 Dec 2026: Actions for deployment only; 1.0, SRS-aligned baseline, 15 Dec 2026))))) |
+| Version | 1.8 (2 Jan 2027) — §5 `ConsentGuard`; no event for a revoked consent (B32) (1.7 (1 Jan 2027) — the PDF row: where the browser runs (B31) (1.6 (30 Dec 2026) — §6 the schedule is made in the transaction of the batch (B23) (1.5 (30 Dec 2026) — BullMQ 6; §6.2 the outbox as built in B22 (1.4 (27 Dec 2026) — §5: the tenant context is built by a guard (Nest runs guards before interceptors); the interceptor only puts it into AsyncLocalStorage (B10) (1.3 (26 Dec 2026) — no Docker: native PostgreSQL 18 and Memurai; tester-code login deferred with the hosted prototype (1.2, 26 Dec 2026: local build, no hosting: stack rows give the local setup first; hosting, CI/CD and IaC deferred (`GitWorkflow.md` A0); 1.1, 21 Dec 2026: Actions for deployment only; 1.0, SRS-aligned baseline, 15 Dec 2026)))))) |
 | Repo | `khamarpro-backend` |
 | Source | SRS v1.0 §5, §6, §7 and §10, including the consolidated ERP and SaaS scope |
 | Related | `DatabaseSchema.md`, `SecurityAndAccessControl.md`, `BackgroundJobsAndIntegrations.md`, `../APIEndpoint.md`, `../SyncProtocol.md` |
@@ -181,10 +181,10 @@ Formulas, money, dates, enums, error codes and sync schemas come from the **`@kh
 | 1 | `RequestIdMiddleware` | Assign/propagate `X-Request-Id` |
 | 2 | `nestjs-pino` | Structured logging with redaction (`mobile`, `otp`, tokens) |
 | 3 | `JwtAuthGuard` | Verify RS256 JWT; skip for `@Public()` |
-| 4 | `TenantContextGuard` (+ `TenantContextInterceptor`) | Read `X-Tenant-Id`, verify membership or consent, build `RequestContext { userId, sessionId, deviceId, tenantId, tenantType, role, capabilities, farmAccess, lang }`. A guard, because Nest runs every guard before any interceptor and `RolesGuard` needs the context; the interceptor then runs the handler with it in `AsyncLocalStorage` |
+| 4 | `TenantContextGuard` (+ `TenantContextInterceptor`) | Read `X-Tenant-Id`, verify membership or access grant, build `RequestContext { userId, sessionId, deviceId, tenantId, tenantType, role, capabilities, farmAccess, lang }`. A guard, because Nest runs every guard before any interceptor and `RolesGuard` needs the context; the interceptor then runs the handler with it in `AsyncLocalStorage` |
 | 5 | `ThrottlerGuard` | Per-route limits |
 | 6 | `RolesGuard` + `@Capability('batch.close')` | RBAC (SecurityAndAccessControl §3) |
-| 7 | `FarmScopeGuard` | Verifies `farmId`/`unitId`/`batchId` in route is assigned/consented |
+| 7 | `FarmScopeGuard`, then `ConsentGuard` + `@RequiresScope` (B32) | Verifies `farmId`/`unitId`/`batchId` in route is assigned; on routes for partners, that the farm tenant shares the scope |
 | 8 | `EntitlementGuard` + `@Feature('profit_report')` | Plan limits / feature locks → 402; read-only subscription → 423 |
 | 9 | `ValidationPipe` (whitelist, forbidNonWhitelisted, transform) | DTO validation |
 | 10 | `IdempotencyInterceptor` | For `POST` with `Idempotency-Key`: replay stored response |
@@ -221,7 +221,7 @@ Services publish typed events after commit (`DomainEvents.publishAfterCommit`):
 | `health_event.saved` | health | sales (withdrawal cache). The stock is used in the same transaction (B23), not by this event |
 | `sale.saved` | sales | batches (population/KPI), dealer (buy-back offset), prices (anonymised report if opted in) |
 | `purchase.saved` | inventory | dealer (credit supply), alerts (low stock reset) |
-| `consent.revoked` | consents | sync (revocation marker), cache purge |
+| `consent.revoked` | consents | Not an event (B32): the revocation marker for the sync is written in the same transaction, and there is no cache |
 | `batch.closed` | batches | reports (batch report), support (survey), analytics |
 
 ### 6.2 Transactional outbox

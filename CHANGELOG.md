@@ -4,6 +4,15 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B32 consents (2 Jan 2027)
+
+- An owner decides which partner (dealer, programme, contract company) sees what: answer requests, choose scopes and farms, change them, revoke (FR-DLR-02, BR-10).
+- A revoked consent ends the access with the next request and empties the partner's devices at the next sync (NFR-SEC-10, AC-17).
+- `@RequiresScope` and `ConsentGuard` for the routes of partners, and the database views `consented_*`, which hold the shared columns only and never costs.
+- The owner's consents in the offline sync.
+- `@khamarpro/shared` 0.22.0: `GranteeType`, `shareableScopes`, `consentScopes`, sync entity `consent`.
+- Migration `20270102090000_consents`.
+
 ### Added — B31 printed documents (1 Jan 2027)
 
 - A4 pages to print, in Bangla or with `?lang=en` in English: sales memo (FR-SAL-05), payment receipt (FR-SAL-06), profit of a batch, cash book, and the incident summary for the livestock or fisheries office (FR-HLT-17).
