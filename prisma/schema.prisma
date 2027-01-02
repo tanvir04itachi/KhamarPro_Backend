@@ -120,6 +120,10 @@ model Tenant {
   expenses             Expense[]
   expenseAllocations   ExpenseAllocation[]
   allocationRules      AllocationRuleSetting[]
+  consentsGiven        Consent[]                @relation("ConsentGrantor")
+  consentsReceived     Consent[]                @relation("ConsentGrantee")
+  consentRequestsIn    ConsentRequest[]         @relation("ConsentRequestGrantor")
+  consentRequestsOut   ConsentRequest[]         @relation("ConsentRequestRequester")
 
   @@map("tenant")
 }
@@ -150,6 +154,8 @@ model AppUser {
   devices                 Device[]
   refreshTokens           RefreshToken[]
   accessGrants            AccessGrant[]            @relation("AccessGrantGrantee")
+  consentsGranted         Consent[]                @relation("ConsentGrantedBy")
+  consentsRevoked         Consent[]                @relation("ConsentRevokedBy")
   grantsCreated           AccessGrant[]            @relation("AccessGrantCreatedBy")
   recoveryCodes           RecoveryCode[]           @relation("RecoveryCodeUser")
   recoveryIssued          RecoveryCode[]           @relation("RecoveryCodeIssuedBy")
@@ -1800,6 +1806,86 @@ model RevocationMarker {
 
   @@index([granteeTenantId, syncSeq])
   @@map("revocation_marker")
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Consents (B32; DatabaseSchema §3, BR-10)
+// ---------------------------------------------------------------------------------------------------
+
+/// What an owner shares with a partner tenant. Partners never read the tables of the farm: they read the
+/// consented_* views of the migration, which hold the shared columns only and never money.
+model Consent {
+  id              String    @id @db.Uuid
+  /// The farm that shares.
+  tenantId        String    @map("tenant_id") @db.Uuid
+  granteeTenantId String    @map("grantee_tenant_id") @db.Uuid
+  /// DEALER, PROGRAMME, CONTRACT_COMPANY, VET, SUPPORT (CHECK in the migration).
+  granteeType     String    @map("grantee_type")
+  /// ConsentScope values (CHECK in the migration).
+  scopes          String[]
+  /// Every farm, also later ones; otherwise those of farm_ids, at least one (CHECK in the migration).
+  allFarms        Boolean   @map("all_farms")
+  farmIds         String[]  @default([]) @map("farm_ids") @db.Uuid
+  /// ON_SCREEN, PAPER_PHOTO, SMS (CHECK in the migration).
+  method          String    @map("consent_method")
+  /// Photo of a signed form (B52).
+  mediaId         String?   @map("consent_media_id") @db.Uuid
+  grantedBy       String    @map("granted_by") @db.Uuid
+  grantedAt       DateTime  @map("granted_at") @db.Timestamptz
+  /// Null = until it is revoked.
+  expiresAt       DateTime? @map("expires_at") @db.Timestamptz
+  revokedAt       DateTime? @map("revoked_at") @db.Timestamptz
+  revokedBy       String?   @map("revoked_by") @db.Uuid
+  version         Int       @default(1)
+  /// Set by the sync_bump trigger.
+  syncSeq         BigInt    @default(0) @map("sync_seq")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant   Tenant           @relation("ConsentGrantor", fields: [tenantId], references: [id])
+  grantee  Tenant           @relation("ConsentGrantee", fields: [granteeTenantId], references: [id])
+  granter  AppUser          @relation("ConsentGrantedBy", fields: [grantedBy], references: [id], onDelete: Restrict)
+  revoker  AppUser?         @relation("ConsentRevokedBy", fields: [revokedBy], references: [id], onDelete: Restrict)
+  requests ConsentRequest[]
+
+  @@unique([tenantId, id])
+  @@index([granteeTenantId, tenantId, grantedAt])
+  @@index([tenantId, granteeTenantId])
+  @@index([tenantId, syncSeq])
+  @@map("consent")
+}
+
+/// A partner asks an owner to share (FR-DLR-02). Written by the partner, decided by the owner.
+model ConsentRequest {
+  id                String               @id @db.Uuid
+  /// The farm that is asked.
+  tenantId          String               @map("tenant_id") @db.Uuid
+  requesterTenantId String               @map("requester_tenant_id") @db.Uuid
+  requestedScopes   String[]             @map("requested_scopes")
+  message           String?
+  status            ConsentRequestStatus @default(PENDING)
+  requestedBy       String               @map("requested_by") @db.Uuid
+  createdAt         DateTime             @map("created_at") @db.Timestamptz
+  decidedAt         DateTime?            @map("decided_at") @db.Timestamptz
+  decidedBy         String?              @map("decided_by") @db.Uuid
+  consentId         String?              @map("consent_id") @db.Uuid
+
+  tenant    Tenant   @relation("ConsentRequestGrantor", fields: [tenantId], references: [id])
+  requester Tenant   @relation("ConsentRequestRequester", fields: [requesterTenantId], references: [id])
+  consent   Consent? @relation(fields: [tenantId, consentId], references: [tenantId, id], onDelete: Restrict)
+
+  @@index([tenantId, status, createdAt])
+  @@index([requesterTenantId, tenantId, createdAt])
+  @@map("consent_request")
+}
+
+enum ConsentRequestStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  EXPIRED
+
+  @@map("consent_request_status")
 }
 
 // ---------------------------------------------------------------------------------------------------

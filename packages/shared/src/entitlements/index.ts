@@ -6,3 +6,4 @@ export {
   capabilitiesFor,
   isCapability,
 } from './capabilities';
+export { type GranteeType, shareableScopes, consentScopes } from './consents';

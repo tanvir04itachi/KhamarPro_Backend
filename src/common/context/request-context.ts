@@ -1,6 +1,7 @@
 import {
   type Capability,
   capabilitiesFor,
+  type ConsentScope,
   type Language,
   type Role,
   type TenantType,
@@ -34,6 +35,15 @@ export interface TenantMember {
   readonly farmAccess: FarmAccess;
 }
 
+/** A live consent of a farm tenant to a partner tenant (BR-10). */
+export interface ConsentAccess {
+  readonly consentId: string;
+  readonly grantorTenantId: string;
+  readonly scopes: readonly ConsentScope[];
+  /** Null: every farm of the tenant. */
+  readonly farmIds: readonly string[] | null;
+}
+
 /**
  * Everything a request may do, built once per request by TenantContextGuard (KhamarProBackendArchitecture
  * §5). Without X-Tenant-Id the tenant fields are null and the request holds no capability.
@@ -45,6 +55,8 @@ export interface RequestContext extends Principal {
   readonly capabilities: ReadonlySet<Capability>;
   readonly farmAccess: FarmAccess;
   readonly lang: Language;
+  /** Only on routes with @RequiresScope: what another tenant shares with this one. */
+  readonly consent?: ConsentAccess;
 }
 
 /** What a member may do in one tenant. */

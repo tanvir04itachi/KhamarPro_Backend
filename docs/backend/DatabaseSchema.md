@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.25 (1 Jan 2027) — §6 `batch_closing_cost` (B30) (1.24 (1 Jan 2027) — §9, §11 and §12 expenses, supplier payments and cancelled purchases as built in B29 (1.23 (31 Dec 2026) — §11 buyers, sales and payments as built in B28 (1.22 (31 Dec 2026) — §17 `notification`, `notification_pref` and `sms_usage` as built in B27; `alert.escalated_at`; `device.push_token` unique (1.21 (31 Dec 2026) — §17 `alert` and `alert_threshold_override` as built in B26; the cutoff of the daily entry moved there from the tenant settings (1.20 (30 Dec 2026) — §10 disease columns of `health_event` and §5 `government_office` as built in B25 (1.19 (30 Dec 2026) — §10 withdrawal columns of `health_event` as built in B24 (1.18 (30 Dec 2026) — §10 `schedule_task` and `health_event` as built in B23 (1.17 (30 Dec 2026) — §19 `job_outbox`, `cron_run` and the role `SYSTEM` as built in B22 (1.16 (30 Dec 2026) — §9 `stock_adjustment`, consumption and its locks, `daily_record_entry.negative_stock_reason` as built in B21 (1.15 (30 Dec 2026) — §9 items, suppliers, purchases, lots, movements and balances and §6 `source_supplier_id` as built in B20 (1.14 (30 Dec 2026) — §8 `sample` and §6 `batch_kpi` as built in B19 (1.13 (29 Dec 2026) — §1.3 and §19 as built in B18: `trg_sync_bump` with the feed lock, `field_versions`, `sync_op_log`, `conflict_log`, `revocation_marker` (1.12 (29 Dec 2026) — §19 `media`, `media_upload` and §7 `mortality_detail.media_ids` as built in B17 (1.11 (28 Dec 2026) — §7 `power_outage` as built in B16 (1.10 (28 Dec 2026) — §7 as built in B15: plain tables, `daily_record_revision`, late reason and device (1.9 (28 Dec 2026) — §6 as built in B14; `closeGraceDays` setting (1.8 (28 Dec 2026) — §5 catalog tables as built in B13 (1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026))))))))))))))))))))))) |
+| Version | 1.26 (2 Jan 2027) — §1.4 partners read `consented_*` views instead of the tables; §3 as built in B32 (1.25 (1 Jan 2027) — §6 `batch_closing_cost` (B30) (1.24 (1 Jan 2027) — §9, §11 and §12 expenses, supplier payments and cancelled purchases as built in B29 (1.23 (31 Dec 2026) — §11 buyers, sales and payments as built in B28 (1.22 (31 Dec 2026) — §17 `notification`, `notification_pref` and `sms_usage` as built in B27; `alert.escalated_at`; `device.push_token` unique (1.21 (31 Dec 2026) — §17 `alert` and `alert_threshold_override` as built in B26; the cutoff of the daily entry moved there from the tenant settings (1.20 (30 Dec 2026) — §10 disease columns of `health_event` and §5 `government_office` as built in B25 (1.19 (30 Dec 2026) — §10 withdrawal columns of `health_event` as built in B24 (1.18 (30 Dec 2026) — §10 `schedule_task` and `health_event` as built in B23 (1.17 (30 Dec 2026) — §19 `job_outbox`, `cron_run` and the role `SYSTEM` as built in B22 (1.16 (30 Dec 2026) — §9 `stock_adjustment`, consumption and its locks, `daily_record_entry.negative_stock_reason` as built in B21 (1.15 (30 Dec 2026) — §9 items, suppliers, purchases, lots, movements and balances and §6 `source_supplier_id` as built in B20 (1.14 (30 Dec 2026) — §8 `sample` and §6 `batch_kpi` as built in B19 (1.13 (29 Dec 2026) — §1.3 and §19 as built in B18: `trg_sync_bump` with the feed lock, `field_versions`, `sync_op_log`, `conflict_log`, `revocation_marker` (1.12 (29 Dec 2026) — §19 `media`, `media_upload` and §7 `mortality_detail.media_ids` as built in B17 (1.11 (28 Dec 2026) — §7 `power_outage` as built in B16 (1.10 (28 Dec 2026) — §7 as built in B15: plain tables, `daily_record_revision`, late reason and device (1.9 (28 Dec 2026) — §6 as built in B14; `closeGraceDays` setting (1.8 (28 Dec 2026) — §5 catalog tables as built in B13 (1.7 (28 Dec 2026) — §4 `farm`, `unit` and `unit_status_log` as built in B12, with the FKs of `farm_access` (1.6 (27 Dec 2026) — §2 `access_grant`, `recovery_code` and `login_attempt` as built in B11, with the B11 RLS rules on the tenancy tables (invitation by token, own farm access, grantee rows) (1.5 (26 Dec 2026) — §2 `device`, `refresh_token`, `otp_request` as built in B09, with their checks and RLS rules (1.4, 26 Dec 2026: no Docker: the database is the developer's native PostgreSQL 18, set up by `npm run db:setup`; integration tests use throwaway databases on it; `prototype_tester` deferred with hosting (1.3, 26 Dec 2026: local build, no hosting: the database is local PostgreSQL; Supabase notes kept for later; §22 steps 3, 6 and 7 updated; 1.2, 21 Dec 2026: §2 RLS rules for the tenancy tables and the auth service context (B08) (1.1, 21 Dec 2026: migration check uses the weekly local backup, §22 step 6; 1.0, 12 Dec 2026)))))))))))))))))))))))) |
 | Engine | PostgreSQL 18 installed natively on the developer's machine now (migrations stay compatible with 17); **Supabase Free** when hosting starts (same major version) (extensions: `pgcrypto`, `citext`, `pg_trgm`, `btree_gist`; `pg_partman` only at launch, §20) |
 | Source | SRS §7, §10.5; `../DomainModelAndBusinessRules.md` |
 | ORM | Prisma 6 (`prisma/schema.prisma`, `url = DATABASE_URL` (app role), `directUrl = DATABASE_MIGRATION_URL` (owner role); on Supabase later these are the transaction and session poolers); RLS and triggers in raw SQL inside migrations |
@@ -100,20 +100,22 @@ ALTER TABLE <table> FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON <table>
   USING (tenant_id = app_tenant())
   WITH CHECK (tenant_id = app_tenant());
-
--- consented cross-tenant READ (only on tables exposed to dealers/programmes; scope per table)
-CREATE POLICY consent_read ON <table> FOR SELECT
-  USING (EXISTS (
-    SELECT 1 FROM consent c
-    WHERE c.grantor_tenant_id = <table>.tenant_id
-      AND c.grantee_tenant_id = app_tenant()
-      AND c.revoked_at IS NULL
-      AND (c.expires_at IS NULL OR c.expires_at > now())
-      AND c.scopes ? '<SCOPE_FOR_THIS_TABLE>'
-  ));
 ```
 
-Scope per table: `batch`, `stocking_line`, `batch_kpi` → `BATCH_STATUS`; `daily_record` → `DAILY_RECORDS` (and `MORTALITY` via a restricted view `v_daily_mortality`); `alert` → `ALERTS`; `health_event`, `schedule_task` → `HEALTH`. Profit is never readable cross-tenant by RLS; it is served by the API only when `PROFIT` scope is active.
+**Consented reading across tenants (B32).** Row-level security works on whole rows, and the rows of `batch` and `batch_kpi` hold costs. A policy on the tables would show them to a dealer. Partners therefore get **no policy on the tables**; they read views that have the shared columns only and never money:
+
+| View | Scope | Content |
+|---|---|---|
+| `consented_batch` | `BATCH_STATUS` | Batch, farm and unit name, template version, dates, age, population |
+| `consented_mortality`, `consented_batch_mortality` | `MORTALITY` | Deaths and culls per day; totals and percentages |
+| `consented_alert` | `ALERTS` | Alerts that are not resolved |
+| `consented_daily_record` | `DAILY_RECORDS` | The merged day with its notes |
+| `consented_health_event`, `consented_schedule_task` | `HEALTH` | Records that were not cancelled, without notes, stock and people; the schedule |
+
+- `live_consent` is the one place that says when a consent counts: granted to `app_tenant()`, not revoked, not expired, farm account open. Every view joins it and checks scope and farm.
+- A view reads with the rights of its owner. A policy `consent_views … TO <owner>` on `farm`, `unit`, `batch`, `batch_kpi`, `daily_record`, `alert`, `health_event` and `schedule_task` lets that role read farms with a live consent. The views carry the whole condition themselves, so they also hold where the owner bypasses RLS (Supabase).
+- `khamar_app` may only `SELECT` the views and may not read `live_consent`. Ordinary queries of a partner never see rows of a farm.
+- `PROFIT` has no view: only the API answers it, when the scope is active.
 
 Roles:
 ```sql
@@ -239,26 +241,27 @@ Not in the schema now: it is added with the hosted prototype mode when hosting s
 
 ## 3. Consent
 
-### `consent`
+### `consent` (B32)
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid PK | |
-| tenant_id | uuid | = grantor (farmer tenant) — RLS owner |
-| grantor_tenant_id | uuid | same as tenant_id (explicit for policies) |
-| grantee_tenant_id | uuid | dealer / programme / contract / platform-support |
+| tenant_id | uuid | The farm that shares — RLS owner |
+| grantee_tenant_id | uuid | dealer / programme / contract company / platform support |
 | grantee_type | text | DEALER, PROGRAMME, CONTRACT_COMPANY, VET, SUPPORT |
-| scopes | jsonb (array) | `["BATCH_STATUS","MORTALITY","ALERTS","LEDGER_SELF"]` |
-| farm_ids | uuid[] NULL | NULL = all farms |
+| scopes | text[] | `{BATCH_STATUS,MORTALITY,ALERTS,LEDGER_SELF}`; CHECK: known values, at least one |
+| all_farms, farm_ids | bool, uuid[] | Every farm, also later ones, or the named ones. CHECK: an empty list never means all |
 | consent_method | text | ON_SCREEN, PAPER_PHOTO, SMS |
-| consent_media_id | uuid NULL | photo of signed form |
-| granted_by | uuid | user |
+| consent_media_id | uuid NULL | photo of signed form (B52) |
+| granted_by, revoked_by | uuid | user |
 | granted_at, expires_at, revoked_at | timestamptz | |
+| version, sync_seq | | Change feed of the owner |
 
-Index: `(grantee_tenant_id, revoked_at)`, GIN on `scopes`.
-Grantee needs to read consents granted to it → policy `USING (tenant_id = app_tenant() OR grantee_tenant_id = app_tenant())`.
+Unique `(tenant_id, grantee_tenant_id) WHERE revoked_at IS NULL`: one consent between two tenants at a time. A trigger refuses any change after the revocation and any change of the parties. RLS: both sides read, only the farm writes, nobody deletes. There is no history of scope changes before the audit log (B41).
 
-### `consent_request`
-`id, tenant_id (grantor), requester_tenant_id, requested_scopes jsonb, message, status (PENDING|ACCEPTED|DECLINED|EXPIRED), created_at, decided_at`.
+### `consent_request` (B32)
+`id, tenant_id (the farm), requester_tenant_id, requested_scopes text[], message, status (PENDING|ACCEPTED|DECLINED|EXPIRED), requested_by, created_at, decided_at, decided_by, consent_id`. Written by the partner, decided once by the farm (trigger), read by both. One `PENDING` per pair. Nothing sets `EXPIRED` yet.
+
+`tenant`: the farm reads the partners that ask or have a consent; a partner reads the farms that gave it one, not those it only asked.
 
 ---
 
