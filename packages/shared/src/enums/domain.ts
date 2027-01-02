@@ -249,6 +249,22 @@ export type DealerLedgerType = EnumValue<typeof DealerLedgerType>;
 export const DisputeStatus = values('NONE', 'OPEN', 'RESOLVED');
 export type DisputeStatus = EnumValue<typeof DisputeStatus>;
 
+/** KEPT: the line was right. CORRECTED: the dealer reversed it or made up for it. */
+export const DisputeResolution = values('CORRECTED', 'KEPT');
+export type DisputeResolution = EnumValue<typeof DisputeResolution>;
+
+/** ACTIVE while the farm shares; the account stays when it is REVOKED (AC-17). */
+export const DealerLinkStatus = values('PENDING', 'ACTIVE', 'DECLINED', 'REVOKED');
+export type DealerLinkStatus = EnumValue<typeof DealerLinkStatus>;
+
+/** When goods taken on credit are to be paid: with the sale of the batch, or by a date. */
+export const RepaymentTerm = values('AT_SALE', 'BY_DATE');
+export type RepaymentTerm = EnumValue<typeof RepaymentTerm>;
+
+/** What a dealer sells (D-01). */
+export const DealerProduct = values('FEED', 'DOC', 'MEDICINE', 'FINGERLING');
+export type DealerProduct = EnumValue<typeof DealerProduct>;
+
 export const ConsentScope = values(
   'BATCH_STATUS',
   'MORTALITY',
