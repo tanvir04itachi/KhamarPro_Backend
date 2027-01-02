@@ -213,6 +213,9 @@ export {
   type CapabilityOptions,
   capabilitiesFor,
   isCapability,
+  type GranteeType,
+  shareableScopes,
+  consentScopes,
 } from './entitlements';
 export {
   SYNC_PROTOCOL_VERSION,
