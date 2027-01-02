@@ -11,6 +11,7 @@ const KEY_COLUMNS: Readonly<Record<string, string>> = {
   batch_closing_cost: 'batch_id',
   batch_kpi: 'batch_id',
   daily_record: 'batch_id',
+  dealer_profile: 'tenant_id',
   stock_balance: 'item_id',
   sync_op_log: 'op_id',
 };

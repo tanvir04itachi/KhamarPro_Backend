@@ -540,6 +540,7 @@ export const RLS_FACTORIES: Readonly<Record<string, RlsRowFactory>> = {
     granted_by: await newUser(ctx),
     granted_at: new Date(),
   }),
+  dealer_profile: () => Promise.resolve({ products: ['FEED'], brands: [] }),
   recovery_code: async (ctx) => ({
     id: uuid7(),
     user_id: await newUser(ctx),
