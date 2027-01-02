@@ -16,11 +16,44 @@ describe('capability matrix (SRS §3.2, SecurityAndAccessControl §3.2)', () => 
     expect(isCapability(42)).toBe(false);
   });
 
-  it('gives the owner everything (finance.view covers settlements)', () => {
+  const DEALER_ONLY: readonly Capability[] = [
+    'dealer_profile.manage',
+    'dealer_link.manage',
+    'dealer_ledger.record',
+    'dealer_ledger.reverse',
+  ];
+
+  it('gives the owner everything of a farm (finance.view covers settlements)', () => {
     const owner = caps('OWNER');
     for (const c of CAPABILITIES) {
-      expect(owner.has(c)).toBe(c !== 'finance.view_settlement');
+      expect([c, owner.has(c)]).toEqual([c, c !== 'finance.view_settlement' && !DEALER_ONLY.includes(c)]);
     }
+  });
+
+  it('gives dealers their own workspace and nothing of a farm', () => {
+    const admin = caps('DEALER_ADMIN');
+    const staff = caps('DEALER_STAFF');
+    expect([...staff].sort()).toEqual([
+      'dealer_account.view',
+      'dealer_ledger.record',
+      'dealer_link.manage',
+      'dealer_link.view',
+    ]);
+    expect([...admin].filter((c) => !staff.has(c)).sort()).toEqual([
+      'dealer_ledger.reverse',
+      'dealer_profile.manage',
+      'user.manage',
+      'user.view',
+    ]);
+    // The farm disputes, the dealer answers.
+    expect(admin.has('dealer_ledger.dispute')).toBe(false);
+    expect(caps('ACCOUNTANT').has('dealer_ledger.dispute')).toBe(false);
+  });
+
+  it('shows a manager which dealers there are, not the account', () => {
+    expect(caps('MANAGER', true).has('dealer_link.view')).toBe(true);
+    expect(caps('MANAGER', true).has('dealer_account.view')).toBe(false);
+    expect(caps('WORKER').has('dealer_link.view')).toBe(false);
   });
 
   it('never gives a worker money, users, billing or audit (AC-12)', () => {
@@ -118,8 +151,14 @@ describe('capability matrix (SRS §3.2, SecurityAndAccessControl §3.2)', () => 
     }
   });
 
-  it('gives roles of other tenant types nothing yet', () => {
-    for (const role of ['DEALER_ADMIN', 'FIELD_AGENT', 'SUPPORT_AGENT', 'SUPER_ADMIN', 'CO_OWNER'] as const) {
+  it('gives roles without a module nothing yet', () => {
+    for (const role of [
+      'PROGRAMME_MANAGER',
+      'FIELD_AGENT',
+      'SUPPORT_AGENT',
+      'SUPER_ADMIN',
+      'CO_OWNER',
+    ] as const) {
       expect(caps(role, true).size).toBe(0);
     }
   });

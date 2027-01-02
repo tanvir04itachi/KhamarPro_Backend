@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 
 import { APP_CONFIG, type AppConfig } from '../../../config/configuration';
 import { AUTH_DB_ROLE, TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
+import { OutboxService } from '../../../infrastructure/queue';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { uuid7 } from '../../../shared/ids/uuid7';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
@@ -95,6 +96,7 @@ export class AuthService {
     private readonly sessions: SessionService,
     private readonly tokens: TokenService,
     private readonly recovery: RecoveryRepository,
+    private readonly outbox: OutboxService,
     @Inject(APP_CONFIG) config: AppConfig,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {
@@ -164,6 +166,10 @@ export class AuthService {
           role,
           membershipId: uuid7(now.getTime()),
         });
+        if (input.tenantType === 'FARM') {
+          // Dealers may have invited this number before it had a farm.
+          await this.outbox.enqueue(tx, 'dealer-invites', { tenantId }, { jobId: `invites:${tenantId}` });
+        }
         const pair = await this.sessions.startSession(tx, user.id, device);
         return {
           ...pair,

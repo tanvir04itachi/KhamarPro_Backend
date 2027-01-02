@@ -43,6 +43,8 @@ export interface JobPayloads {
   'notify-alert': { readonly tenantId: string; readonly alertId: string; readonly reason: NoticeReason };
   'notify-push': NotificationJob;
   'notify-sms': NotificationJob;
+  /** A farm signed up: its owner answers the dealers that invited the number before. */
+  'dealer-invites': { readonly tenantId: string };
   cleanup: Record<string, never>;
 }
 
@@ -56,5 +58,6 @@ export const QUEUE_CONCURRENCY: Readonly<Record<QueueName, number>> = {
   'notify-alert': 2,
   'notify-push': 2,
   'notify-sms': 2,
+  'dealer-invites': 1,
   cleanup: 1,
 };

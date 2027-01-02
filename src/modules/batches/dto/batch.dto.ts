@@ -24,6 +24,7 @@ import { IsOptionalNotNull } from '../../../common/validation/is-optional-not-nu
 
 /** Keeps quantity × unit cost inside numeric(15,2). */
 const MAX_QTY = 10_000_000;
+const FUNDING = [FundingType.CASH, FundingType.DEALER_CREDIT];
 const UNIT_COST = { scale: 2, min: '0', max: '99999.99' };
 const AMOUNT = { scale: 2, min: '0', exclusiveMin: true, max: '999999999.99' };
 const AVG_WEIGHT = { scale: 3, min: '0', exclusiveMin: true, max: '9999.999' };
@@ -121,13 +122,22 @@ export class CreateBatchDto extends BatchDetailsDto {
   readonly unitCost!: string;
 
   @ApiPropertyOptional({
-    enum: [FundingType.CASH],
+    enum: FUNDING,
     default: FundingType.CASH,
-    description: 'DEALER_CREDIT and CONTRACT come with dealer links and contracts',
+    description: 'CONTRACT comes with contracts',
   })
   @IsOptionalNotNull()
-  @IsIn([FundingType.CASH])
+  @IsIn(FUNDING)
   readonly fundingType?: FundingType;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description: 'Needed for DEALER_CREDIT (FR-BAT-14): an ACTIVE dealer of GET /dealer-accounts',
+  })
+  @IsOptional()
+  @IsUUID('all')
+  readonly dealerLinkId?: string | null;
 
   @ApiPropertyOptional({
     enum: [CultureMode.SINGLE_CYCLE],

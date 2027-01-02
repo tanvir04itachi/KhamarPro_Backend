@@ -124,6 +124,11 @@ model Tenant {
   consentsReceived     Consent[]                @relation("ConsentGrantee")
   consentRequestsIn    ConsentRequest[]         @relation("ConsentRequestGrantor")
   consentRequestsOut   ConsentRequest[]         @relation("ConsentRequestRequester")
+  dealerProfile        DealerProfile?
+  linksAsDealer        DealerLink[]             @relation("LinkDealer")
+  linksAsFarmer        DealerLink[]             @relation("LinkFarmer")
+  ledgerAsDealer       DealerLedgerEntry[]      @relation("LedgerDealer")
+  ledgerAsFarmer       DealerLedgerEntry[]      @relation("LedgerFarmer")
 
   @@map("tenant")
 }
@@ -156,6 +161,10 @@ model AppUser {
   accessGrants            AccessGrant[]            @relation("AccessGrantGrantee")
   consentsGranted         Consent[]                @relation("ConsentGrantedBy")
   consentsRevoked         Consent[]                @relation("ConsentRevokedBy")
+  dealerLinksInvited      DealerLink[]
+  dealerEntries           DealerLedgerEntry[]
+  disputesRaised          LedgerDispute[]          @relation("DisputeRaiser")
+  disputesResolved        LedgerDispute[]          @relation("DisputeResolver")
   grantsCreated           AccessGrant[]            @relation("AccessGrantCreatedBy")
   recoveryCodes           RecoveryCode[]           @relation("RecoveryCodeUser")
   recoveryIssued          RecoveryCode[]           @relation("RecoveryCodeIssuedBy")
@@ -907,6 +916,8 @@ model Batch {
   status             BatchStatus @default(ACTIVE)
   cultureMode        CultureMode @default(SINGLE_CYCLE) @map("culture_mode")
   fundingType        FundingType @default(CASH) @map("funding_type")
+  /// Who supplied it on credit (DEALER_CREDIT, FR-BAT-14).
+  dealerLinkId       String?     @map("dealer_link_id") @db.Uuid
   startDate          DateTime    @map("start_date") @db.Date
   initialQty         Int         @map("initial_qty")
   initialAvgWeightKg Decimal?    @map("initial_avg_weight_kg") @db.Decimal(12, 3)
@@ -952,6 +963,8 @@ model Batch {
   expenses         Expense[]
   costShares       ExpenseAllocation[]
   closingCost      BatchClosingCost?
+  dealerLink       DealerLink?           @relation(fields: [tenantId, dealerLinkId], references: [farmerTenantId, id], onDelete: Restrict)
+  dealerEntries    DealerLedgerEntry[]
 
   @@unique([tenantId, id])
   @@unique([tenantId, code])
@@ -2450,6 +2463,9 @@ model Sale {
   paid                          Decimal     @db.Decimal(15, 2)
   due                           Decimal     @db.Decimal(15, 2)
   channel                       SaleChannel
+  /// Sold back to this dealer (DEALER_BUYBACK); the amount is a line of their account.
+  dealerLinkId                  String?     @map("dealer_link_id") @db.Uuid
+  dealerEntryId                 String?     @map("dealer_entry_id") @db.Uuid
   vehicleNo                     String?     @map("vehicle_no")
   /// Sold although an approved withdrawal period was running (BR-04): why, by whom, and its last day.
   withdrawalOverrideReason      String?     @map("withdrawal_override_reason")
@@ -2478,6 +2494,8 @@ model Sale {
   deductions  SaleDeduction[]
   allocations PaymentAllocation[]
   payments    Payment[]
+  dealerLink  DealerLink?         @relation(fields: [tenantId, dealerLinkId], references: [farmerTenantId, id], onDelete: Restrict)
+  dealerEntry DealerLedgerEntry?  @relation(fields: [tenantId, dealerEntryId], references: [farmerTenantId, id], onDelete: Restrict)
 
   @@unique([tenantId, id])
   @@index([tenantId, syncSeq])
@@ -2690,4 +2708,205 @@ model AllocationRuleSetting {
 
   @@id([tenantId, category])
   @@map("allocation_rule")
+}
+
+enum DealerLinkStatus {
+  PENDING
+  ACTIVE
+  DECLINED
+  REVOKED
+
+  @@map("dealer_link_status")
+}
+
+enum DealerLedgerType {
+  CREDIT_SUPPLY
+  PAYMENT
+  BUYBACK
+  DISCOUNT
+  ADJUSTMENT
+  REVERSAL
+
+  @@map("dealer_ledger_type")
+}
+
+enum DisputeStatus {
+  NONE
+  OPEN
+  RESOLVED
+
+  @@map("dispute_status")
+}
+
+enum DisputeResolution {
+  CORRECTED
+  KEPT
+
+  @@map("dispute_resolution")
+}
+
+enum RepaymentTerm {
+  AT_SALE
+  BY_DATE
+
+  @@map("repayment_term")
+}
+
+/// What a dealer tells about the shop besides the name and place of its tenant (FR-DLR-01).
+model DealerProfile {
+  tenantId       String   @id @map("tenant_id") @db.Uuid
+  geoLat         Decimal? @map("geo_lat") @db.Decimal(9, 6)
+  geoLng         Decimal? @map("geo_lng") @db.Decimal(9, 6)
+  /// DealerProduct values (CHECK in the migration).
+  products       String[] @default([])
+  brands         String[] @default([])
+  tradeLicenceNo String?  @map("trade_licence_no")
+  version        Int      @default(1)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+
+  @@map("dealer_profile")
+}
+
+/// A dealer and a farm that work together. Both read it.
+model DealerLink {
+  id              String           @id @db.Uuid
+  dealerTenantId  String           @map("dealer_tenant_id") @db.Uuid
+  /// Null until the invited number has a farm.
+  farmerTenantId  String?          @map("farmer_tenant_id") @db.Uuid
+  /// E.164 (CHECK in the migration).
+  invitedMobile   String           @map("invited_mobile") @db.VarChar(16)
+  /// As the dealer calls the farmer.
+  farmerName      String           @map("farmer_name")
+  /// ConsentScope values to ask for.
+  requestedScopes String[]         @map("requested_scopes")
+  /// Follows the consent of the farm.
+  status          DealerLinkStatus @default(PENDING)
+  /// The farm agreed for the first time; from then on there is an account.
+  linkedAt        DateTime?        @map("linked_at") @db.Timestamptz
+  invitedBy       String           @map("invited_by") @db.Uuid
+  /// The last invitation by SMS.
+  smsSentAt       DateTime         @map("sms_sent_at") @db.Timestamptz
+  version         Int              @default(1)
+  /// Set by the two_party_bump trigger.
+  syncSeq         BigInt           @default(0) @map("sync_seq")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  dealer  Tenant              @relation("LinkDealer", fields: [dealerTenantId], references: [id])
+  farmer  Tenant?             @relation("LinkFarmer", fields: [farmerTenantId], references: [id], onDelete: Restrict)
+  inviter AppUser             @relation(fields: [invitedBy], references: [id], onDelete: Restrict)
+  entries DealerLedgerEntry[]
+  sales   Sale[]
+  batches Batch[]
+
+  @@unique([dealerTenantId, farmerTenantId])
+  @@unique([dealerTenantId, invitedMobile])
+  @@unique([farmerTenantId, id])
+  @@unique([id, dealerTenantId, farmerTenantId])
+  @@index([dealerTenantId, syncSeq])
+  @@index([farmerTenantId, syncSeq])
+  @@index([dealerTenantId, createdAt, id])
+  @@map("dealer_link")
+}
+
+/// A line of the account of a dealer and a farm, the same for both (FR-DLR-03). Never changed, except for the
+/// state of a dispute about it; a wrong one is reversed.
+model DealerLedgerEntry {
+  id                String           @id @db.Uuid
+  linkId            String           @map("link_id") @db.Uuid
+  dealerTenantId    String           @map("dealer_tenant_id") @db.Uuid
+  farmerTenantId    String           @map("farmer_tenant_id") @db.Uuid
+  type              DealerLedgerType
+  entryDate         DateTime         @map("entry_date") @db.Date
+  /// A batch of the farm.
+  batchId           String?          @map("batch_id") @db.Uuid
+  /// Above zero; an ADJUSTMENT below zero takes off what the farmer owes.
+  amount            Decimal          @db.Decimal(15, 2)
+  /// What it adds to what the farmer owes. Worked out by the ledger_effect trigger.
+  balanceEffect     Decimal          @default(0) @map("balance_effect") @db.Decimal(15, 2)
+  note              String?
+  /// Of a CREDIT_SUPPLY.
+  repayment         RepaymentTerm?
+  dueDate           DateTime?        @map("due_date") @db.Date
+  /// Of a BUYBACK: { qtyUnits, weightKg, pricingUnit, unitPrice, grossAmount, deductions: [{ type, amount }] }.
+  buyback           Json?
+  /// Of a REVERSAL: the line it takes back.
+  reversalOfId      String?          @map("reversal_of") @db.Uuid
+  /// Of a BUYBACK: the line of the other side about the same animals, which it took the place of.
+  replacesId        String?          @map("replaces_id") @db.Uuid
+  disputeStatus     DisputeStatus    @default(NONE) @map("dispute_status")
+  createdBy         String           @map("created_by") @db.Uuid
+  createdByTenantId String           @map("created_by_tenant_id") @db.Uuid
+  version           Int              @default(1)
+  /// Set by the two_party_bump trigger.
+  syncSeq           BigInt           @default(0) @map("sync_seq")
+  createdAt         DateTime         @map("created_at") @db.Timestamptz
+  updatedAt         DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  link       DealerLink         @relation(fields: [linkId, dealerTenantId, farmerTenantId], references: [id, dealerTenantId, farmerTenantId], onDelete: Restrict)
+  dealer     Tenant             @relation("LedgerDealer", fields: [dealerTenantId], references: [id])
+  farmer     Tenant             @relation("LedgerFarmer", fields: [farmerTenantId], references: [id])
+  batch      Batch?             @relation(fields: [farmerTenantId, batchId], references: [tenantId, id], onDelete: Restrict)
+  creator    AppUser            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  reversalOf DealerLedgerEntry? @relation("LedgerReversal", fields: [linkId, reversalOfId], references: [linkId, id], onDelete: Restrict)
+  reversal   DealerLedgerEntry? @relation("LedgerReversal")
+  replaces   DealerLedgerEntry? @relation("LedgerReplacement", fields: [linkId, replacesId], references: [linkId, id], onDelete: Restrict)
+  replacedBy DealerLedgerEntry? @relation("LedgerReplacement")
+  lines      DealerLedgerLine[]
+  disputes   LedgerDispute[]
+  sales      Sale[]
+
+  @@unique([farmerTenantId, id])
+  @@unique([linkId, id])
+  @@unique([linkId, reversalOfId])
+  @@unique([linkId, replacesId])
+  @@index([linkId, entryDate, createdAt, id])
+  @@index([dealerTenantId, syncSeq])
+  @@index([farmerTenantId, syncSeq])
+  @@index([farmerTenantId, batchId])
+  @@map("dealer_ledger_entry")
+}
+
+/// Goods supplied on credit.
+model DealerLedgerLine {
+  id          String   @id @db.Uuid
+  entryId     String   @map("entry_id") @db.Uuid
+  lineNo      Int      @map("line_no")
+  itemName    String   @map("item_name")
+  qty         Decimal  @db.Decimal(12, 3)
+  unit        QtyUnit
+  creditPrice Decimal  @map("credit_price") @db.Decimal(15, 2)
+  /// The price without credit, where known.
+  cashPrice   Decimal? @map("cash_price") @db.Decimal(15, 2)
+  lineTotal   Decimal  @map("line_total") @db.Decimal(15, 2)
+
+  entry DealerLedgerEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+
+  @@unique([entryId, lineNo])
+  @@map("dealer_ledger_line")
+}
+
+/// The farm does not agree with a line (FR-DLR-06). Kept after it is settled.
+model LedgerDispute {
+  id               String             @id @db.Uuid
+  entryId          String             @map("entry_id") @db.Uuid
+  raisedByTenantId String             @map("raised_by_tenant_id") @db.Uuid
+  raisedBy         String             @map("raised_by") @db.Uuid
+  note             String
+  raisedAt         DateTime           @map("raised_at") @db.Timestamptz
+  resolution       DisputeResolution?
+  resolutionNote   String?            @map("resolution_note")
+  resolvedBy       String?            @map("resolved_by") @db.Uuid
+  /// Null: open.
+  resolvedAt       DateTime?          @map("resolved_at") @db.Timestamptz
+
+  entry    DealerLedgerEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+  raiser   AppUser           @relation("DisputeRaiser", fields: [raisedBy], references: [id], onDelete: Restrict)
+  resolver AppUser?          @relation("DisputeResolver", fields: [resolvedBy], references: [id], onDelete: Restrict)
+
+  @@index([entryId, raisedAt])
+  @@map("ledger_dispute")
 }

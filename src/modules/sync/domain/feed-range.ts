@@ -7,3 +7,15 @@ export function inFeedRange(range: FeedRange): {
 } {
   return { tenantId: range.tenantId, syncSeq: { gt: range.after, lte: range.upTo } };
 }
+
+/** The same for the rows that a dealer and a farm share. */
+export function inTwoPartyFeedRange(range: FeedRange): {
+  OR: ({ dealerTenantId: string } | { farmerTenantId: string })[];
+  syncSeq: { gt: bigint; lte: bigint };
+} {
+  const { tenantId, after, upTo } = range;
+  return {
+    OR: [{ dealerTenantId: tenantId }, { farmerTenantId: tenantId }],
+    syncSeq: { gt: after, lte: upTo },
+  };
+}

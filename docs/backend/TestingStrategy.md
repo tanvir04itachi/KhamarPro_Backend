@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.6 (2 Jan 2027) — AC-17 tests as built in B32 (1.5 (30 Dec 2026) — §5 queue tests as built in B22 (1.4 (29 Dec 2026) — the AC-04 sync test as built in B18 (1.3 (26 Dec 2026) — no Docker: integration tests create a throwaway database on the developer's native PostgreSQL 18 instead of Testcontainers; Redis tests use the local Memurai (1.2, 26 Dec 2026: tests are tracked on GitHub again (full source) but run only on the developer's machine; no hosted environment to test against (`GitWorkflow.md` A0, A4); 1.1, 21 Dec 2026: tests local only; 1.0, 12 Dec 2026)))) |
+| Version | 1.7 (3 Jan 2027) — AC-16 and AC-17 tests as built in B33 (1.6 (2 Jan 2027) — AC-17 tests as built in B32 (1.5 (30 Dec 2026) — §5 queue tests as built in B22 (1.4 (29 Dec 2026) — the AC-04 sync test as built in B18 (1.3 (26 Dec 2026) — no Docker: integration tests create a throwaway database on the developer's native PostgreSQL 18 instead of Testcontainers; Redis tests use the local Memurai (1.2, 26 Dec 2026: tests are tracked on GitHub again (full source) but run only on the developer's machine; no hosted environment to test against (`GitWorkflow.md` A0, A4); 1.1, 21 Dec 2026: tests local only; 1.0, 12 Dec 2026))))) |
 | Source | SRS §13 (AC-01–AC-24), NFR-MNT-01/02, NFR-SEC-07, NFR-PRF-* |
 | Tools | Jest, Supertest, the local PostgreSQL 18 and Memurai (no Docker), k6, OWASP ZAP |
 
@@ -58,8 +58,8 @@ Jest `coverageThreshold` and the Vitest thresholds enforce these; the local chec
 | AC-13 | Closed batch: PATCH daily record → 410 `BATCH_CLOSED`; adjustment with reason → 201 + audit | E2E |
 | AC-14 | Usability (mobile) — not backend; backend: wizard endpoints p95 < 500 ms | Perf |
 | AC-15 | (R1.0) settlement within 1 BDT of reference fixture | Unit |
-| AC-16 | TV-03 + `dealer/ledger.e2e-spec.ts`: both tenants see markup 7,500 (5.26%), balance 5,000 | Unit + E2E |
-| AC-17 | `consents.e2e-spec.ts`: after revoke, the dealer gets 410 with the next request and the devices a `CONSENT_REVOKED` marker (B32, on a test route); `rls/consents.int-spec.ts`: every view is closed. With B33: the routes of the dealer and the ledger that stays visible to both | E2E + Integration |
+| AC-16 | TV-03 + `dealer/ledger.e2e-spec.ts`: both tenants see markup 7,500 (5.26%), balance 5,000, and the same lines; `rls/dealer.int-spec.ts`: nobody else reads them and nothing changes them (B33) | Unit + E2E + Integration |
+| AC-17 | `consents.e2e-spec.ts`: after revoke, the dealer gets 410 with the next request and the devices a `CONSENT_REVOKED` marker (B32, on a test route); `rls/consents.int-spec.ts`: every view is closed. `dealer/links.e2e-spec.ts` and `dealer/ledger.e2e-spec.ts` (B33): 410 on the routes of the dealer, and the account that stays visible to both | E2E + Integration |
 | AC-18 | (R1.0) polyculture partial harvest keeps batch open; biomass recomputed | Integration |
 | AC-19 | `weather-risk/heat.int-spec.ts`: forecast DANGER at T+36 h → critical alert created ≥ 12 h before | Integration |
 | AC-20 | `prices/aggregate.int-spec.ts`: 2 reports → not published; 3 → published; 1 verified dealer → published | Integration |

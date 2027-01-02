@@ -59,6 +59,10 @@ export const SYNC_ENTITIES = Object.freeze({
   stock_adjustment: 'APPEND',
   /** What the owner shares with a partner; changed online. */
   consent: 'SERVER',
+  /** A dealer and a farm; both hold it. */
+  dealer_link: 'SERVER',
+  /** The account of the two, the same rows on both sides. Only added; a farm disputes one with an ACTION. */
+  dealer_ledger_entry: 'APPEND',
 } as const satisfies Record<string, SyncMergeClass>);
 export type SyncEntity = keyof typeof SYNC_ENTITIES;
 

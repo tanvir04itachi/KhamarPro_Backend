@@ -27,5 +27,6 @@ import { MembersService } from './services/members.service';
     InvitationsService,
     GrantsService,
   ],
+  exports: [InvitationsService, MembersService],
 })
 export class TenancyModule {}

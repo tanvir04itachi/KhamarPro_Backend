@@ -33,6 +33,14 @@ const json = (value: unknown): Prisma.InputJsonValue | typeof Prisma.DbNull =>
   value === null || value === undefined ? Prisma.DbNull : value;
 
 /** Op log, conflict log and the numbers of the change feed. */
+const TWO_PARTY: readonly TrackedTable[] = ['dealer_ledger_entry'];
+
+/** The rows of a tenant; those of an account belong to two. */
+const ownedBy = (table: TrackedTable, tenantId: string): Prisma.Sql =>
+  TWO_PARTY.includes(table)
+    ? Prisma.sql`${tenantId}::uuid IN (dealer_tenant_id, farmer_tenant_id)`
+    : Prisma.sql`tenant_id = ${tenantId}::uuid`;
+
 @Injectable()
 export class SyncRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -120,7 +128,7 @@ export class SyncRepository {
     const rows = await db.$queryRaw<RecordVersions[]>`
       SELECT version, coalesce(to_jsonb(t) -> 'field_versions', '{}') AS fields
         FROM ${Prisma.raw(`"${table}"`)} t
-       WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid`;
+       WHERE ${ownedBy(table, tenantId)} AND id = ${id}::uuid`;
     return rows[0] ?? null;
   }
 

@@ -4,6 +4,17 @@ All notable changes to the backend and `@khamarpro/shared`. Format: [Keep a Chan
 
 ## [Unreleased]
 
+### Added — B33 dealer workspace (3 Jan 2027)
+
+- A dealer keeps a shop profile and staff, invites farmers by mobile number (SMS and consent request, also for numbers that sign up later) and sees what they share (FR-DLR-01, FR-DLR-02).
+- One account per dealer and farm, read by both in the same words: goods on credit with the markup over the cash price, payments, buy-backs, discounts, adjustments. Lines are never changed, only reversed (FR-DLR-03, FR-DLR-04, BR-11, AC-16).
+- The owner of the farm disputes a line; the dealer answers (FR-DLR-06).
+- Sales with `channel: DEALER_BUYBACK` take off what the farm owes, and count once although both sides write them down (FR-SAL-13).
+- Batches with `fundingType: DEALER_CREDIT` name their dealer (FR-BAT-14).
+- Links and accounts in the offline sync of both sides; the queue `dealer-invites`.
+- `@khamarpro/shared` 0.23.0: capabilities of dealers, enums, sync entities.
+- Migration `20270102150000_dealer`.
+
 ### Added — B32 consents (2 Jan 2027)
 
 - An owner decides which partner (dealer, programme, contract company) sees what: answer requests, choose scopes and farms, change them, revoke (FR-DLR-02, BR-10).

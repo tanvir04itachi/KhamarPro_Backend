@@ -1,9 +1,9 @@
-import { type Role } from '@khamarpro/shared';
+import { type Role, type TenantType } from '@khamarpro/shared';
 
 /**
  * Invitations (FR-USR-03, SecurityAndAccessControl §2.6, §10). A farm owner invites the farm roles
- * below; nobody can be invited as OWNER or as a platform role. The link in the SMS is valid for 7 days
- * and a tenant may send at most 20 invitations a day.
+ * below, a dealer its staff (FR-DLR-01); nobody can be invited as OWNER or as a platform role. The link
+ * in the SMS is valid for 7 days and a tenant may send at most 20 invitations a day.
  */
 export const INVITABLE_ROLES = [
   'MANAGER',
@@ -12,7 +12,11 @@ export const INVITABLE_ROLES = [
   'ACCOUNTANT',
   'CONTRACT_OFFICER',
 ] as const satisfies readonly Role[];
-export type InvitableRole = (typeof INVITABLE_ROLES)[number];
+export type InvitableRole = (typeof INVITABLE_ROLES)[number] | 'DEALER_STAFF';
+
+/** A farm has no dealer staff and a dealer no workers. */
+export const canInvite = (type: TenantType | null, role: InvitableRole): boolean =>
+  role === 'DEALER_STAFF' ? type === 'DEALER' : type === 'FARM';
 
 export const INVITATION_TTL_DAYS = 7;
 export const INVITATIONS_PER_DAY = 20;

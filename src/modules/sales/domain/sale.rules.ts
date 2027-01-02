@@ -25,6 +25,8 @@ export interface SaleData {
   readonly deductionTotal: string;
   readonly netAmount: string;
   readonly channel: SaleChannel;
+  /** Of a DEALER_BUYBACK. */
+  readonly dealerLinkId: string | null;
   readonly vehicleNo: string | null;
   readonly deductions: readonly { readonly type: DeductionType; readonly amount: string }[];
 }
@@ -42,6 +44,7 @@ export interface SaleInput {
   readonly unitPrice: string;
   readonly deductions?: readonly { readonly type: DeductionType; readonly amount: string }[];
   readonly channel?: SaleChannel;
+  readonly dealerLinkId?: string | null;
   readonly vehicleNo?: string | null;
 }
 
@@ -85,6 +88,11 @@ export function toSaleData(input: SaleInput): SaleData {
   if (gross.greaterThan(toDecimal(MAX_AMOUNT)))
     throw invalid('unitPrice', 'totalTooHigh', { max: MAX_AMOUNT });
 
+  const channel = input.channel ?? 'DIRECT';
+  const dealerLinkId = input.dealerLinkId?.toLowerCase() ?? null;
+  if (channel === 'DEALER_BUYBACK' && !dealerLinkId) throw invalid('dealerLinkId', 'required');
+  if (channel !== 'DEALER_BUYBACK' && dealerLinkId) throw invalid('dealerLinkId', 'otherChannel');
+
   const grossAmount = toFixedString(gross, 2);
   const deductions = (input.deductions ?? []).map((d) => ({
     type: d.type,
@@ -107,7 +115,8 @@ export function toSaleData(input: SaleInput): SaleData {
     grossAmount,
     deductionTotal: toFixedString(deductionTotal, 2),
     netAmount: toFixedString(net, 2),
-    channel: input.channel ?? 'DIRECT',
+    channel,
+    dealerLinkId,
     vehicleNo: input.vehicleNo?.trim() || null,
     deductions,
   };

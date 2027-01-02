@@ -6,7 +6,7 @@
 
 This folder holds every Markdown document the team needs to build **KhamarPro**, the offline-first integrated farm, livestock, ERP, and SaaS platform for Bangladesh.
 
-**Status: Final** — document set 1.0 is aligned to SRS v1.0 and is the baseline for development (15 Dec 2026); current set version 1.31. Changes are recorded in `../PROJECT_LOG.md`.
+**Status: Final** — document set 1.0 is aligned to SRS v1.0 and is the baseline for development (15 Dec 2026); current set version 1.32. Changes are recorded in `../PROJECT_LOG.md`.
 
 > **Current delivery mode (since 26 Dec 2026): local build, no hosting.** The whole project (backend, web portal, Android app) is built, run and tested on the developer's machine. Nothing is deployed: no Render, Supabase, Vercel, UptimeRobot, Firebase App Distribution or Google Play. GitHub only stores the code: each repository holds the full source (code, tests, docs, scripts and tooling files; never secrets or machine-local tool files) and runs no GitHub Actions. Hosting (`FreeTierDeployment.md`) is deferred until the owner decides to deploy; where a document still describes hosting, that part is marked deferred.
 
@@ -159,6 +159,7 @@ Build order: backend B01–B02, then SH01–SH05 in the backend repo (one to two
 | 1.29 | 1 Jan 2027 | **B30 profit and cash book.** `APIEndpoint.md` §8.2, §16.2 and §16.3, `DomainModelAndBusinessRules.md` §5.1 and §5.9, `SharedPackage.md` (0.20.0), Backend `DatabaseSchema.md` §6, `DetailedFolderArchitecture.md` §7, `GitWorkflow.md` (sales memo moved to B31). |
 | 1.30 | 1 Jan 2027 | **B31 printed documents.** `APIEndpoint.md` §1.9, §14.5, §15.3 and §16.4, `SharedPackage.md` (0.21.0), Backend `BackgroundJobsAndIntegrations.md` §8, `EnvironmentAndDeployment.md` (`CHROMIUM_PATH`), `KhamarProBackendArchitecture.md`, `DetailedFolderArchitecture.md` §6 and §7, `GitWorkflow.md`. |
 | 1.31 | 2 Jan 2027 | **B32 consents.** `APIEndpoint.md` §5, `SyncProtocol.md` §3 and §14.4, `SharedPackage.md` (0.22.0), Backend `DatabaseSchema.md` §1.4 and §3 (partners read views without costs, not the tables), `SecurityAndAccessControl.md` §5, `KhamarProBackendArchitecture.md` §5 and §6, `DetailedFolderArchitecture.md`, `TestingStrategy.md` (AC-17), `GitWorkflow.md`. |
+| 1.32 | 3 Jan 2027 | **B33 dealer workspace.** `APIEndpoint.md` §9, §15, §22.2, §23.1, `SyncProtocol.md` §3, `SharedPackage.md` (0.23.0), Backend `DatabaseSchema.md` §14, `SecurityAndAccessControl.md` §3, `BackgroundJobsAndIntegrations.md` §1.1, `DetailedFolderArchitecture.md`, `TestingStrategy.md` (AC-16, AC-17), `GitWorkflow.md`. |
 
 ### SRS v1.0 synchronization rule
 

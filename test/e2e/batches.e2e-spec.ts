@@ -259,10 +259,12 @@ describe('Batches (B14) over HTTP', () => {
       [{ unitCost: '-1' }, 'unitCost', 'isDecimalString'],
       [{ speciesId: '0193d000-0001-7000-8000-0000000000ff' }, 'speciesId', 'notFound'],
       [{ templateId: '0193d000-0003-7000-8000-0000000000ff' }, 'templateId', 'notForBreed'],
-      [{ fundingType: 'DEALER_CREDIT' }, 'fundingType', 'isIn'],
+      [{ fundingType: 'CONTRACT' }, 'fundingType', 'isIn'],
+      [{ fundingType: 'DEALER_CREDIT' }, 'dealerLinkId', 'required'],
+      [{ fundingType: 'DEALER_CREDIT', dealerLinkId: uuid7() }, 'dealerLinkId', 'notFound'],
       [{ cultureMode: 'ROLLING' }, 'cultureMode', 'isIn'],
       [{ extraCosts: [{ category: 'X', amount: '1' }] }, 'extraCosts.0.category', 'isIn'],
-      [{ dealerLinkId: uuid7() }, 'dealerLinkId', 'whitelistValidation'],
+      [{ dealerLinkId: uuid7() }, 'dealerLinkId', 'onlyForDealerCredit'],
     ])('refuses %j', async (body, field, issue) => {
       const res = await call(owner, 'post', '/batches').send(placed(limitedUnit, body)).expect(400);
       expect(res.body.error.details).toEqual([expect.objectContaining({ field, issue })]);

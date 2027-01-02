@@ -362,8 +362,8 @@ describe('Profit and cash book (B30) over HTTP', () => {
       const farm = await newFarm();
       const { id } = await world.batch(owner, farm);
       expect(await book(farm, '&from=2026-11-28')).toMatchObject({ closing: '-40000.00' });
-      // Dealer credit cannot be chosen yet (dealer links come later).
-      await world.admin.batch.update({ where: { id }, data: { fundingType: 'DEALER_CREDIT' } });
+      // A contract cannot be chosen yet; dealer credit needs a dealer and is no cash either.
+      await world.admin.batch.update({ where: { id }, data: { fundingType: 'CONTRACT' } });
       await world.batch(owner, await newFarm());
       expect(await book(farm, '&from=2026-11-28')).toMatchObject({
         lines: [],

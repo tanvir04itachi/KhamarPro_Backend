@@ -18,18 +18,28 @@ import {
 } from '../../identity';
 import { farmAssignments } from '../domain/farm-assignment';
 import {
+  canInvite,
   INVITATION_TOKEN_PREFIX,
+  type InvitableRole,
   INVITATIONS_PER_DAY,
   invitationExpiry,
   invitationLink,
   invitationSms,
   invitationState,
 } from '../domain/invitation.rules';
-import { type CreateInvitationDto, type TeamMemberResponse } from '../dto/users.dto';
+import { type TeamMemberResponse } from '../dto/users.dto';
 import { InvitationsRepository } from '../repositories/invitations.repository';
 import { MembersRepository, OPEN_TENANT_STATUSES } from '../repositories/members.repository';
 import { assertFarmsExist } from './assert-farms-exist';
 import { invitationView } from './members.service';
+
+export interface NewInvitation {
+  readonly mobile: string;
+  readonly role: InvitableRole;
+  readonly farmIds: readonly string[];
+  readonly unitIds?: readonly string[];
+  readonly canViewFinance?: boolean;
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -51,9 +61,12 @@ export class InvitationsService {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  async create(ctx: RequestContext, dto: CreateInvitationDto): Promise<TeamMemberResponse> {
+  async create(ctx: RequestContext, dto: NewInvitation): Promise<TeamMemberResponse> {
     const tenantId = ctx.tenantId;
     if (!tenantId) throw new DomainError('VALIDATION_FAILED', [{ field: 'X-Tenant-Id', issue: 'required' }]);
+    if (!canInvite(ctx.tenantType, dto.role)) {
+      throw new DomainError('VALIDATION_FAILED', [{ field: 'role', issue: 'otherTenantType' }]);
+    }
     if (dto.canViewFinance && dto.role !== 'MANAGER') {
       throw new DomainError('VALIDATION_FAILED', [{ field: 'canViewFinance', issue: 'managerOnly' }]);
     }

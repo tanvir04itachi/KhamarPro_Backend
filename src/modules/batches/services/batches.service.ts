@@ -8,6 +8,7 @@ import { dhakaDate, LocalDate, toFixedString } from '../../../shared/money';
 import { decodeCursor, type Page, pageLimit, toPage } from '../../../shared/pagination/cursor';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { BatchTemplatesService } from '../../catalog';
+import { DealerLinksService } from '../../dealer';
 import { UnitCycleService } from '../../farms';
 import { SupplierDirectoryService } from '../../suppliers';
 import { assertOpen, assertPlacedBy } from '../domain/batch.rules';
@@ -64,6 +65,7 @@ function fieldsOf(b: BatchRow, kpis: BatchKpis): BatchResponse {
     status: b.status,
     cultureMode: b.cultureMode,
     fundingType: b.fundingType,
+    dealerLinkId: b.dealerLinkId,
     ...b.data,
     ageDays: kpis.ageDays,
     stage: kpis.stage,
@@ -76,6 +78,18 @@ function fieldsOf(b: BatchRow, kpis: BatchKpis): BatchResponse {
     updatedAt: b.updatedAt.toISOString(),
     placementCost: placementCostOf(b.data),
   };
+}
+
+/** Who pays for it: a batch on credit names its dealer (FR-BAT-14). */
+function fundingOf(dto: CreateBatchDto): Pick<BatchRow, 'fundingType' | 'dealerLinkId'> {
+  const fundingType = dto.fundingType ?? 'CASH';
+  const dealerLinkId = dto.dealerLinkId?.toLowerCase() ?? null;
+  const onCredit = fundingType === 'DEALER_CREDIT';
+  if (onCredit !== (dealerLinkId !== null)) {
+    const issue = onCredit ? 'required' : 'onlyForDealerCredit';
+    throw new DomainError('VALIDATION_FAILED', [{ field: 'dealerLinkId', issue }]);
+  }
+  return { fundingType, dealerLinkId };
 }
 
 /** A class instance: @FinanceField() is read from the class. */
@@ -97,6 +111,7 @@ export class BatchesService {
     private readonly templates: BatchTemplatesService,
     private readonly unitCycle: UnitCycleService,
     private readonly suppliers: SupplierDirectoryService,
+    private readonly dealers: DealerLinksService,
     private readonly lifecycle: BatchLifecycleService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
@@ -140,6 +155,7 @@ export class BatchesService {
     const id = dto.id?.toLowerCase() ?? uuid7(now.getTime());
     const place = { farmId: dto.farmId.toLowerCase(), unitId: dto.unitId.toLowerCase() };
     if (!canSeeFarm(ctx.farmAccess, place.farmId)) throw new DomainError('NOT_FOUND');
+    const funding = fundingOf(dto);
     const startDate = LocalDate.parse(dto.startDate);
     assertPlacedBy(startDate, dhakaDate(now));
 
@@ -173,10 +189,12 @@ export class BatchesService {
           const same =
             !existing.deletedAt &&
             sameContent(
-              { ...place, speciesId, data },
+              { ...place, ...funding, speciesId, data },
               {
                 farmId: existing.farmId,
                 unitId: existing.unitId,
+                fundingType: existing.fundingType,
+                dealerLinkId: existing.dealerLinkId,
                 speciesId: existing.speciesId,
                 data: existing.data,
               },
@@ -202,6 +220,9 @@ export class BatchesService {
         if (data.sourceSupplierId) {
           await this.suppliers.assertExists(tx, tenantId, data.sourceSupplierId, 'sourceSupplierId');
         }
+        if (funding.dealerLinkId) {
+          await this.dealers.assertActive(tx, tenantId, funding.dealerLinkId, 'dealerLinkId');
+        }
         const prefix = batchCodePrefix(species.code, startDate);
         const batch = await this.batches.create(tx, {
           id,
@@ -211,7 +232,7 @@ export class BatchesService {
           code: batchCode(prefix, await this.batches.nextSequence(tx, tenantId, prefix)),
           speciesId,
           cultureMode: dto.cultureMode ?? 'SINGLE_CYCLE',
-          fundingType: dto.fundingType ?? 'CASH',
+          ...funding,
           template,
           createdBy: ctx.userId,
           createdAt: now,

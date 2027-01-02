@@ -60,8 +60,15 @@ const names = [
   'billing.manage',
   'audit.view',
   'consent.manage',
+  // Which dealers and farms work together; the amounts need dealer_account.view.
+  'dealer_link.view',
   'dealer_account.view',
   'dealer_ledger.dispute',
+  // The side of the dealer.
+  'dealer_profile.manage',
+  'dealer_link.manage',
+  'dealer_ledger.record',
+  'dealer_ledger.reverse',
   'alert.view',
   // Acknowledge, snooze and tick the checklist.
   'alert.handle',
@@ -85,11 +92,19 @@ export const FINANCE_CAPABILITY: Capability = 'finance.view';
 
 type Matrix = Readonly<Partial<Record<Role, readonly Capability[]>>>;
 
+/** Only for members of a dealer tenant. */
+const DEALER_ONLY: readonly Capability[] = [
+  'dealer_profile.manage',
+  'dealer_link.manage',
+  'dealer_ledger.record',
+  'dealer_ledger.reverse',
+];
+
 const READ_ONLY_FARM: readonly Capability[] = ['farm.view', 'batch.view', 'daily.view', 'alert.view'];
 
 /** Rows of SRS §3.2 per role. MANAGER gets finance.view and payment.manage only with can_view_finance (see below). */
 const FARM_MATRIX: Matrix = {
-  OWNER: names.filter((n) => n !== 'finance.view_settlement'),
+  OWNER: names.filter((n) => n !== 'finance.view_settlement' && !DEALER_ONLY.includes(n)),
   MANAGER: [
     'farm.view',
     'farm.manage',
@@ -122,6 +137,7 @@ const FARM_MATRIX: Matrix = {
     'supplier.manage',
     'user.view',
     'audit.view',
+    'dealer_link.view',
     'alert.view',
     'alert.handle',
     'alert.resolve',
@@ -177,6 +193,7 @@ const FARM_MATRIX: Matrix = {
     'finance.view',
     'billing.view',
     'audit.view',
+    'dealer_link.view',
     'dealer_account.view',
   ],
   CONTRACT_OFFICER: [
@@ -193,17 +210,35 @@ const FARM_MATRIX: Matrix = {
   ],
 };
 
+/** Roles in a dealer tenant (SecurityAndAccessControl §3.2). What they see of a farm is up to its consent. */
+const DEALER_STAFF_CAPABILITIES: readonly Capability[] = [
+  'dealer_link.view',
+  'dealer_link.manage',
+  'dealer_account.view',
+  'dealer_ledger.record',
+];
+const DEALER_MATRIX: Matrix = {
+  DEALER_ADMIN: [
+    ...DEALER_STAFF_CAPABILITIES,
+    'dealer_profile.manage',
+    'dealer_ledger.reverse',
+    'user.view',
+    'user.manage',
+  ],
+  DEALER_STAFF: DEALER_STAFF_CAPABILITIES,
+};
+
 export interface CapabilityOptions {
   /** membership.can_view_finance: gives a MANAGER finance.view and payment.manage (SRS §3.2 "if allowed"). */
   readonly canViewFinance: boolean;
 }
 
 /**
- * The capabilities of a member role in a farm tenant. Roles of other tenant types (dealer, programme,
- * support, platform) get theirs with their modules; until then they hold none.
+ * The capabilities of a member role in its tenant. Roles of a programme, of support and of the platform get
+ * theirs with their modules; until then they hold none.
  */
 export function capabilitiesFor(role: Role, options: CapabilityOptions): ReadonlySet<Capability> {
-  const caps = new Set<Capability>(FARM_MATRIX[role] ?? []);
+  const caps = new Set<Capability>(FARM_MATRIX[role] ?? DEALER_MATRIX[role] ?? []);
   if (role === 'MANAGER' && options.canViewFinance) caps.add('finance.view').add('payment.manage');
   return caps;
 }

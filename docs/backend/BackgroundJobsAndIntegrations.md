@@ -6,7 +6,7 @@
 
 | Field | Value |
 |---|---|
-| Version | 1.9 (1 Jan 2027) — §8 documents as built in B31 (1.8 (1 Jan 2027) — §1, §2 and §3 the queue `expense-allocation` (B29) (1.7 (31 Dec 2026) — §3 the job `SALE_BLOCKED` (B28) (1.6 (31 Dec 2026) — §4.1 notifications and escalation as built in B27 (1.5 (31 Dec 2026) — §1.1, §2 and §3 the alert checks as built in B26 (1.4 (30 Dec 2026) — §1.1 and §2 queues, outbox, worker, scheduler and `cleanup` as built in B22 (1.3 (29 Dec 2026) — `media-process` is done inside `complete` since B17; `cleanup` also removes the chunks of abandoned uploads (1.2 (26 Dec 2026) — no Docker: Redis is the local Memurai (1.1, 26 Dec 2026: local build, no hosting: the free-tier settings apply to the local process; the external cron tick is deferred; 1.0, 12 Dec 2026)))))))) |
+| Version | 1.10 (3 Jan 2027) — §1.1 the queue `dealer-invites` (B33) (1.9 (1 Jan 2027) — §8 documents as built in B31 (1.8 (1 Jan 2027) — §1, §2 and §3 the queue `expense-allocation` (B29) (1.7 (31 Dec 2026) — §3 the job `SALE_BLOCKED` (B28) (1.6 (31 Dec 2026) — §4.1 notifications and escalation as built in B27 (1.5 (31 Dec 2026) — §1.1, §2 and §3 the alert checks as built in B26 (1.4 (30 Dec 2026) — §1.1 and §2 queues, outbox, worker, scheduler and `cleanup` as built in B22 (1.3 (29 Dec 2026) — `media-process` is done inside `complete` since B17; `cleanup` also removes the chunks of abandoned uploads (1.2 (26 Dec 2026) — no Docker: Redis is the local Memurai (1.1, 26 Dec 2026: local build, no hosting: the free-tier settings apply to the local process; the external cron tick is deferred; 1.0, 12 Dec 2026))))))))) |
 | Source | SRS §4.14, 4.18, 4.19, 4.25, FR-ADV-04/06, §10.1, §10.4, §10.6, NFR-AVL-05 |
 | Related | `KhamarProBackendArchitecture.md` §6, §10, §11 |
 
@@ -44,7 +44,7 @@ All queues use BullMQ on Redis. Defaults: `attempts: 5`, exponential backoff sta
 \* OTP SMS are sent **synchronously** from the auth request with a 5 s timeout and queued only on retry, so users aren't waiting on queue latency.
 
 ### 1.1 As built (B22)
-- **Six queues exist:** `kpi-refresh`, `cleanup`, `alert-eval` (B26, §3), `notify-alert`, `notify-push` and `notify-sms` (B27, §4.1). Every other queue is added to `src/jobs/queue-names.ts` by the step that needs it.
+- **These queues exist:** `kpi-refresh`, `cleanup`, `alert-eval` (B26, §3), `notify-alert`, `notify-push` and `notify-sms` (B27, §4.1). Since B29 also `expense-allocation`, since B33 `dealer-invites`: a farm signed up, so the dealers that invited its number before ask it now. Every other queue is added to `src/jobs/queue-names.ts` by the step that needs it.
 - **`OutboxService.enqueue(tx, queue, payload, { jobId, delayMs })` is the only way to start a job.** It writes a `job_outbox` row in the transaction of the caller and never touches Redis, so the API works without Redis.
 - **`jobId` names the work** (table above) and is unique among the *unsent* jobs of a queue: a second request adds nothing until the first is sent. The time stays that of the first request (debounce). The id of the job in BullMQ is the id of the row, because BullMQ drops a repeated id for as long as it remembers the finished job.
 - **The relay** (`WorkerRunner`, worker role) looks for due jobs every second (instead of LISTEN/NOTIFY, which Prisma does not have) and marks a row as sent only once Redis has the job. Several workers do not get in each other's way (`SKIP LOCKED`).

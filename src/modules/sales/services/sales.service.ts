@@ -10,6 +10,7 @@ import { dhakaDate, LocalDate, toDecimal, toFixedString } from '../../../shared/
 import { decodeCursor, type Page, pageLimit, toPage } from '../../../shared/pagination/cursor';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { BatchLedgerService, type BatchRow, batchScopeOf, inBatchScope } from '../../batches';
+import { BuybackService } from '../../dealer';
 import { WithdrawalService } from '../../health';
 import { assertProductFits, isAnimal, mainProduct, type SaleData, toSaleData } from '../domain/sale.rules';
 import { type PaidWith, SettlementService, tenantOf } from '../../payments';
@@ -35,6 +36,7 @@ function fill<T extends SaleResponse>(view: T, s: SaleRow): T {
     batchId: s.batchId,
     buyerName: s.buyerName,
     ...s.data,
+    dealerEntryId: s.dealerEntryId,
     deductions: s.data.deductions.map((d) => Object.assign(new SaleDeductionResponse(), d)),
     paid: s.paid,
     due: s.due,
@@ -65,6 +67,7 @@ export class SalesService {
     private readonly ledger: BatchLedgerService,
     private readonly withdrawals: WithdrawalService,
     private readonly alerts: WithdrawalAlertService,
+    private readonly buybacks: BuybackService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -152,6 +155,11 @@ export class SalesService {
         const by = { cancelledAt: now, cancelledBy: ctx.userId, cancelReason: reason.trim() };
         await this.settlement.release(tx, { tenantId, partyType: 'BUYER', debtId: id }, by);
         await this.sales.cancel(tx, id, by);
+        if (sale.dealerEntryId) {
+          const { cancelReason: reason, cancelledBy: userId } = by;
+          const line = { farmerTenantId: tenantId, entryId: sale.dealerEntryId, reason, userId, now };
+          await this.buybacks.saleCancelled(tx, line);
+        }
         if (isAnimal(data.productType)) await this.ledger.settle(tx, tenantId, batch);
       }
       return this.saved(tx, tenantId, batch, id);
@@ -163,7 +171,7 @@ export class SalesService {
     await this.get(ctx, id);
   }
 
-  /** Lock order: batch, buyer, figures. */
+  /** Lock order: batch, buyer, account with the dealer, figures. */
   private async save(ctx: RequestContext, batchId: string, dto: CreateSaleDto): Promise<SavedSaleResponse> {
     const tenantId = tenantOf(ctx);
     const now = this.clock.now();
@@ -176,6 +184,9 @@ export class SalesService {
       const existing = await this.sales.find(tx, tenantId, id);
       if (existing) {
         await this.assertSame(tx, tenantId, existing, { batchId, data, received });
+        if (dto.dealerEntryId && dto.dealerEntryId.toLowerCase() !== existing.dealerEntryId) {
+          throw new DomainError('DUPLICATE_CLIENT_ID', [{ field: 'id', issue: 'taken' }]);
+        }
         return this.saved(tx, tenantId, batch, id);
       }
       this.ledger.assertRecordable(batch, now);
@@ -187,15 +198,43 @@ export class SalesService {
       }
       if (isAnimal(data.productType)) await this.assertEnough(tx, tenantId, batch, data.qtyUnits ?? 0);
       const withdrawal = await this.checkWithdrawal(tx, ctx, tenantId, batchId, data, dto);
+      const dealerEntryId = await this.buyback(tx, ctx, tenantId, batchId, data, dto, now);
       const { farmId } = batch;
       const by = { tenantId, farmId, createdBy: ctx.userId, createdAt: now };
       const deductionIds = data.deductions.map(() => uuid7(now.getTime()));
-      await this.sales.create(tx, { ...by, id, batchId, data, withdrawal, clientCreatedAt }, deductionIds);
+      const sale = { ...by, id, batchId, data, dealerEntryId, withdrawal, clientCreatedAt };
+      await this.sales.create(tx, sale, deductionIds);
       const { buyerId: partyId, netAmount: amount, saleDate } = data;
       const debt = { ...by, partyType: 'BUYER', partyId, debtId: id, amount, date: saleDate } as const;
       await this.settlement.settleNew(tx, debt, received);
       if (isAnimal(data.productType)) await this.ledger.settle(tx, tenantId, batch);
       return this.saved(tx, tenantId, batch, id);
+    });
+  }
+
+  /** Sold back to the dealer: the line of their account behind the sale. */
+  private async buyback(
+    tx: TxClient,
+    ctx: RequestContext,
+    tenantId: string,
+    batchId: string,
+    data: SaleData,
+    dto: CreateSaleDto,
+    now: Date,
+  ): Promise<string | null> {
+    const { dealerLinkId: linkId, saleDate, netAmount, qtyUnits, pricingUnit, unitPrice } = data;
+    if (!linkId) return null;
+    const { settlementWeightKg: weightKg, grossAmount, deductions } = data;
+    return this.buybacks.record(tx, {
+      farmerTenantId: tenantId,
+      linkId,
+      batchId,
+      saleDate,
+      netAmount,
+      details: { qtyUnits, weightKg, pricingUnit, unitPrice, grossAmount, deductions },
+      dealerEntryId: dto.dealerEntryId?.toLowerCase() ?? dto.dealerEntryId,
+      userId: ctx.userId,
+      now,
     });
   }
 
@@ -264,6 +303,15 @@ export class SalesService {
 
 function receivedWith(dto: CreateSaleDto, data: SaleData): PaidWith | null {
   const received = dto.paymentReceived;
+  const isBuyback = data.channel === 'DEALER_BUYBACK';
+  if (dto.dealerEntryId && !isBuyback) {
+    throw new DomainError('VALIDATION_FAILED', [{ field: 'dealerEntryId', issue: 'otherChannel' }]);
+  }
+  if (received && isBuyback) {
+    throw new DomainError('VALIDATION_FAILED', [{ field: 'paymentReceived', issue: 'takesOffCredit' }]);
+  }
+  // No money moves: the whole amount takes off what the farm owes the dealer.
+  if (isBuyback) return { amount: data.netAmount, method: 'DEALER_OFFSET', reference: null };
   if (!received) return null;
   if (toDecimal(received.amount).greaterThan(toDecimal(data.netAmount))) {
     throw new DomainError('VALIDATION_FAILED', [{ field: 'paymentReceived.amount', issue: 'moreThanNet' }]);

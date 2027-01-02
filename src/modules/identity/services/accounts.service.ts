@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 
-import { TenantPrismaService } from '../../../infrastructure/prisma';
+import { tenantJobDb, TenantPrismaService } from '../../../infrastructure/prisma';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { type DeviceRow, type PushDevice, SessionsRepository } from '../repositories/sessions.repository';
 import { UsersRepository } from '../repositories/users.repository';
@@ -26,6 +26,21 @@ export class AccountsService {
   async findUserIdByMobile(mobile: string): Promise<string | null> {
     const user = await this.db.run(AUTH_CONTEXT, (tx) => this.users.findByMobile(tx, mobile));
     return user?.id ?? null;
+  }
+
+  /** The farm business of the person with this number, the first one if there are more; null without one. */
+  async ownedFarmTenant(mobile: string): Promise<string | null> {
+    const userId = await this.findUserIdByMobile(mobile);
+    if (!userId) return null;
+    const tenants = await this.db.run({ ...AUTH_CONTEXT, userId }, (tx) =>
+      this.users.activeTenants(tx, userId),
+    );
+    return tenants.find((t) => t.type === 'FARM' && t.role === 'OWNER')?.id ?? null;
+  }
+
+  /** The numbers of the owners of a tenant. */
+  async ownerMobiles(tenantId: string): Promise<string[]> {
+    return this.db.run(tenantJobDb(tenantId), (tx) => this.users.ownerMobiles(tx, tenantId));
   }
 
   async listDevices(userId: string): Promise<DeviceRow[]> {

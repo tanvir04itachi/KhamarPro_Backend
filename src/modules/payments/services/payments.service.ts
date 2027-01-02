@@ -136,6 +136,10 @@ export class PaymentsService {
       const { partyType, partyId } = (await this.visible(tx, ctx, tenantId, id)).data;
       await this.ledger.lockParty(tx, tenantId, partyType, partyId);
       const payment = await this.visible(tx, ctx, tenantId, id);
+      if (payment.data.method === 'DEALER_OFFSET') {
+        // It belongs to a line of the dealer's account; cancelling the sale undoes both.
+        throw new DomainError('VALIDATION_FAILED', [{ field: 'id', issue: 'cancelTheSale' }]);
+      }
       if (!payment.cancelledAt) {
         const by = { cancelledAt: now, cancelledBy: ctx.userId, cancelReason: reason.trim() };
         await this.settlement.cancelPayment(tx, tenantId, payment, by);
