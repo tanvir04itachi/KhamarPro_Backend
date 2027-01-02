@@ -41,7 +41,8 @@ export type TrackedTable =
   | 'buyer'
   | 'sale'
   | 'payment'
-  | 'expense';
+  | 'expense'
+  | 'dealer_ledger_entry';
 
 /** What every saved record has, whether the service returns a row or a view. */
 export interface Saved {

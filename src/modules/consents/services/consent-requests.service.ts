@@ -18,6 +18,7 @@ import {
   ConsentRequestsRepository,
 } from '../repositories/consent-requests.repository';
 import { ConsentsRepository } from '../repositories/consents.repository';
+import { ConsentLifecycleService } from './consent-lifecycle.service';
 import { consentView } from './consent-views';
 import { ConsentsService } from './consents.service';
 
@@ -28,6 +29,9 @@ export interface NewConsentRequest {
   readonly message?: string;
 }
 
+/** Who asks; a request context is one. */
+export type Requester = Pick<RequestContext, 'tenantId' | 'tenantType' | 'userId'>;
+
 /** A partner asks, the owner answers (FR-DLR-02, UC-08; M-118). */
 @Injectable()
 export class ConsentRequestsService {
@@ -36,6 +40,7 @@ export class ConsentRequestsService {
     private readonly requests: ConsentRequestsRepository,
     private readonly consents: ConsentsRepository,
     private readonly sharing: ConsentsService,
+    private readonly lifecycle: ConsentLifecycleService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -46,11 +51,11 @@ export class ConsentRequestsService {
    */
   async request(
     tx: TxClient,
-    ctx: RequestContext,
+    by: Requester,
     { farmerTenantId, scopes, message }: NewConsentRequest,
   ): Promise<{ readonly id: string }> {
-    const requesterTenantId = tenantOf(ctx);
-    const { tenantType } = ctx;
+    const requesterTenantId = tenantOf(by);
+    const { tenantType } = by;
     if (!isGranteeType(tenantType)) {
       throw new DomainError('FORBIDDEN_ROLE', [{ issue: 'tenantType', tenantType }]);
     }
@@ -71,7 +76,7 @@ export class ConsentRequestsService {
       requesterTenantId,
       requestedScopes,
       message: message?.trim() || null,
-      requestedBy: ctx.userId,
+      requestedBy: by.userId,
       createdAt: now,
     });
     return { id };
@@ -127,17 +132,28 @@ export class ConsentRequestsService {
         decidedBy: ctx.userId,
         consentId: consent.id,
       });
+      await this.told(tx, request, 'ACCEPTED', now);
       return consentView(consent, now);
     });
   }
 
   async decline(ctx: RequestContext, id: string): Promise<void> {
     const tenantId = tenantOf(ctx);
+    const now = this.clock.now();
     await this.db.run(toDbContext(ctx), async (tx) => {
-      await this.undecided(tx, tenantId, id);
-      const decision = { status: 'DECLINED', decidedAt: this.clock.now(), decidedBy: ctx.userId } as const;
-      await this.requests.decide(tx, id, decision);
+      const request = await this.undecided(tx, tenantId, id);
+      await this.requests.decide(tx, id, { status: 'DECLINED', decidedAt: now, decidedBy: ctx.userId });
+      await this.told(tx, request, 'DECLINED', now);
     });
+  }
+
+  private told(
+    tx: TxClient,
+    { tenantId: farmerTenantId, requesterTenantId: partnerTenantId }: ConsentRequestRow,
+    outcome: 'ACCEPTED' | 'DECLINED',
+    at: Date,
+  ): Promise<void> {
+    return this.lifecycle.decided(tx, { farmerTenantId, partnerTenantId, outcome, at });
   }
 
   private async undecided(tx: TxClient, tenantId: string, id: string): Promise<ConsentRequestRow> {

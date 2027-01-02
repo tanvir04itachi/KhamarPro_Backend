@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { type ConsentScope } from '@khamarpro/shared';
 
 import {
   type ConsentAccess,
@@ -7,7 +8,7 @@ import {
   type RequestContext,
   toDbContext,
 } from '../../../common/auth';
-import { TenantPrismaService } from '../../../infrastructure/prisma';
+import { TenantPrismaService, type TxClient } from '../../../infrastructure/prisma';
 import { DomainError } from '../../../shared/errors/domain-error';
 import { CLOCK, type Clock } from '../../../shared/time/clock';
 import { consentStatus } from '../domain/consent.rules';
@@ -22,6 +23,15 @@ export class ConsentAccessService implements ConsentPort {
     private readonly consents: ConsentsRepository,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
+
+  /** What farms share with a partner now, by farm tenant. */
+  liveScopes(
+    tx: TxClient,
+    partnerTenantId: string,
+    farmerTenantIds: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly ConsentScope[]>> {
+    return this.consents.liveScopes(tx, partnerTenantId, farmerTenantIds, this.clock.now());
+  }
 
   async require(ctx: RequestContext, need: ConsentNeed): Promise<ConsentAccess> {
     const { grantorTenantId, scope, farmId } = need;

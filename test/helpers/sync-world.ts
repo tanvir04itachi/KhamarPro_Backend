@@ -117,10 +117,15 @@ export class SyncWorld {
     return tenant ? req.set('X-Tenant-Id', tenant) : req;
   }
 
-  async signUp(): Promise<Phone> {
+  /** The number of the next one to sign up. */
+  get nextMobile(): string {
+    return `+8801818${String(this.seq + 1).padStart(6, '0')}`;
+  }
+
+  async signUp(tenantType: 'FARM' | 'DEALER' = 'FARM'): Promise<Phone> {
+    const mobile = this.nextMobile;
     this.seq += 1;
     const n = this.seq;
-    const mobile = `+8801818${String(n).padStart(6, '0')}`;
     const post = (path: string, body: Body) =>
       request(this.app.getHttpServer())
         .post(`/api/v1/auth/${path}`)
@@ -139,7 +144,7 @@ export class SyncWorld {
       name: `User ${n}`,
       language: 'bn',
       numerals: 'BN',
-      tenantType: 'FARM',
+      tenantType,
       tenantName: `Tenant ${n}`,
       acceptedDataOwnershipVersion: DATA_OWNERSHIP_VERSION,
     }).expect(201);

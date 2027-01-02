@@ -91,6 +91,24 @@ export class ConsentsRepository {
     return c && toRow(c);
   }
 
+  async liveScopes(
+    db: TxClient,
+    granteeTenantId: string,
+    tenantIds: readonly string[],
+    now: Date,
+  ): Promise<ReadonlyMap<string, readonly ConsentScope[]>> {
+    const rows = await db.consent.findMany({
+      where: {
+        granteeTenantId,
+        tenantId: { in: [...tenantIds] },
+        revokedAt: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+      select: { tenantId: true, scopes: true },
+    });
+    return new Map(rows.map((c) => [c.tenantId, c.scopes as ConsentScope[]]));
+  }
+
   async changes(
     db: TxClient,
     range: FeedRange,

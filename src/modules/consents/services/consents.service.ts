@@ -10,6 +10,7 @@ import { checkedScopes, consentStatus, isGranteeType } from '../domain/consent.r
 import { tenantOf } from '../domain/tenant-of';
 import { type ConsentResponse, type UpdateConsentDto } from '../dto/consent.dto';
 import { type ConsentRow, ConsentsRepository } from '../repositories/consents.repository';
+import { ConsentLifecycleService } from './consent-lifecycle.service';
 import { consentView } from './consent-views';
 
 /** What the farm shares, and the end of it (FR-TEN-08, FR-DLR-02, NFR-SEC-10; M-119, W-74). */
@@ -19,6 +20,7 @@ export class ConsentsService {
     private readonly db: TenantPrismaService,
     private readonly consents: ConsentsRepository,
     private readonly farms: FarmDirectoryService,
+    private readonly lifecycle: ConsentLifecycleService,
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
@@ -64,7 +66,12 @@ export class ConsentsService {
     const now = this.clock.now();
     return this.db.run(toDbContext(ctx), async (tx) => {
       const consent = await this.locked(tx, tenantId, id);
-      return consentView(consent.revokedAt ? consent : await this.end(tx, consent, ctx.userId, now), now);
+      if (consent.revokedAt) return consentView(consent, now);
+      const ended = await this.end(tx, consent, ctx.userId, now);
+      const partnerTenantId = consent.granteeTenantId;
+      const decision = { farmerTenantId: tenantId, partnerTenantId, outcome: 'REVOKED', at: now } as const;
+      await this.lifecycle.decided(tx, decision);
+      return consentView(ended, now);
     });
   }
 

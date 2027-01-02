@@ -110,6 +110,15 @@ export class UsersRepository {
     return rows.map((m) => ({ id: m.tenant.id, type: m.tenant.type, name: m.tenant.name, role: m.role }));
   }
 
+  /** In the context of the tenant. */
+  async ownerMobiles(db: TxClient, tenantId: string): Promise<string[]> {
+    const rows = await db.membership.findMany({
+      where: { tenantId, role: 'OWNER', status: 'ACTIVE' },
+      select: { user: { select: { mobile: true } } },
+    });
+    return rows.map((m) => m.user.mobile);
+  }
+
   /**
    * Signup: the tenant, its founder and the founder's membership, with the accepted data-ownership
    * version (FR-TEN-01, FR-TEN-08). Runs with app.tenant_id = the new tenant and app.role = AUTH.

@@ -29,6 +29,8 @@ import { BatchesModule } from './modules/batches';
 import { CatalogModule } from './modules/catalog';
 import { ConsentsModule } from './modules/consents';
 import { DailyRecordsModule } from './modules/daily-records';
+import { DealerModule } from './modules/dealer';
+import { DealerAccountsModule } from './modules/dealer-accounts';
 import { FarmsModule } from './modules/farms';
 import { FinanceModule } from './modules/finance';
 import { IdentityModule } from './modules/identity/identity.module';
@@ -71,6 +73,8 @@ export class AppModule {
         CatalogModule,
         ConsentsModule,
         DailyRecordsModule,
+        DealerModule,
+        DealerAccountsModule,
         FarmsModule,
         FinanceModule,
         HealthRecordsModule,

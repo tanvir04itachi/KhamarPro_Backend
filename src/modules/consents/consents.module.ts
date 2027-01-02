@@ -8,6 +8,7 @@ import { ConsentsController } from './controllers/consents.controller';
 import { ConsentRequestsRepository } from './repositories/consent-requests.repository';
 import { ConsentsRepository } from './repositories/consents.repository';
 import { ConsentAccessService } from './services/consent-access.service';
+import { ConsentLifecycleService } from './services/consent-lifecycle.service';
 import { ConsentRequestsService } from './services/consent-requests.service';
 import { ConsentsService } from './services/consents.service';
 import { ConsentSyncFeed } from './sync/consent.sync-feed';
@@ -23,9 +24,10 @@ import { ConsentSyncFeed } from './sync/consent.sync-feed';
     ConsentsService,
     ConsentRequestsService,
     ConsentAccessService,
+    ConsentLifecycleService,
     ConsentSyncFeed,
     { provide: CONSENT_PORT, useExisting: ConsentAccessService },
   ],
-  exports: [ConsentRequestsService, ConsentAccessService, CONSENT_PORT],
+  exports: [ConsentRequestsService, ConsentAccessService, ConsentLifecycleService, CONSENT_PORT],
 })
 export class ConsentsModule {}
